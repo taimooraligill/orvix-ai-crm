@@ -112,6 +112,13 @@
     - `minimumReleaseAge: 2880` installs only versions at least 2 days old.
   - **Biome v2:** a single root `biome.json` (`"root": true`, reads `.gitignore`). Packages that need their own settings add a nested config with `"extends": "//"` instead of override blocks. Markdown is excluded from Biome so it doesn't reformat docs or skill front matter.
   - **Turborepo:** task logic lives in each package's `package.json`. The root scripts only call `turbo run …` (`dependsOn: ["^…"]`).
+  - **TypeScript 7.0.2** (the native compiler), shared through a pnpm catalog. The old JS compiler API is gone in 7.x, so any tool that needs it must be checked first (ADR-0008).
+  - **pnpm catalogs:** shared dev-tool versions (`typescript`, `vitest`, `@types/node`) are defined once under `catalog:` in `pnpm-workspace.yaml`. Each package declares them as `"catalog:"`.
+  - **Just-in-time internal packages:**
+    - Each package's `exports` points at `./src/index.ts`. There is no build step and no emitted `.d.ts`.
+    - Vite and Vitest compile the packages on use, and `typecheck` is `tsc -b` with `noEmit` (set in `tsconfig.base.json`). If `tsc -b` ever conflicts with `noEmit`, fall back to `tsc --noEmit` per package; don't emit declarations.
+    - The pure packages (`core`, `contracts`) and the runtime packages (`ai`, `ui`) set `"types": []`, so Node globals fail type-checking there. Only `db`, `config`, and `evals` get `@types/node`.
+  - **Standalone Node scripts** (`scripts/`, `packages/evals` runners) run through `tsx`, so Node 22.14 can import the `.ts` internal packages directly.
 - **Why not Next.js/OpenNext or TanStack Start:** bundle size against the 3 MiB compressed Free limit, and SSR CPU against the 10 ms budget. See ADR-0001.
 
 **Versions:** none are pinned in this plan. Look up actual versions at install time with `pnpm view <pkg> version` and record them in `package.json`. Never invent a version.
@@ -309,13 +316,13 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `corepack enable && pnpm -v && pnpm install && pnpm biome check .`
   - **Done when:** install is clean, Biome passes, and versions come from `pnpm view` (none invented).
 
-- [ ] **0.2 Package skeletons**
-  - **Goal:** empty, typed packages that build.
+- [x] **0.2 Package skeletons** (done 2026-12-06: TypeScript 7.0.2, Vitest 5.1.2, `@types/node` 22.20.7)
+  - **Goal:** empty, typed packages that type-check (just-in-time packages; no build step).
   - **Files:**
     - `packages/{core,contracts,db,ai,ui,config,evals}/{package.json,tsconfig.json,src/index.ts,src/index.test.ts}`
-    - `apps/platform/{package.json,tsconfig.json}`
-    - `vitest.workspace.ts` (or the current Vitest equivalent; check the docs)
-  - **Decide before starting:** the TypeScript line. npm `latest` is 7.0.2 (2026-12-06). Check how compatible it is with the toolchain (Vite, Vitest, Wrangler, drizzle-kit, `@cloudflare/vite-plugin`) before choosing between 7.x and the last 6.x. The `@types/node` major must match Node 22.
+    - `apps/platform/{package.json,tsconfig.json}` (no scripts until step 0.4)
+    - `vitest.config.ts` at the root, with `test.projects: ["packages/*"]` (`vitest.workspace.ts` has been deprecated since Vitest 3.2)
+  - **Decided:** **TypeScript 7.0.2** (the native compiler). A throwaway test passed for `tsc -b` (with `noEmit`), Vitest 5.1.2, Vite 8.4.1, `wrangler types` (4.171.0), `@cloudflare/vite-plugin` 1.72.0, drizzle-kit 0.31.11, and tsx 4.23.15. No tool declares a `typescript` peer dependency or imports the old compiler API (ADR-0008).
   - **Verify:** `pnpm verify`
   - **Done when:** `tsc -b` and one smoke test per package are green.
 
@@ -332,7 +339,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** there are no unknown limits for Phase 0 services.
 
 - [ ] **0.4 Hello Worker**
-  - **Goal:** one Worker serving a static page and `GET /api/health` (Hono), built with the Cloudflare Vite plugin.
+  - **Goal:** one Worker serving a static page and `GET /api/health` (Hono), built with the Cloudflare Vite plugin. **Pin `@cloudflare/vite-plugin` v1** (owner-approved 2026-12-06). Builds from the v2 line (beta) can't be deployed by Wrangler.
   - **Files:** `apps/platform/{wrangler.jsonc,vite.config.ts,index.html,src/worker/index.ts,src/client/main.tsx}`.
   - **Verify:** `pnpm --filter @orvix-ai-crm/platform build`; deploy (asks first); `curl -s https://<name>.<subdomain>.workers.dev/api/health`.
   - **Done when:** it's live on workers.dev and health returns `{ok:true}`.

@@ -12,3 +12,9 @@ allowBuilds:
 strictDepBuilds: true
 # minimumReleaseAge (10.16+, minutes): only install versions published at least 2 days ago.
 minimumReleaseAge: 2880
+
+# Shared tool versions (pnpm catalogs). Packages reference them as "catalog:".
+catalog:
+  "@types/node": 22.20.7
+  typescript: 7.0.2
+  vitest: 5.1.2

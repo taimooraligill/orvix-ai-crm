@@ -1,8 +1,8 @@
-# ADR-0008: Toolchain — Node 22, pnpm 10 (pinned, supply-chain hardened), Biome v2, Turborepo
+# ADR-0008: Toolchain — Node 22, pnpm 10 (pinned, supply-chain hardened), Biome v2, Turborepo, TypeScript 7, JIT packages
 
 - **Status:** Accepted
 - **Date:** 2026-12-06
-- **Plan step:** 0.1
+- **Plan step:** 0.1, 0.2
 
 ## Context
 The monorepo needs a reproducible, $0 toolchain on the owner's existing machine: Node v22.14, with no pnpm installed and no changes to global CLIs if avoidable. Facts checked on 2026-12-06:
@@ -25,7 +25,7 @@ The monorepo needs a reproducible, $0 toolchain on the owner's existing machine:
   - `minimumReleaseAge: 2880` (2 days; the owner asked for a modest 2–3 days so patches aren't blocked for long).
 - **Biome 2.6.10**: one root `biome.json` (`"root": true`, VCS ignore file, `preset: "recommended"`). Markdown is excluded, so docs and skill front matter are never reformatted. `noUndeclaredEnvVars` is turned off only for `.claude/hooks/**`, because `CLAUDE_PROJECT_DIR` is a Claude Code variable, not a turbo task input.
 - **Turborepo 2.11.13**: `build`, `typecheck` and `test` tasks with `^` dependencies. The root scripts only call Biome or `turbo run`.
-- **TypeScript** is deferred to step 0.2 (npm `latest` is 7.0.2; its compatibility must be checked first).
+- **TypeScript 7.0.2** (the native compiler), chosen in step 0.2 after a compatibility test (see "Revision: step 0.2").
 
 ## Alternatives considered
 | Option | Why not |
@@ -45,3 +45,45 @@ The monorepo needs a reproducible, $0 toolchain on the owner's existing machine:
 ## Verification
 - Step 0.1, 2026-12-06: `corepack enable && pnpm -v && pnpm install && pnpm biome check .` gave pnpm `10.34.9`; "Lockfile is up to date"; Biome "Checked 9 files … No fixes applied", exit 0.
 - `pnpm lint|typecheck|test|verify|verify:fast` all exit 0. No packages exist yet, so the turbo tasks run 0 tasks.
+
+## Revision: step 0.2 (2026-12-06), TypeScript line, catalogs, JIT packages
+
+**Context.** npm `latest` for TypeScript is 7.0.2, the native Go compiler, released 2026-07-08. It supports `tsc -b`, project references, and incremental builds, but it no longer exports the classic JS compiler API, which tools like typescript-eslint and ts-morph depend on. A compatibility package, `@typescript/typescript6` (npm 6.0.2), exists for that case. The owner's rule: use 7.0.2 if Vite, Vitest, `wrangler types`, and drizzle-kit all work cleanly without the old API; otherwise use 6.0.x (latest 6.0.3).
+
+**Compatibility test** (throwaway project in the session scratch folder, outside the repo, with the repo's pnpm settings including `minimumReleaseAge`):
+| Check | Result |
+|---|---|
+| `pnpm install`: typescript 7.0.2, vite 8.4.1, vitest 5.1.2, wrangler 4.171.0, `@cloudflare/vite-plugin` 1.72.0, drizzle-kit 0.31.11, drizzle-orm 0.45.4, tsx 4.23.15, `@types/node` 22.20.7 | OK. No peer warnings, and none of these packages declares a `typescript` peer dependency. Only `esbuild` and `workerd` ran build scripts (both allowlisted). |
+| `tsc -b` with `noEmit` on a JIT package and on a Worker app importing it | OK. Negative tests caught type errors in the package itself (`TS2322`) and across the JIT import (`TS2345`). |
+| `vitest run`, per package and via the root `test.projects` | OK |
+| `wrangler types`, then `tsc -b` using the generated `worker-configuration.d.ts` | OK |
+| `vite build` with `@cloudflare/vite-plugin` 1.72.0 | OK |
+| `drizzle-kit generate` (pg schema in `.ts`, no DB) | OK (migration SQL written) |
+| `tsx scripts/jit.ts` importing a JIT `.ts` package on Node 22.14 | OK |
+| Scan of these tools' shipped JS for `require/import("typescript")` | No imports found |
+
+**Decision.**
+- **TypeScript 7.0.2.** The `tsc --noEmit` fallback isn't needed, because `tsc -b` works with `noEmit`.
+- **pnpm catalogs** hold the shared versions: `typescript` 7.0.2, `vitest` 5.1.2, and `@types/node` 22.20.7 (the 22.x line, matching Node 22).
+- **Just-in-time internal packages:** `exports` points at `./src/index.ts`, with no build step and no emitted `.d.ts`. `noEmit: true` lives in `tsconfig.base.json`.
+- **Ambient types:** `core`, `contracts`, `ai`, and `ui` set `"types": []`, so Node globals fail type-checking there. A negative test confirmed `process` gives `TS2591` in `core`. `db`, `config`, and `evals` get `@types/node`.
+- **Vitest:** a root `vitest.config.ts` with `test.projects` (`vitest.workspace.ts` has been deprecated since 3.2). Turborepo still runs each package's own `test`, so caching is per package.
+- **Standalone Node scripts** (`scripts/`, the eval runners) run through **tsx**, so Node 22.14 imports the `.ts` internal packages cleanly. tsx is added when the first script lands (step 2.1 or 3.10).
+- **Step 0.4** pins `@cloudflare/vite-plugin` **v1**, because Wrangler can't deploy builds from the v2 beta ([v2 beta docs](https://developers.cloudflare.com/workers/vite-plugin/v2-beta/), checked 2026-12-06).
+
+**Alternatives considered.**
+| Option | Why not |
+|---|---|
+| TypeScript 6.0.3 | Every compatibility check passed on 7.0.2, so the owner's rule selects 7 |
+| Emitting `.d.ts` with composite project references | Extra build ordering and artifacts for packages that are never published; the JIT pattern is documented by Turborepo |
+| A `typescript` version in every package.json | Versions drift between packages; catalogs keep one source |
+
+**Consequences.**
+- Any future tool that needs the TypeScript JS API must be checked before adoption. If one does, alias `@typescript/typescript6` for that tool only.
+- The internal packages can't be published to npm as they are; that isn't needed.
+
+**Verification (step 0.2).**
+- `pnpm verify`: Biome clean; Turborepo **14 successful, 14 total** (7 packages × `typecheck` + `test`).
+- A second run was fully cached (14 of 14).
+- `pnpm verify:fast` exits 0.
+- Root `vitest run`: 7 test files and 7 tests passed.
