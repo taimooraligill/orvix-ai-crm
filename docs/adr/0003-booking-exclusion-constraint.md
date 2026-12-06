@@ -47,7 +47,7 @@ The guarantee holds for every write path (agent, admin, future integrations) wit
 - **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox in the same transaction that creates it, on the guest's first write. All overlap prevention then stays inside this one exclusion constraint. Heavy rows (documents, chunks, catalog items, vectors) remain zero-copy. Guests can also reschedule or cancel the seeded bookings.
 - Before the first write, availability reads the seed bookings directly. After it, availability reads only the sandbox's bookings.
 - **Rejected:** a cross-tenant `INSERT … WHERE NOT EXISTS` guard or a trigger. Both put part of the guarantee outside the constraint.
-- **Detail left for 2.10:** the clones must not reference seed-tenant `lead_id`s. Either clone those leads or leave the link empty.
+- **Linked leads (owner decision, 2026-12-06):** the seed leads referenced by the cloned bookings are cloned in the same transaction, and `lead_id` is remapped to them. No FK crosses tenants, and every seeded booking keeps a real CRM lead card.
 
 **Verification (2.10).**
 - Two sandboxes book the same resource and slot, and both succeed.

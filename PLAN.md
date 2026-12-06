@@ -207,7 +207,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 ### C2.3 Guest sandboxes: zero-copy inheritance
 
 - **Seed tenant** (read-only, one per vertical) owns `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`, and seed leads and bookings.
-- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. Heavy rows (documents, chunks, catalog items, vectors) are never copied. The **only** clone is the seed tenant's few bookings (about 5–10 rows), copied in the same transaction (see "Bookings and isolation").
+- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. Heavy rows (documents, chunks, catalog items, vectors) are never copied. The **only** clones are the seed tenant's few bookings (about 5–10 rows) and the seed leads those bookings link to, copied in the same transaction (see "Bookings and isolation").
 - **Inheritable reads** (documents, chunks, catalog_items, services, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`).
 - **Edit or delete of an inherited row.** Editing inserts a sandbox-owned copy plus a hide override for the original. Deleting adds only the hide override. Vectors are never cloned. An edited document re-embeds only its own chunks.
 - **Mutable guest data** (bookings, leads, conversations, messages, uploads, overrides) is stored under the sandbox only.
@@ -218,7 +218,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
     - **Before the first write** (read-only browsing, no sandbox yet), availability reads the seed tenant's bookings directly.
     - **After it**, availability reads only the sandbox's own bookings (the clones plus the guest's), never seed plus sandbox, so seed busy time isn't counted twice.
     - Guests may only cancel or reschedule bookings in **their own** sandbox. The seed tenant's rows are never modified.
-    - **To settle in 2.10:** the cloned bookings' `lead_id` must not point at seed-tenant leads, because a cross-tenant FK would break isolation. Either clone those few referenced leads too or leave the link empty on the copies.
+    - **Linked leads are cloned too** (owner decision, 2026-12-06). The seed leads referenced by the cloned bookings are copied into the sandbox in the same transaction, and each cloned booking's `lead_id` is remapped to its cloned lead. Every pre-seeded booking stays linked to a real CRM lead card, no FK crosses tenants, and the sandbox stays small. Documents, chunks, and catalog items remain zero-copy inherited.
 - **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
 - **Guest upload caps:** 20 KB of text per document and 3 documents per sandbox.
 
@@ -528,15 +528,16 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.10 Sandboxes**
   - **Goal:** lazy creation on first write, reset endpoint, purge cron (`scheduled` handler), and the cap with eviction.
-  - **Decided (2026-12-06):** full isolation, and seed bookings are cloned into the sandbox on first write (C2.3, Part E question 1). Before starting, settle how the cloned bookings handle `lead_id` (C2.3).
+  - **Decided (2026-12-06):** full isolation. Seed bookings, and the seed leads they link to, are cloned into the sandbox on first write, with `lead_id` remapped to the cloned leads (C2.3, Part E question 1).
   - **Tests:**
+    - Every cloned booking's `lead_id` points at a lead in the same sandbox, with no cross-tenant references.
     - Two sandboxes can book the same resource and slot.
     - A sandbox can't see another sandbox's bookings.
     - A sandbox booking that overlaps a cloned seed booking returns `SLOT_TAKEN`.
     - A guest can reschedule or cancel a cloned seed booking, and the seed tenant's rows stay unchanged.
     - Reset removes the clones, and the next write clones fresh copies.
   - **Verify:** `pnpm test:db` plus an e2e "reset" journey.
-  - **Done when:** reset restores the pristine demo, and nothing is copied except the seed bookings (no documents, chunks, catalog items, or vectors).
+  - **Done when:** reset restores the pristine demo, and nothing is copied except the seed bookings and their linked leads (no documents, chunks, catalog items, or vectors).
 
 - [ ] **2.11 API routes**
   - **Goal:** Hono routes for pipeline, catalog, knowledge (text CRUD), calendar, and bookings, validated by the contracts and exported as `hono/client` types.
@@ -658,7 +659,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 ## Part E — Open questions (resolve when the named step is reached)
 
-1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). ~~How to stop a sandbox booking overlapping a seed booking?~~ **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox on first write. Heavy rows stay zero-copy, and all overlap prevention stays inside the one exclusion constraint. The cross-tenant `NOT EXISTS` guard and trigger alternatives were rejected. **Remaining detail for 2.10:** whether the cloned bookings' `lead_id` clones the referenced leads or is left empty (C2.3).
+1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). ~~How to stop a sandbox booking overlapping a seed booking?~~ **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox on first write. Heavy rows stay zero-copy, and all overlap prevention stays inside the one exclusion constraint. The cross-tenant `NOT EXISTS` guard and trigger alternatives were rejected. **Linked leads (resolved 2026-12-06, owner):** the seed leads those bookings reference are cloned too, and `lead_id` is remapped, so every seeded booking keeps a real CRM lead card (C2.3).
 2. **(0.3)** Which Neon region? Pick the one closest to the main audience.
 3. **(0.3)** What are the actual Gemini model IDs and free-tier eligibility for the owner's region?
 4. **(1.1)** What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?

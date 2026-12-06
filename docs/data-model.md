@@ -75,8 +75,8 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 - **Seed bookings are cloned on first write** (about 5–10 rows, in the same transaction that creates the sandbox). This keeps all overlap prevention inside the one exclusion constraint, and lets guests reschedule or cancel seeded bookings.
   - Before the first write, availability reads the seed bookings. After it, availability reads only the sandbox's bookings.
   - The seed rows themselves are never modified.
-  - **Detail for 2.10:** the clones must not reference seed-tenant `lead_id`s. Either clone those leads or leave the link empty. See ADR-0003.
-- This is the **only** sandbox clone. Documents, chunks, catalog items, and vectors stay zero-copy.
+  - **Linked leads are cloned too** (owner decision, 2026-12-06). The seed leads those bookings reference are copied in the same transaction, and the clones' `lead_id` is remapped to them. No FK crosses tenants, and every seeded booking keeps a real CRM lead card. See ADR-0003.
+- Seed bookings and their linked leads are the **only** sandbox clones. Documents, chunks, catalog items, and vectors stay zero-copy.
 
 ## Telemetry tables
 
