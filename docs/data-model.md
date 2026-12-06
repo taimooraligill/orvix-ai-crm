@@ -20,8 +20,9 @@
 
 ```sql
 ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
-  EXCLUDE USING gist (resource_id WITH =, during WITH &&)
+  EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, during WITH &&)
   WHERE (status = 'confirmed');
+-- Scoped per tenant so guest sandboxes are fully isolated (ADR-0003, revised 2026-12-06).
 ```
 
 | Operation | Statement | Conflict behaviour |
@@ -69,8 +70,9 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 - **Purge:** a cron trigger deletes tenants where `is_sandbox AND expires_at < now()`.
 - **Cap:** about 200 active sandboxes (configurable). Past the cap, the oldest are evicted.
 
-**Booking interplay:** resources are inherited (the same `resource_id`), so the exclusion constraint correctly blocks guest bookings that overlap seed bookings or other sandboxes' bookings.
-- **Open question for step 2.10:** whether guests see other guests' bookings as anonymous "busy" blocks. The owner decides.
+**Booking interplay (decided 2026-12-06):** sandboxes are 100% isolated. Resources are inherited (the same `resource_id`), but the exclusion constraint includes `tenant_id`, so different sandboxes never contend for a slot.
+- A guest sees seed bookings (read-only busy time) plus their own bookings. They never see other guests' bookings, not even as anonymous busy blocks.
+- **Open item for step 2.10:** a DB-level guard so a sandbox booking can't overlap a seed booking (different `tenant_id`, so the constraint doesn't cover it). See `PLAN.md` Part E, question 1, and ADR-0003.
 
 ## Telemetry tables
 

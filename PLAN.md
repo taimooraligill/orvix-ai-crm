@@ -1,7 +1,8 @@
-# PLAN.md — Relay: AI-Native CRM & Booking Agent + AI Eval Harness
+# PLAN.md — Orvix AI CRM: AI-Native CRM & Booking Agent + AI Eval Harness
 
 > Master blueprint and single source of truth. Approved 2026-12-06.
-> Working name `relay` (placeholder). Package scope `@relay/*`.
+> Official name `orvix-ai-crm` (renamed from the placeholder `relay` on 2026-12-06). Package scope `@orvix-ai-crm/*`.
+> Repo: `https://github.com/taimooraligill/orvix-ai-crm` (public, remote `origin`). Local path: `~/Desktop/orvix-ai-crm`.
 > Rules for executing this plan live in `CLAUDE.md`. Live status lives in `PROGRESS.md`.
 > Do not deviate from this file without the owner's explicit approval. If they approve a change, update this file and the matching ADR.
 
@@ -41,7 +42,10 @@
 | Auth | Better Auth: anonymous guest sessions plus owner GitHub OAuth. No passwords (ADR-0005) |
 | Guest scope | Per-visitor sandbox with zero-copy inheritance from the seed tenant, 24-hour TTL, reset button |
 | DB | Neon Postgres (pgvector + btree_gist) through Cloudflare Hyperdrive and the `postgres` driver (ADR-0002) |
-| Double-booking | Postgres exclusion constraint (ADR-0003) |
+| Double-booking | Postgres exclusion constraint, scoped per tenant: `(tenant_id, resource_id, during)` (ADR-0003, revised 2026-12-06) |
+| Guest booking visibility | 100% isolated sandboxes. A guest sees seed busy slots plus their own bookings only, never other guests' bookings (not even as anonymous busy blocks), and never contends with other visitors (decided 2026-12-06, ADR-0003) |
+| Repo and naming | `orvix-ai-crm` (renamed from `relay`); public repo `taimooraligill/orvix-ai-crm`; package scope `@orvix-ai-crm/*` |
+| Git workflow | Commit locally after each verified step. `git push` is ask-first: summarize the diff and check results, then ask before pushing to `origin`. Never push throwaway `spike/` branches. Author: "Taimoor Ali" with the GitHub noreply email (confirmed for this public repo) |
 | Embeddings | Workers AI `@cf/baai/bge-m3` (1024-d), kept separate from the chat-LLM quota (ADR-0004) |
 | Replay | Recorded real transcripts, always labelled "Replay"; never presented as live (ADR-0006) |
 
@@ -65,7 +69,7 @@
 
 ### B2. Architecture upgrades (all approved)
 
-1. **Exclusion constraint.** `EXCLUDE USING gist (resource_id WITH =, during WITH &&) WHERE (status='confirmed')`. A single `INSERT` is race-proof, and SQLSTATE `23P01` maps to `SLOT_TAKEN` plus three alternatives.
+1. **Exclusion constraint.** `EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, during WITH &&) WHERE (status='confirmed')`. A single `INSERT` is race-proof, and SQLSTATE `23P01` maps to `SLOT_TAKEN` plus three alternatives. Scoping by `tenant_id` keeps guest sandboxes fully isolated from each other (see C2.3).
 2. **Opaque HMAC slot tokens.** `book_appointment` accepts only a token issued by `check_availability`, so the model can't invent a time.
 3. **Human-in-the-loop writes.** `book_appointment` and `reschedule_or_cancel` require approval. The UI shows a confirmation card, and the visitor's click executes the write.
 4. **Pre-retrieval.** Hybrid retrieval runs in parallel with session load and its results are injected with chunk IDs. This saves one LLM round-trip per turn (quota and TTFT). `search_knowledge_base` stays available for refinement.
@@ -107,7 +111,7 @@
 ### C2. Monorepo layout
 
 ```
-relay/
+orvix-ai-crm/
 ├─ CLAUDE.md  PLAN.md  PROGRESS.md
 ├─ apps/platform/                 # THE one deployable Worker
 │  ├─ wrangler.jsonc              # HYPERDRIVE, AI, RATE_LIMITER, TENANT_HUB (SQLite DO), ASSETS, crons
@@ -153,7 +157,7 @@ catalog_items(id, tenant_id, title, subtitle, category, price_cents, currency, a
 bookings(id, tenant_id, resource_id, service_id, lead_id, catalog_item_id null, during tstzrange not null,
          status[confirmed|cancelled], ref_code, idempotency_key, created_via[agent|admin|widget],
          version int, created_at, updated_at)
-  EXCLUDE USING gist (resource_id WITH =, during WITH &&) WHERE (status = 'confirmed')
+  EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, during WITH &&) WHERE (status = 'confirmed')
   UNIQUE(tenant_id, idempotency_key); UNIQUE(tenant_id, ref_code)
 
 leads(id, tenant_id, name, email, phone, stage[new|qualified|booked|won|lost], intent,
@@ -199,9 +203,11 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 - **Inheritable reads** (documents, chunks, catalog_items, services, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`).
 - **Edit or delete of an inherited row.** Editing inserts a sandbox-owned copy plus a hide override for the original. Deleting adds only the hide override. Vectors are never cloned. An edited document re-embeds only its own chunks.
 - **Mutable guest data** (bookings, leads, conversations, messages, uploads, overrides) is stored under the sandbox only.
-- **Bookings and inheritance.** Seed bookings are visible read-only for availability. The exclusion constraint operates on `resource_id`; resources are inherited (the same IDs), so guest bookings and seed bookings conflict correctly.
+- **Bookings and isolation (owner decision, 2026-12-06).** Sandboxes are 100% isolated from each other.
+  - A guest sees seed bookings (read-only, as busy time) plus **their own** bookings. They never see another guest's bookings, not even as anonymous busy blocks.
+  - The exclusion constraint is scoped per tenant, `(tenant_id, resource_id, during)`, so two visitors never contend for the same slot. Inside any one tenant (sandbox, seed, or a real client tenant), double-booking stays impossible by construction.
   - Guests may only cancel or reschedule **their own** bookings.
-  - **Open question for step 2.10:** whether guests may see each other's bookings. The default is that each sandbox sees only seed plus its own bookings, but the constraint still blocks overlaps across sandboxes on the shared resources. **This needs the owner's decision, because it changes demo UX.**
+  - **Gap to close in 2.10:** a per-tenant constraint no longer blocks a sandbox booking that overlaps a **seed** booking (different `tenant_id`). Slot generation already treats seed bookings as busy, and slot tokens only cover generated slots, but that is an app-level check. The proposed fix needs the owner's confirmation at 2.10 (Part E, question 1).
 - **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
 - **Guest upload caps:** 20 KB of text per document and 3 documents per sandbox.
 
@@ -316,16 +322,16 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **0.4 Hello Worker**
   - **Goal:** one Worker serving a static page and `GET /api/health` (Hono), built with the Cloudflare Vite plugin.
   - **Files:** `apps/platform/{wrangler.jsonc,vite.config.ts,index.html,src/worker/index.ts,src/client/main.tsx}`.
-  - **Verify:** `pnpm --filter @relay/platform build`; deploy (asks first); `curl -s https://<name>.<subdomain>.workers.dev/api/health`.
+  - **Verify:** `pnpm --filter @orvix-ai-crm/platform build`; deploy (asks first); `curl -s https://<name>.<subdomain>.workers.dev/api/health`.
   - **Done when:** it's live on workers.dev and health returns `{ok:true}`.
 
 - [ ] **0.5 CI**
-  - **Goal:** a GitHub Actions workflow running `pnpm verify` on push and PR, with the repo pushed.
+  - **Goal:** a GitHub Actions workflow running `pnpm verify` on push and PR, with `main` pushed to `origin` (ask the owner first).
   - **Files:** `.github/workflows/ci.yml`.
   - **Verify:** `gh run list --limit 1` shows success.
   - **Done when:** CI is green on `main`.
 
-- [ ] **0.6 Spike A: auth CPU** (on branch `spike/phase0`; throwaway)
+- [ ] **0.6 Spike A: auth CPU** (on branch `spike/phase0`; throwaway, **never pushed** to `origin`)
   - **Goal:** a Better Auth anonymous session plus the Drizzle adapter on Workers Free stays under 10 ms CPU.
   - **Files:** `spikes/auth/*` (deleted in 0.12).
   - **Verify:** 20 requests; read CPU time from `wrangler tail --format json` (or Workers Logs).
@@ -383,13 +389,13 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **1.2 VerticalConfig schema and the real-estate config**
   - **Files:** `packages/config/src/{schema.ts,load.ts,validate-cli.ts}`, `verticals/real-estate/*.ts`, `verticals/real-estate/prompts/system.md`.
-  - **Verify:** `pnpm --filter @relay/config test && pnpm white-label:validate real-estate`
+  - **Verify:** `pnpm --filter @orvix-ai-crm/config test && pnpm white-label:validate real-estate`
   - **Done when:** the schema rejects invalid configs (tests) and real-estate validates.
 
 - [ ] **1.3 Contracts**
   - **Goal:** Zod schemas for every API payload and every tool's input and output (including catalog search and filters).
   - **Files:** `packages/contracts/src/**`.
-  - **Verify:** `pnpm --filter @relay/contracts test`
+  - **Verify:** `pnpm --filter @orvix-ai-crm/contracts test`
   - **Done when:** schemas are exported, inferred types are used, and round-trip tests are green.
 
 - [ ] **1.4 Synthetic real-estate fixtures and MSW**
@@ -406,7 +412,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **1.6 App shell and routing**
   - **Goal:** TanStack Router; public layout and admin layout (sidebar on desktop, bottom nav on mobile); MSW boots in dev and preview.
-  - **Verify:** `pnpm --filter @relay/platform dev` and all routes load.
+  - **Verify:** `pnpm --filter @orvix-ai-crm/platform dev` and all routes load.
   - **Done when:** there's no console error on any route.
 
 - [ ] **1.7 Landing page** (prerendered)
@@ -478,7 +484,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.4 Slot generation and date resolver** (pure)
   - **Files:** `packages/core/src/{slots.ts,date-resolver.ts}` plus fast-check property tests covering DST transitions in the tenant timezone.
-  - **Verify:** `pnpm --filter @relay/core test`
+  - **Verify:** `pnpm --filter @orvix-ai-crm/core test`
   - **Done when:** the properties hold: no slot overlaps a booking or blackout, slots fall inside weekly hours, and DST is handled.
 
 - [ ] **2.5 Slot tokens**
@@ -510,7 +516,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.10 Sandboxes**
   - **Goal:** lazy creation on first write, reset endpoint, purge cron (`scheduled` handler), and the cap with eviction.
-  - **Decide before starting:** the open question about guest booking visibility (C2.3).
+  - **Decided (2026-12-06):** full isolation; guests never see other guests' bookings (C2.3). Before starting, confirm the seed-overlap guard (Part E, question 1).
+  - **Tests:** two sandboxes can book the same resource and slot; a sandbox can't see another sandbox's bookings; a sandbox booking overlapping a seed booking is rejected as `SLOT_TAKEN`.
   - **Verify:** `pnpm test:db` plus an e2e "reset" journey.
   - **Done when:** reset restores the pristine demo and no data is copied.
 
@@ -541,7 +548,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.2 Ingestion**
   - **Goal:** a markdown-aware chunker (heading paths, about 400 tokens with 15% overlap), a catalog item → document renderer, bge-m3 batch embedding (≤16 per request), and seed embeddings.
-  - **Verify:** `pnpm --filter @relay/ai test && pnpm seed --vertical real-estate --embed`
+  - **Verify:** `pnpm --filter @orvix-ai-crm/ai test && pnpm seed --vertical real-estate --embed`
   - **Done when:** every chunk has a 1024-d vector and `embedding_model` set.
 
 - [ ] **3.3 Hybrid retrieval**
@@ -634,7 +641,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 ## Part E — Open questions (resolve when the named step is reached)
 
-1. **(2.10)** Should guests see other guests' bookings as "busy" only, or not at all? The constraint blocks overlaps on shared resources either way.
+1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). **Remaining:** how to enforce "no sandbox booking overlaps a seed booking" in the DB. Proposal: the sandbox booking `INSERT … SELECT … WHERE NOT EXISTS (confirmed parent-tenant booking on the same resource whose range overlaps)`, a single statement mapped to `SLOT_TAKEN`. Seed bookings change only through the seed script or owner auth, so the only race window is an owner edit landing at the same moment. Alternative: a `BEFORE INSERT/UPDATE` trigger doing the same check.
 2. **(0.3)** Which Neon region? Pick the one closest to the main audience.
 3. **(0.3)** What are the actual Gemini model IDs and free-tier eligibility for the owner's region?
 4. **(1.1)** What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?

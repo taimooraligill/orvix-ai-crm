@@ -1,4 +1,4 @@
-# CLAUDE.md — Relay (AI-Native CRM & Booking Agent + Eval Harness)
+# CLAUDE.md — Orvix AI CRM (`orvix-ai-crm`): AI-Native CRM & Booking Agent + Eval Harness
 
 ## ⛔ Mandatory operating rules (read before anything else)
 
@@ -73,6 +73,8 @@ The agent qualifies leads and books slots with grounded, cited answers. Double-b
   - The owner sets secrets: `! wrangler secret put NAME`.
   - Only names go in `.dev.vars.example` and `docs/env.md`.
 - Deploys, `git push`, and repo creation need the owner's confirmation (settings `ask` rules).
+  - Commit locally after each verified step. Before pushing to `origin`, summarize the diff and check results, then ask.
+  - Never push throwaway `spike/` branches.
 - Never force-push. Never `rm -rf`.
 
 ## Commands (created during Phase 0; if one is missing, stop and report)
