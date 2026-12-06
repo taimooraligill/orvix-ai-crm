@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // → https://orvix-ai-crm.taimoorali.workers.dev
+  "name": "orvix-ai-crm",
+  // Required for SPA + API (Cloudflare Vite plugin v1 tutorial).
+  "main": "./src/worker/index.ts",
+  "compatibility_date": "2026-12-06",
+  // nodejs_compat (for the Postgres driver) is decided and verified in step 0.7.
+  "assets": {
+    // Unknown non-API paths serve index.html (client-side routing).
+    "not_found_handling": "single-page-application",
+    // /api/* always reaches the Hono Worker first (incl. future /api/auth/* OAuth callbacks).
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
+}

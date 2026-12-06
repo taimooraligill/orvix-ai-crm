@@ -2,6 +2,31 @@
   "name": "@orvix-ai-crm/platform",
   "version": "0.0.0",
   "private": true,
-  "description": "The one deployable Cloudflare Worker (static assets + Hono API). Source, scripts, and deps arrive in step 0.4.",
-  "type": "module"
+  "description": "The one deployable Cloudflare Worker: static SPA assets + Hono API under /api.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.1",
+    "@types/node": "catalog:",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "4.171.0"
+  }
 }

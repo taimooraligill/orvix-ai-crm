@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** 0.3 Accounts and free-tier verification (2026-12-06)
-- **Active step:** none. Waiting for owner approval to start **0.4 Hello Worker**.
+- **Last completed:** 0.4 Hello Worker (2026-12-06). Live at https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for owner approval to start **0.5 CI**.
 
 ## 2. Completed Steps
 
@@ -18,7 +18,8 @@
 | 0.1 Toolchain | 2026-12-06 | `d29f6fe` (pushed) | `corepack enable && pnpm -v && pnpm install && pnpm biome check .`. pnpm 10.34.9; lockfile up to date; Biome checked 9 files, no errors; exit 0. Also `pnpm lint/typecheck/test/verify/verify:fast` all exit 0 (0 turbo tasks, because no packages exist yet). | PASS |
 | (decision log, not a step) | 2026-12-06 | `73c6997` | docs only: linked seed leads are cloned with seed bookings | — |
 | 0.2 Package skeletons | 2026-12-06 | `d58df99` (pushed) | TS 7 compatibility test in the scratch folder: all checks passed (ADR-0008). `pnpm verify`: Biome clean; Turborepo **14 successful, 14 total** (7 packages × `typecheck` + `test`). The second run was fully cached, 14 of 14. `pnpm verify:fast` exits 0. Root `vitest run`: 7 files, 7 tests passed. Negative tests: a type error gives `TS2322` or `TS2345`, and `process` in `core` gives `TS2591`. | PASS |
-| 0.3 Accounts and free-tier verification | 2026-12-06 | the commit with `Step: 0.3` in its body | Owner activated Cloudflare, Neon, AI Studio and Groq with **no card** (R2 needs a card, so `BLOCKER`). Test calls: Gemini HTTP 200 on both Flash models; Groq HTTP 200 with 1,000 RPD in the headers. Ledger rule check: 0 `PENDING-OWNER` rows; every row is `VERIFIED`/`BLOCKER`, names a step `→ 0.x`, or is marked final terms text. `pnpm verify` green. | PASS |
+| 0.3 Accounts and free-tier verification | 2026-12-06 | `74d6f42` (pushed) | Owner activated Cloudflare, Neon, AI Studio and Groq with **no card** (R2 needs a card, so `BLOCKER`). Test calls: Gemini HTTP 200 on both Flash models; Groq HTTP 200 with 1,000 RPD in the headers. Ledger rule check: 0 `PENDING-OWNER` rows; every row is `VERIFIED`/`BLOCKER`, names a step `→ 0.x`, or is marked final terms text. `pnpm verify` green. | PASS |
+| 0.4 Hello Worker | 2026-12-06 | the commit with `Step: 0.4` in its body | `pnpm verify`: 17 of 17 tasks (incl. `cf-typegen`). Planted type errors caught in the worker and client (`TS2322`). `pnpm --filter @orvix-ai-crm/platform build` OK. Local `vite preview` and **live** checks: `/api/health` 200 JSON `{"ok":true}`; `/` and `/app/pipeline` 200 HTML (SPA); `/api/nope` 404 JSON, even with navigation headers. `pnpm deploy:platform` → version `5b30dabc-fbd9-44ab-a5a2-bec8b5f718ce`, startup 1 ms, upload 61.28 KiB (16.61 KiB gzip). | PASS |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -50,6 +51,15 @@
    - **R2 object storage** requires a card, so it's a `BLOCKER` and dropped (confirmed in the dashboard).
    - **Env var names (owner confirmed):** `LLM_CHAIN` and `LLM_CHAIN_GEO_RESTRICTED` replace the earlier `LLM_PRIMARY`, `LLM_FALLBACK` and `LLM_LAST_RESORT` (`docs/env.md`).
    - **Ledger verify rule (owner approved):** spike-dependent rows may stay `DOC-REPORTED`/`UNVERIFIED` if they name the verifying step (`→ 0.x`). Terms, policy and pricing rows are final with a dated source.
+
+8. **Step 0.4 (2026-12-06; ADR-0001):**
+   - **Stack:** Cloudflare Vite plugin **1.72.1 (v1)**, Wrangler 4.171.0, Vite 8.4.1 (`vite` added to the catalog), `@vitejs/plugin-react` 6.3.1, Hono 4.13.23, React 19.3.1.
+   - **Routing:** SPA fallback plus `run_worker_first: ["/api/*"]`; unknown API paths get a JSON 404.
+   - **Generated types:** `worker-configuration.d.ts` comes from the turbo `cf-typegen` task (`wrangler types --env-interface CloudflareBindings`), runs before `typecheck`, and is git- and Biome-ignored.
+   - **Typecheck:** `tsc -b` over three tsconfigs (worker, client, node) works with `noEmit`.
+   - **Deploys:** only via `pnpm deploy:platform` (fresh `vite build && wrangler deploy`; hits the ask rule).
+   - **Deferred:** the health Zod contract (to 1.3) and the `nodejs_compat` flag (to 0.7).
+   - **Cloudflare account:** a single account (`wrangler whoami`), so no `account_id` override. The owner logged in with `wrangler login` in their own terminal.
 
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
@@ -95,13 +105,19 @@
 
 ## 4. Exact Next Step
 
-**Pending owner action first:** confirm pushing the step 0.3 commit to `origin/main`.
+**Pending owner action first:** confirm pushing the step 0.4 commit to `origin/main`.
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**0.4 Hello Worker** (`PLAN.md` Phase 0):
-1. Before starting, research current Hono, `@cloudflare/vite-plugin` **v1**, Wrangler and Vite 8 practice, and raise any "Recommended Upgrade".
-2. In `apps/platform`, create `wrangler.jsonc`, `vite.config.ts`, `index.html`, `src/worker/index.ts` (Hono, `GET /api/health` → `{ok:true}`) and `src/client/main.tsx`. Pin the plugin to the v1 line, resolving every version with `pnpm view` (2-day release-age rule).
-3. Add `typecheck`/`build` scripts to `apps/platform`, and add `"apps/*"` to the root `vitest.config.ts` if there are tests.
-4. **Verify:** `pnpm --filter @orvix-ai-crm/platform build`. Then deploy, **asking the owner first** (the owner runs `wrangler login` interactively if needed). Then `curl -s https://<name>.taimoorali.workers.dev/api/health`.
-5. Update the ledger (static assets → 0.4 row), `PLAN.md`, and this file. Commit, ask about pushing, and **stop**.
+**0.5 CI** (`PLAN.md` Phase 0):
+1. Before starting, research current GitHub Actions practice:
+   - setting up pnpm from the `packageManager` field;
+   - Node 22 from `.nvmrc`;
+   - the pnpm store cache;
+   - Turborepo caching in CI;
+   - pinning actions to a commit SHA;
+   - least-privilege `permissions`.
+   Also confirm the GitHub Actions free minutes for public repos (ledger row `→ 0.5`). Raise any "Recommended Upgrade".
+2. Create `.github/workflows/ci.yml`, running `pnpm install --frozen-lockfile` and `pnpm verify` on push and PR. `cf-typegen` runs offline inside `typecheck`.
+3. **Verify:** push (the owner confirms first), then `gh run list --limit 1` shows success.
+4. Update the ledger, `PLAN.md`, and this file. Commit, ask about pushing, and **stop**.

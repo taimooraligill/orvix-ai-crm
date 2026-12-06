@@ -22,6 +22,12 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
 - **Negative:** SEO relies on a prerendered landing page; app routes are client-rendered (acceptable, since admin pages aren't indexed).
 
 ## Verification
-- 0.4: hello Worker deployed.
+- **0.4 (2026-12-06): PASS.** The hello Worker is deployed to `https://orvix-ai-crm.taimoorali.workers.dev` (version `5b30dabc-fbd9-44ab-a5a2-bec8b5f718ce`) with Cloudflare Vite plugin **1.72.1 (v1)**, Wrangler 4.171.0, Vite 8.4.1, Hono 4.13.23, and React 19.3.1.
+  - `wrangler.jsonc` uses `assets.not_found_handling: "single-page-application"` and `assets.run_worker_first: ["/api/*"]`.
+  - Live checks: `/api/health` returns 200 JSON `{"ok":true}`; `/` and the deep link `/app/pipeline` return 200 `text/html` (SPA fallback); `/api/nope` returns a 404 JSON `{"error":"not_found"}`, **including with browser navigation headers**, so `/api/*` always reaches the Worker.
+  - The same checks passed first under local `vite preview` (workerd).
+  - Size: Worker 62.75 kB (17.09 kB gzip); upload 61.28 KiB (16.61 KiB gzip); startup time 1 ms. Client JS 219 kB (68.6 kB gzip).
+  - Deploys go only through `pnpm deploy:platform` (`vite build && wrangler deploy`, so the build is always fresh), which hits the `pnpm deploy:*` ask rule.
+  - Env types come from `wrangler types --env-interface CloudflareBindings` (a git-ignored output of the turbo `cf-typegen` task, run before `typecheck`).
 - 0.8: AI SDK streaming with tools works on Workers. Record the exact working SDK API names here.
 - 0.11: bundle size measured.

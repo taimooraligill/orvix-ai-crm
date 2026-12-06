@@ -11,7 +11,8 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "verify": "biome check . && turbo run typecheck test",
-    "verify:fast": "turbo run typecheck test --affected"
+    "verify:fast": "turbo run typecheck test --affected",
+    "deploy:platform": "pnpm --filter @orvix-ai-crm/platform run deploy"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

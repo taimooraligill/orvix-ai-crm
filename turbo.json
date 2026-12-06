@@ -7,12 +7,16 @@
       "outputs": ["dist/**"]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["^typecheck", "cf-typegen"],
       "outputs": ["*.tsbuildinfo"]
     },
     "test": {
       "dependsOn": ["^typecheck"],
       "outputs": []
+    },
+    "cf-typegen": {
+      "inputs": ["wrangler.jsonc", "package.json"],
+      "outputs": ["worker-configuration.d.ts"]
     }
   }
 }

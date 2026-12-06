@@ -23,10 +23,10 @@ Account: an existing free account with no payment method attached; no card was a
 | Worker requests | 100,000/day, resetting at 00:00 UTC; over the limit returns Error 1027 | VERIFIED (dashboard shows `0 / 100,000`) | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) | 2026-12-06 |
 | Observability events | 200,000/day | VERIFIED (dashboard shows `0 / 200,000`) | owner dashboard | 2026-12-06 |
 | Worker CPU | 10 ms per HTTP request and per Cron Trigger (Free); network and DB waits don't count | DOC-REPORTED (→ 0.6 measures CPU) | Workers limits; [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) | 2026-12-06 |
-| Worker size | **64 MiB uncompressed. "There is no compressed size limit."** Startup time limit is 1 s. Our own budget: **3 MiB compressed** (R3, measured in 0.11) | DOC-REPORTED (→ 0.11) | Workers limits (updated 2026-11-25) | 2026-12-06 |
+| Worker size | **64 MiB uncompressed. "There is no compressed size limit."** Startup time limit is 1 s. Our own budget: **3 MiB compressed** (R3, measured in 0.11). **Observed in 0.4:** Worker upload 61.28 KiB (16.61 KiB gzip), Wrangler-reported startup time 1 ms | DOC-REPORTED (→ 0.11) | Workers limits (updated 2026-11-25) | 2026-12-06 |
 | Subrequests | 50 per invocation (Free); 1,000 to internal Cloudflare services | DOC-REPORTED (→ 0.8) | Workers limits | 2026-12-06 |
 | Cron Triggers | 5 per account (Free) | DOC-REPORTED (→ 2.10, first cron) | Workers limits | 2026-12-06 |
-| Static assets | requests are free and unlimited; 20,000 files per Worker version; 25 MiB per file | DOC-REPORTED (→ 0.4) | Workers pricing + limits | 2026-12-06 |
+| Static assets | requests are free and unlimited; 20,000 files per Worker version; 25 MiB per file | VERIFIED (0.4: SPA assets served live from workers.dev) | Workers pricing + limits | 2026-12-06 |
 | Hyperdrive | on Free: 100,000 queries/day (cached and uncached; resets 00:00 UTC); about 20 origin connections per config; 10 configs per account; 60 s maximum query time. No card prompt (Create Connection modal opens) | VERIFIED (dashboard shows `0 / 100,000`; spike in 0.7) | [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/), [Hyperdrive limits](https://developers.cloudflare.com/hyperdrive/platform/limits/) | 2026-12-06 |
 | Durable Objects | Free accounts get only the **SQLite backend**: 100,000 requests/day; 13,000 GB-s/day; 5M rows read/day; 100k rows written/day; 5 GB total storage. Over a limit, the operation errors. Per-object storage conflicts between pages (1 GB vs 10 GB). Use the WebSocket Hibernation API | DOC-REPORTED (→ 0.10) | [DO pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [DO limits](https://developers.cloudflare.com/durable-objects/platform/limits/) | 2026-12-06 |
 | Rate Limiting binding | GA; `ratelimits` config (`namespace_id`, `simple.limit`, `simple.period` of 10 or 60); needs Wrangler ≥ 4.36.0. **The docs don't say whether Free plans get it** | UNVERIFIED (0.10) | [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) | 2026-12-06 |
@@ -111,7 +111,7 @@ AI Studio project has no billing attached.
 
 | Service | Activated without a payment method? | Date | Notes |
 |---|---|---|---|
-| Cloudflare account / Workers | Yes | 2026-12-06 | existing free account; `taimoorali.workers.dev` |
+| Cloudflare account / Workers | Yes (first deploy in 0.4 succeeded with no billing prompt) | 2026-12-06 | existing free account; `taimoorali.workers.dev`; Worker `orvix-ai-crm` version `5b30dabc-fbd9-44ab-a5a2-bec8b5f718ce` |
 | Hyperdrive | Yes (create modal, no prompt) | 2026-12-06 | binding activation in 0.7 |
 | Durable Objects (SQLite) | — | — | 0.10 |
 | Rate Limiting binding | — | — | 0.10 |
