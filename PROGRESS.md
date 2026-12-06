@@ -13,7 +13,7 @@
 
 | Step | Date | Commit | Verification | Result |
 |---|---|---|---|---|
-| 0.0 Harness & docs initialized | 2026-12-06 | _initial commit — see `git log --oneline -1`_ | `wc -l CLAUDE.md` (<150), `jq . .claude/settings.json`, `node --check .claude/hooks/*.mjs` | PASS |
+| 0.0 Harness & docs initialized | 2026-12-06 | `cd4e11c` | `wc -l CLAUDE.md` (<150), `jq . .claude/settings.json`, `node --check .claude/hooks/*.mjs` | PASS |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
