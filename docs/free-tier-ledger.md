@@ -103,7 +103,8 @@ AI Studio project has no billing attached.
 | Item | Limit / fact | Status | Source | Checked |
 |---|---|---|---|---|
 | GitHub repo | `taimooraligill/orvix-ai-crm`, public; already pushed | VERIFIED | — | 2026-12-06 |
-| GitHub Actions | free minutes for public repos | UNVERIFIED (0.5) | — | — |
+| GitHub Actions | standard GitHub-hosted runners are **free in public repositories**; larger runners are billed. The first CI run (`47693334830`, `ubuntu-latest`) passed in 25 s with no billing | VERIFIED (0.5) | [Actions billing](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions); run 47693334830 | 2026-12-06 |
+| Dependabot | free (version updates for `github-actions`); `cooldown.default-days: 3` accepted (job definition shows it; "Initializing cooldown filter") | VERIFIED (0.5) | Actions billing; Dependabot run 47693339939 | 2026-12-06 |
 | Better Auth anonymous session CPU on Workers Free | p95 under 10 ms? | UNVERIFIED (0.6) | — | — |
 | Vercel Hobby | personal, non-commercial use only → **rejected** (ADR-0007) | n/a: rejected (ADR-0007); recheck the terms only if revisited | — | — |
 

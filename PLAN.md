@@ -353,9 +353,18 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `pnpm --filter @orvix-ai-crm/platform build`; deploy (asks first); `curl -s https://<name>.<subdomain>.workers.dev/api/health`.
   - **Done when:** it's live on workers.dev and health returns `{ok:true}`.
 
-- [ ] **0.5 CI**
+- [x] **0.5 CI** (done 2026-12-06; first run `47693334830` green)
   - **Goal:** a GitHub Actions workflow running `pnpm verify` on push and PR, with `main` pushed to `origin` (ask the owner first).
-  - **Files:** `.github/workflows/ci.yml`.
+  - **Files:** `.github/workflows/ci.yml`, `.github/dependabot.yml`.
+  - **As built (owner-approved):**
+    - Triggers: push to `main`, `pull_request` (never `pull_request_target`), `workflow_dispatch`.
+    - `permissions: contents: read`.
+    - `concurrency` keyed on `head_ref || run_id` with `cancel-in-progress`, so only superseded PR runs are cancelled.
+    - `timeout-minutes: 15`.
+    - Every action is pinned to a full SHA with a version comment: checkout v7.0.1 (`persist-credentials: false`), setup-node v7.2.0 (`.nvmrc`), pnpm/action-setup v6.1.1 (version from `packageManager`, store cache), actions/cache v6.1.0 (`.turbo`).
+    - Then `pnpm install --frozen-lockfile` and `pnpm verify`.
+    - Dependabot updates `github-actions` weekly with a 3-day cooldown. No Turborepo remote cache (it needs a Vercel token).
+    - **Owner option:** make `verify` a required status check on `main` (a repo setting, changed by the owner).
   - **Verify:** `gh run list --limit 1` shows success.
   - **Done when:** CI is green on `main`.
 

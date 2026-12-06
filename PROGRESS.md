@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** 0.4 Hello Worker (2026-12-06). Live at https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for owner approval to start **0.5 CI**.
+- **Last completed:** 0.5 CI (2026-12-06). The first run `47693334830` is green. Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for owner approval to start **0.6 Spike A: auth CPU**.
 
 ## 2. Completed Steps
 
@@ -19,7 +19,8 @@
 | (decision log, not a step) | 2026-12-06 | `73c6997` | docs only: linked seed leads are cloned with seed bookings | — |
 | 0.2 Package skeletons | 2026-12-06 | `d58df99` (pushed) | TS 7 compatibility test in the scratch folder: all checks passed (ADR-0008). `pnpm verify`: Biome clean; Turborepo **14 successful, 14 total** (7 packages × `typecheck` + `test`). The second run was fully cached, 14 of 14. `pnpm verify:fast` exits 0. Root `vitest run`: 7 files, 7 tests passed. Negative tests: a type error gives `TS2322` or `TS2345`, and `process` in `core` gives `TS2591`. | PASS |
 | 0.3 Accounts and free-tier verification | 2026-12-06 | `74d6f42` (pushed) | Owner activated Cloudflare, Neon, AI Studio and Groq with **no card** (R2 needs a card, so `BLOCKER`). Test calls: Gemini HTTP 200 on both Flash models; Groq HTTP 200 with 1,000 RPD in the headers. Ledger rule check: 0 `PENDING-OWNER` rows; every row is `VERIFIED`/`BLOCKER`, names a step `→ 0.x`, or is marked final terms text. `pnpm verify` green. | PASS |
-| 0.4 Hello Worker | 2026-12-06 | the commit with `Step: 0.4` in its body | `pnpm verify`: 17 of 17 tasks (incl. `cf-typegen`). Planted type errors caught in the worker and client (`TS2322`). `pnpm --filter @orvix-ai-crm/platform build` OK. Local `vite preview` and **live** checks: `/api/health` 200 JSON `{"ok":true}`; `/` and `/app/pipeline` 200 HTML (SPA); `/api/nope` 404 JSON, even with navigation headers. `pnpm deploy:platform` → version `5b30dabc-fbd9-44ab-a5a2-bec8b5f718ce`, startup 1 ms, upload 61.28 KiB (16.61 KiB gzip). | PASS |
+| 0.4 Hello Worker | 2026-12-06 | `ddc0f30` (pushed) | `pnpm verify`: 17 of 17 tasks (incl. `cf-typegen`). Planted type errors caught in the worker and client (`TS2322`). `pnpm --filter @orvix-ai-crm/platform build` OK. Local `vite preview` and **live** checks: `/api/health` 200 JSON `{"ok":true}`; `/` and `/app/pipeline` 200 HTML (SPA); `/api/nope` 404 JSON, even with navigation headers. `pnpm deploy:platform` → version `5b30dabc-fbd9-44ab-a5a2-bec8b5f718ce`, startup 1 ms, upload 61.28 KiB (16.61 KiB gzip). | PASS |
+| 0.5 CI | 2026-12-06 | `8e3c1a7` (pushed) + the docs commit with `Step: 0.5` in its body | `gh run watch 47693334830` ✓ (job `verify` in 25 s). `gh run list --workflow CI --limit 1` shows `completed success`. CI log: Node v22.23.5, pnpm v10.34.9, Biome 52 files clean, turbo 17 of 17 tasks, `cf-typegen` OK offline, `.turbo` and pnpm-store caches saved. Dependabot run `47693339939` succeeded; the `cooldown` default-days 3 was accepted; 0 update PRs (all actions current). | PASS |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -61,6 +62,8 @@
    - **Deferred:** the health Zod contract (to 1.3) and the `nodejs_compat` flag (to 0.7).
    - **Cloudflare account:** a single account (`wrangler whoami`), so no `account_id` override. The owner logged in with `wrangler login` in their own terminal.
 
+9. **Step 0.5 (2026-12-06):** the CI workflow uses SHA-pinned actions (checkout v7.0.1, setup-node v7.2.0, pnpm/action-setup v6.1.1, cache v6.1.0), read-only permissions, PR-only cancellation, and `.turbo` plus pnpm-store caches. Dependabot updates `github-actions` weekly with a 3-day cooldown. No Turborepo remote cache.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -83,6 +86,8 @@
   Re-resolve each with `pnpm view` when its step installs it.
 - drizzle-kit 0.31.11 pulls in deprecated sub-dependencies (`@esbuild-kit/*`). Recheck at step 2.1.
 - The local git identity is configured globally. Commits use it as-is.
+- **CI vs local Node:** CI resolves `.nvmrc` `22` to the newest patch (v22.23.5 on 2026-12-06); local is v22.14.0. Both satisfy `engines >=22.14`.
+- **pnpm/action-setup v6.1.1 warning in CI:** `Detected a pnpm v10 installation layout at PNPM_HOME… pnpm v11 expects bins in PNPM_HOME/bin`. It's harmless, since pnpm v10.34.9 ran correctly. Revisit if we move to pnpm ≥ 11.
 
 **Verified in 0.3 (2026-12-06), details in `docs/free-tier-ledger.md`:**
 - **Cloudflare:** existing free account with no card, subdomain `taimoorali.workers.dev`. Workers AI, Hyperdrive and Turnstile open with no card prompt. R2 requires a card (`BLOCKER`).
@@ -105,19 +110,13 @@
 
 ## 4. Exact Next Step
 
-**Pending owner action first:** confirm pushing the step 0.4 commit to `origin/main`.
+**Pending owner action first:** confirm pushing the step 0.5 docs commit to `origin/main`.
+**Optional (owner):** make the CI `verify` check required on `main` in the GitHub repo settings.
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**0.5 CI** (`PLAN.md` Phase 0):
-1. Before starting, research current GitHub Actions practice:
-   - setting up pnpm from the `packageManager` field;
-   - Node 22 from `.nvmrc`;
-   - the pnpm store cache;
-   - Turborepo caching in CI;
-   - pinning actions to a commit SHA;
-   - least-privilege `permissions`.
-   Also confirm the GitHub Actions free minutes for public repos (ledger row `→ 0.5`). Raise any "Recommended Upgrade".
-2. Create `.github/workflows/ci.yml`, running `pnpm install --frozen-lockfile` and `pnpm verify` on push and PR. `cf-typegen` runs offline inside `typecheck`.
-3. **Verify:** push (the owner confirms first), then `gh run list --limit 1` shows success.
-4. Update the ledger, `PLAN.md`, and this file. Commit, ask about pushing, and **stop**.
+**0.6 Spike A: auth CPU** (`PLAN.md` Phase 0; on the throwaway branch `spike/phase0`, **never pushed**):
+1. Before starting, research current Better Auth (the anonymous plugin, the Drizzle adapter, the Workers/Hono integration, and any CPU guidance for Workers) and how to read per-request CPU time (`wrangler tail --format json` or Workers Logs). Raise any "Recommended Upgrade". The spike needs a database, so decide with the owner whether 0.6 uses a Neon branch directly (Neon serverless driver) or waits for Hyperdrive (0.7).
+2. **Goal:** a Better Auth anonymous session plus the Drizzle adapter on Workers Free stays under 10 ms CPU (p95 over 20 requests).
+3. **Files:** `spikes/auth/*` (deleted in 0.12). Deploying a spike Worker needs the owner's confirmation.
+4. **Done when:** p95 CPU is under 10 ms, and the result is recorded in ADR-0005 and the ledger. Commit to the spike branch only (no push). Record the outcome on `main` in `PROGRESS.md`/ADR-0005, and **stop**.
