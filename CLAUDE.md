@@ -46,7 +46,7 @@ The agent qualifies leads and books slots with grounded, cited answers. Double-b
 - **Hosting:** one Cloudflare Worker (Static Assets + Hono API) on `*.workers.dev`.
 - **Frontend:** React 19 + Vite SPA with TanStack Router and Query; the landing page is prerendered.
 - **Data:** Neon Postgres (pgvector + btree_gist) via Hyperdrive and the `postgres` driver; Drizzle ORM.
-- **AI:** Vercel AI SDK with a provider router (Gemini → Groq → Workers AI). Embeddings are Workers AI bge-m3 (1024-d).
+- **AI:** Vercel AI SDK with a provider chain (Gemini Flash → Flash-Lite → Groq → Workers AI → Replay). EEA/CH/UK visitors skip Gemini (ADR-0009). Embeddings are Workers AI bge-m3 (1024-d).
 - **Auth:** Better Auth with anonymous guests and owner GitHub OAuth. **No passwords** (10 ms CPU limit).
 - **Realtime and abuse:** a SQLite-backed Durable Object per tenant for realtime; Turnstile, the Rate Limiting binding, and a budget breaker.
 - **Tooling:** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, fast-check, Playwright, and axe.
@@ -89,7 +89,7 @@ pnpm e2e:journeys      # end-to-end user journeys
 pnpm evals --mode=replay|live [--k=3] [--cases=smoke]
 pnpm seed --vertical <key> [--reset] [--embed]
 pnpm white-label new <key> --from <key>
-pnpm check:bundle      # Worker < 3 MiB compressed; landing JS budget
+pnpm check:bundle      # Worker: own budget 3 MiB compressed + platform 64 MiB/1 s startup; landing JS budget
 ```
 
 ## Skills

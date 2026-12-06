@@ -2,68 +2,122 @@
 
 > Every external service and limit the project depends on must be listed here **before** it's used. Each row needs a source, the date it was checked, and a status.
 > **Statuses:**
-> - `DOC-REPORTED`: read from official docs or search results, but not yet confirmed in our own account.
-> - `VERIFIED`: confirmed in our account or by a spike.
+> - `VERIFIED`: confirmed in our own account (owner check), a test call, or a spike.
+> - `DOC-REPORTED`: read from official docs, but not yet observed in our account. Treat it as true, but re-check it in the step named.
 > - `UNVERIFIED`: an assumption; must be confirmed before use.
-> - `BLOCKER`: requires a card or breaks a constraint.
+> - `BLOCKER`: requires a card or breaks a constraint. Not used.
+>
+> **How the 0.3 verify rule applies** (owner-approved 2026-12-06):
+> - Every row is `VERIFIED` or `BLOCKER`, **or** it names the step that verifies it (`→ 0.x`). Rows that depend on a live Worker or binding are checked by spikes 0.4–0.11.
+> - Rows that quote terms, policy, or pricing text are marked **`(… text; final)`**. The dated official source is the evidence, and no spike can verify them further. Re-read them if the vendor's terms change.
 
 Hard rules: **$0 a month, no credit card, commercial use allowed, no auto-pause outage.**
+Owner checks are dated 2026-12-06 (step 0.3) unless noted otherwise.
 
 ## Cloudflare (Workers Free)
 
+Account: an existing free account with no payment method attached; no card was asked for. Subdomain: `taimoorali.workers.dev`.
+
 | Item | Limit / fact | Status | Source | Checked |
 |---|---|---|---|---|
-| Worker requests | 100,000/day, resets 00:00 UTC | DOC-REPORTED | [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) | 2026-12-06 |
-| Worker CPU | 10 ms per invocation; network and DB waits don't count | DOC-REPORTED | [Workers limits](https://developers.cloudflare.com/workers/platform/limits) | 2026-12-06 |
-| Worker bundle size | 3 MiB compressed (Free) | UNVERIFIED (confirm in 0.11) | Workers limits | — |
-| Hyperdrive | available on Free; 100,000 queries/day; excess fails with an error | DOC-REPORTED | [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/index.md) | 2026-12-06 |
-| Durable Objects | on Free (SQLite-backed); 100k req/day; 13,000 GB-s/day; Workers CPU limits apply; storage cap per docs | DOC-REPORTED (figures differ slightly between pages; confirm in 0.10) | [DO limits](https://developers.cloudflare.com/durable-objects/platform/limits) | 2026-12-06 |
-| Rate Limiting binding | available on Free? | UNVERIFIED (0.10) | — | — |
-| Workers AI | free daily neuron allowance; bge-m3 cost per token | UNVERIFIED (0.9) | — | — |
-| Turnstile | free, no card | UNVERIFIED (3.8) | — | — |
-| R2 | 10 GB-month, 1M Class A, 10M Class B free; **may request a payment method before the first bucket** (third-party report; Cloudflare marketing says no card) | UNVERIFIED → **not used in the demo** (check in 0.11) | [R2 pricing](https://developers.cloudflare.com/r2/pricing) | 2026-12-06 |
-| Cron triggers | available on Free? count limit? | UNVERIFIED (2.10) | — | — |
+| Worker requests | 100,000/day, resetting at 00:00 UTC; over the limit returns Error 1027 | VERIFIED (dashboard shows `0 / 100,000`) | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) | 2026-12-06 |
+| Observability events | 200,000/day | VERIFIED (dashboard shows `0 / 200,000`) | owner dashboard | 2026-12-06 |
+| Worker CPU | 10 ms per HTTP request and per Cron Trigger (Free); network and DB waits don't count | DOC-REPORTED (→ 0.6 measures CPU) | Workers limits; [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) | 2026-12-06 |
+| Worker size | **64 MiB uncompressed. "There is no compressed size limit."** Startup time limit is 1 s. Our own budget: **3 MiB compressed** (R3, measured in 0.11) | DOC-REPORTED (→ 0.11) | Workers limits (updated 2026-11-25) | 2026-12-06 |
+| Subrequests | 50 per invocation (Free); 1,000 to internal Cloudflare services | DOC-REPORTED (→ 0.8) | Workers limits | 2026-12-06 |
+| Cron Triggers | 5 per account (Free) | DOC-REPORTED (→ 2.10, first cron) | Workers limits | 2026-12-06 |
+| Static assets | requests are free and unlimited; 20,000 files per Worker version; 25 MiB per file | DOC-REPORTED (→ 0.4) | Workers pricing + limits | 2026-12-06 |
+| Hyperdrive | on Free: 100,000 queries/day (cached and uncached; resets 00:00 UTC); about 20 origin connections per config; 10 configs per account; 60 s maximum query time. No card prompt (Create Connection modal opens) | VERIFIED (dashboard shows `0 / 100,000`; spike in 0.7) | [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/), [Hyperdrive limits](https://developers.cloudflare.com/hyperdrive/platform/limits/) | 2026-12-06 |
+| Durable Objects | Free accounts get only the **SQLite backend**: 100,000 requests/day; 13,000 GB-s/day; 5M rows read/day; 100k rows written/day; 5 GB total storage. Over a limit, the operation errors. Per-object storage conflicts between pages (1 GB vs 10 GB). Use the WebSocket Hibernation API | DOC-REPORTED (→ 0.10) | [DO pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/), [DO limits](https://developers.cloudflare.com/durable-objects/platform/limits/) | 2026-12-06 |
+| Rate Limiting binding | GA; `ratelimits` config (`namespace_id`, `simple.limit`, `simple.period` of 10 or 60); needs Wrangler ≥ 4.36.0. **The docs don't say whether Free plans get it** | UNVERIFIED (0.10) | [Rate Limiting binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) | 2026-12-06 |
+| Workers AI | **10,000 neurons/day** free; past that, requests error (more needs Workers Paid). Some models need a paid billing method (Kimi, GLM-5.x, DeepSeek-v4, Inkling); don't use those. The page opened with no card prompt | VERIFIED (no card) / DOC-REPORTED (quota) | [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/) | 2026-12-06 |
+| bge-m3 (`@cf/baai/bge-m3`) | about 1,075 neurons per M input tokens (the model page says $0.0118/M, the pricing page $0.012/M); 60,000-token context. **Output dimensions aren't listed on the page** | DOC-REPORTED; dimensions UNVERIFIED (0.9) | [bge-m3](https://developers.cloudflare.com/workers-ai/models/bge-m3/) | 2026-12-06 |
+| Last-resort LLM `@cf/zai-org/glm-4.7-flash` | 5,500 input / 36,400 output neurons per M tokens. Cloudflare recommends it for fast tool calling. Estimate: about 27 neurons per turn (3k in, 300 out), so the free allowance covers a few hundred turns/day | DOC-REPORTED; tool calling UNVERIFIED (0.8) | Workers AI pricing; [Workers AI changelog](https://developers.cloudflare.com/workers-ai/changelog) | 2026-12-06 |
+| Turnstile | Free: up to 20 widgets, 10 hostnames per widget, unlimited challenges. No card prompt (Add widget modal opens) | VERIFIED (no card) / DOC-REPORTED (limits) | [Turnstile plans](https://developers.cloudflare.com/turnstile/plans/) | 2026-12-06 |
+| R2 | **"Add R2 subscription" requires a payment method plus preauthorization terms** | **BLOCKER** → not used in the demo; paid clients may use the `BlobStore` R2 adapter | owner dashboard | 2026-12-06 |
+| Vectorize | Paid plan only | not used (B3) | [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) | 2026-12-06 |
 
 ## Neon (Free)
 
+Project `orvix-ai-crm` in **`aws-eu-central-1` (Frankfurt)**, signed up with GitHub; no card was asked for.
+
 | Item | Limit / fact | Status | Source | Checked |
 |---|---|---|---|---|
-| Projects | 100 | DOC-REPORTED | [Neon free-plan FAQ](https://neon.com/faqs/free-plan-limits-and-quotas) | 2026-12-06 |
-| Branches | 10 per project | DOC-REPORTED | same | 2026-12-06 |
-| Compute | 100 CU-hours per project per month; autoscale up to 2 CU | DOC-REPORTED | same | 2026-12-06 |
-| Storage | 1 GB per project (older pages say 0.5 GB; design for 0.5 GB) | DOC-REPORTED (conflicting) | same + [Neon pricing](https://neon.com/pricing) | 2026-12-06 |
-| Scale to zero | after 5 minutes idle; **cannot be disabled on Free**. Not an outage, but adds cold-start latency | DOC-REPORTED | same | 2026-12-06 |
-| pgvector version / iterative scans | ? | UNVERIFIED (2.1) | — | — |
+| Plan | permanent Free plan, not a trial; no card. No non-commercial restriction found in the terms (owner read). Not paused for inactivity. No SLA | VERIFIED | [Neon pricing](https://neon.com/pricing), [free-plan FAQ](https://neon.com/faqs/free-plan-limits-and-quotas), [terms](https://neon.com/terms-of-service) | 2026-12-06 |
+| Projects / branches | 100 projects; 10 branches per project (creating more fails) | DOC-REPORTED (→ 2.1, branch scripts) | pricing, FAQ | 2026-12-06 |
+| Compute | 100 CU-hours per project per month; autoscaling up to 2 CU | VERIFIED (owner: Neon Free caps) | pricing, FAQ | 2026-12-06 |
+| Storage | 1 GB per project, 20 GB per account; writes fail above that | VERIFIED (owner: Neon Free caps) | pricing, FAQ | 2026-12-06 |
+| Egress | **5 GB per project per month. When used up, compute is suspended until the next period.** Watch it in 4.9 | VERIFIED (owner: Neon Free caps) | pricing, FAQ | 2026-12-06 |
+| Scale to zero | after 5 minutes idle; **can't be disabled on Free**. Warm on intent (`/api/warm`) and never run a keep-warm cron | DOC-REPORTED (→ 0.7 observes cold start) | pricing, FAQ | 2026-12-06 |
+| Postgres version | PostgreSQL 18.7 (project default) | VERIFIED (`select version()`) | owner SQL editor | 2026-12-06 |
+| pgvector | 0.8.7; `set hnsw.iterative_scan = relaxed_order` succeeds, so iterative scans are available (C2.1 HNSW note) | VERIFIED | owner SQL editor; [extensions](https://neon.com/docs/extensions/pg-extensions) | 2026-12-06 |
+| btree_gist | 1.8 | VERIFIED | owner SQL editor | 2026-12-06 |
+| Regions | AWS only for new projects: us-east-1, us-east-2, us-west-2, eu-central-1, eu-west-2, ap-southeast-1, ap-southeast-2, sa-east-1. The region is fixed at creation | VERIFIED (`aws-eu-central-1` project created) / DOC-REPORTED (list) | [regions](https://neon.com/docs/introduction/regions) | 2026-12-06 |
 
 ## LLM providers
 
+Chain (R1, ADR-0009): `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay. **Visitors from the EEA, Switzerland and the UK skip Gemini** (R2).
+
+### Google Gemini API (AI Studio free tier)
+
+AI Studio project has no billing attached.
+
 | Item | Limit / fact | Status | Source | Checked |
 |---|---|---|---|---|
-| Gemini API free tier | Limits are **per project**; RPD resets at midnight Pacific; the free tier covers certain models only; preview and experimental models are more restricted; the exact numbers appear **only in AI Studio** | DOC-REPORTED | [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing) | 2026-12-06 |
-| Gemini model IDs | `gemini-4-hydrogen`, `gemini-3.8-flash` (from the brief) | **UNVERIFIED** (0.3/0.8). Do not use until confirmed | — | — |
-| Gemini free-tier region eligibility | check the Gemini API terms for the owner's region | UNVERIFIED (0.3) | — | — |
-| Groq free tier | RPM/RPD/TPM per model; no card? | UNVERIFIED (0.3/0.8) | — | — |
+| Free access, no billing | HTTP 200 from `/v1beta/interactions` (`Api-Revision: 2026-05-20`) for both models, from a Pakistan IP, on an unbilled project | VERIFIED | owner test call | 2026-12-06 |
+| `gemini-3.8-flash` | stable; free tier; function calling supported; 1,048,576 input / 65,536 output tokens; no shutdown announced. **Thinking is on by default** (93 thought tokens on a one-word prompt), so set a low thinking level (0.8/3.1) | VERIFIED (call) / DOC-REPORTED (capabilities) | [models](https://aistudio.google.com/docs/models), [pricing](https://aistudio.google.com/docs/pricing) | 2026-12-06 |
+| `gemini-3.5-flash-lite` | stable; free tier; function calling supported; 0 thought tokens by default; no shutdown announced | VERIFIED (call) / DOC-REPORTED (capabilities) | models, pricing | 2026-12-06 |
+| `gemini-4-hydrogen` | exists and is free on the free tier; not in our chain | VERIFIED (free; 5 / 250K / 20 in AI Studio) | models, pricing | 2026-12-06 |
+| Rate limits (RPM / TPM / RPD), project `Orvix-ai-crm`, Free tier | `gemini-3.8-flash`: **5 / 250K / 20**. `gemini-3.5-flash-lite`: **15 / 250K / 500**. `gemini-4-hydrogen`: **5 / 250K / 20**. Not available on Free (0/0/0): Gemini 4 Neon, Gemini 4 Carbon, Genie 4, Gemini Omni 1.2 Flash. Gemini Decision 1: 200 / 50K / 10K. Limits are per **project**, not per key; RPD resets at midnight Pacific | VERIFIED (AI Studio rate-limits view) | owner AI Studio; [rate limits](https://aistudio.google.com/docs/rate-limits) | 2026-12-06 |
+| Data use (free tier) | Google uses inputs and outputs to improve its products, and human reviewers may read them. Acceptable only because demo data is synthetic, with a visible "don't enter real personal data" notice | DOC-REPORTED (terms text; final) | [terms](https://aistudio.google.com/docs/terms) (effective 2026-03-23), pricing | 2026-12-06 |
+| **EEA / Switzerland / UK** | "You may use only Paid Services when making API Clients available to users in the EEA, Switzerland, or the UK." So those visitors route to Groq → Workers AI (R2) | DOC-REPORTED (terms text; final) | terms | 2026-12-06 |
+| Regions | Pakistan is listed as available | VERIFIED (call from a PK IP) | [available regions](https://aistudio.google.com/docs/available-regions) | 2026-12-06 |
+| API surface | Interactions API (GA June 2026, recommended); `generateContent` "remains fully supported". Which one the AI SDK provider uses is confirmed in 0.8 | DOC-REPORTED (→ 0.8) | [Interactions overview](https://ai.google.dev/gemini-api/docs/interactions-overview) | 2026-12-06 |
+| Paid price note (client deployments) | `gemini-3.8-flash` paid input is $0.75/M until 2026-12-31, then $1.50/M | DOC-REPORTED (pricing text; not used on Free) | pricing | 2026-12-06 |
+
+### Groq (free tier)
+
+| Item | Limit / fact | Status | Source | Checked |
+|---|---|---|---|---|
+| Signup without a card | No card asked. Free Personal organization; the console says paid upgrades are on the Developer plan | VERIFIED | owner console; [billing FAQs](https://console.groq.com/docs/billing-faqs) | 2026-12-06 |
+| `openai/gpt-oss-20b` | **1,000 RPD, 8,000 TPM** right now (`x-ratelimit-limit-requests: 1000`; the request reset of 1m26.4s equals 86,400 s ÷ 1,000, so it's a daily bucket) | VERIFIED (response headers) | owner test call; [rate limits](https://console.groq.com/docs/rate-limits) | 2026-12-06 |
+| `openai/gpt-oss-120b` | **30 RPM / 1K RPD / 8K TPM / 200K TPD**; production model; tool use per docs (tested in 0.8) | VERIFIED (limits, console Organization Limits) / tool calling UNVERIFIED (→ 0.8) | owner console; [models](https://console.groq.com/docs/models) | 2026-12-06 |
+| `openai/gpt-oss-20b` (console) | **30 RPM / 1K RPD / 8K TPM / 200K TPD** | VERIFIED (console + headers) | owner console | 2026-12-06 |
+| `qwen/qwen3.8-27b` | 30 RPM / 1K RPD / 8K TPM / 200K TPD; **preview** ("evaluation purposes only"), so not in the chain | VERIFIED (limits) | owner console; models | 2026-12-06 |
+| **Cut on 2026-12-14** | third-party reports of a Dec 1 email: **10 RPM and 100 RPD per model, per organization**. Not on Groq's pages, and **no banner in the console** as of 2026-12-06. Re-check on or after Dec 14 by re-running the header test | UNVERIFIED (third-party only; re-check ≥ 2026-12-14) | [Activepieces](https://www.activepieces.com/blog/groq-free-tier-daily-request-limits-2026-guide) | 2026-12-06 |
+| Shutdowns | Llama 3.1 8B and 3.3 70B left the free tier on 2026-08-16. No deprecations announced for Dec 2026 – Mar 2027 | DOC-REPORTED (deprecations page; final) | [deprecations](https://console.groq.com/docs/deprecations) | 2026-12-06 |
+| Data | no training on inputs or outputs (services agreement §4.2); logs kept up to 30 days for reliability or abuse | DOC-REPORTED (policy text; final) | [your data](https://console.groq.com/docs/your-data), [services agreement](https://console.groq.com/docs/legal/services-agreement) (modified 2026-06-22) | 2026-12-06 |
+| Terms | "not for consumer use" (business use OK); §6.3 bars use "intended to avoid incurring Fees", which a bounded fallback is not. No EEA/UK clause found (agreement not read in full) | DOC-REPORTED (agreement text; final) | services agreement | 2026-12-06 |
+
+### Evaluated and rejected as fallbacks (2026-12-06)
+
+| Provider | Why not |
+|---|---|
+| OpenRouter `:free` | 50 RPD (1,000 only after buying credits); terms §4.1 say credits must be bought (minimum $5) to make API calls; the FAQ calls free models "not suitable for production"; some free models may train on inputs ([limits](https://openrouter.ai/docs/api-reference/limits), [FAQ](https://openrouter.ai/docs/faq), [terms](https://openrouter.ai/terms)) |
+| Cerebras | needs a verified payment method for $5 of credits that expire after 30 days; no permanent free tier ([rate limits](https://inference-docs.cerebras.ai/support/rate-limits)) |
+| Mistral | free mode has no API access (HTTP 402) ([tiers](https://docs.mistral.ai/deployment/laplateforme/tier)) |
+| GitHub Models | retired 2026-07-30 ([docs](https://docs.github.com/en/github-models/use-github-models/prototyping-with-ai-models)) |
 
 ## Other
 
 | Item | Limit / fact | Status | Source | Checked |
 |---|---|---|---|---|
+| GitHub repo | `taimooraligill/orvix-ai-crm`, public; already pushed | VERIFIED | — | 2026-12-06 |
 | GitHub Actions | free minutes for public repos | UNVERIFIED (0.5) | — | — |
 | Better Auth anonymous session CPU on Workers Free | p95 under 10 ms? | UNVERIFIED (0.6) | — | — |
-| Vercel Hobby | personal, non-commercial use only → **rejected** (ADR-0007) | UNVERIFIED in this session (recheck the Vercel terms if this is ever revisited) | — | — |
+| Vercel Hobby | personal, non-commercial use only → **rejected** (ADR-0007) | n/a: rejected (ADR-0007); recheck the terms only if revisited | — | — |
 
 ## Activation log (no-card checks)
 
-Fill this in during step 0.3, plus steps 0.7, 0.10 and 0.11.
-
-| Service | Activated without payment method? | Date | Notes |
+| Service | Activated without a payment method? | Date | Notes |
 |---|---|---|---|
-| Cloudflare account / Workers | | | |
-| Hyperdrive | | | |
-| Durable Objects (SQLite) | | | |
-| Rate Limiting binding | | | |
-| Workers AI | | | |
-| R2 (check only; don't create billing) | | | |
-| Neon | | | |
-| Google AI Studio | | | |
-| Groq | | | |
+| Cloudflare account / Workers | Yes | 2026-12-06 | existing free account; `taimoorali.workers.dev` |
+| Hyperdrive | Yes (create modal, no prompt) | 2026-12-06 | binding activation in 0.7 |
+| Durable Objects (SQLite) | — | — | 0.10 |
+| Rate Limiting binding | — | — | 0.10 |
+| Workers AI | Yes (page, no prompt) | 2026-12-06 | first call in 0.8/0.9 |
+| Turnstile | Yes (Add widget modal, no prompt) | 2026-12-06 | widget created in 3.8 |
+| R2 | **No: card required** | 2026-12-06 | BLOCKER; dropped |
+| Neon | Yes | 2026-12-06 | GitHub signup; `aws-eu-central-1` |
+| Google AI Studio | Yes (no billing; HTTP 200) | 2026-12-06 | |
+| Groq | Yes (no card; Free Personal org; HTTP 200) | 2026-12-06 | |

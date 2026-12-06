@@ -1,0 +1,24 @@
+# Environment variables
+
+> **Names only.** Values never go in the repo, the docs, or the chat.
+> - **Secrets:** stored locally in the git-ignored local secrets file (template: `.dev.vars.example`). In production, the **owner** runs `wrangler secret put NAME` in their own terminal.
+> - **Vars** (non-secret config): the `vars` block of `apps/platform/wrangler.jsonc` (created in 0.4).
+> - Model IDs live only here and in config, never hard-coded (`CLAUDE.md`). Verified values are in `docs/free-tier-ledger.md`.
+> - Add each new variable here **before** it's used, in the step that introduces it.
+
+| Name | Kind | Used by | Introduced in | Value / format |
+|---|---|---|---|---|
+| `GEMINI_API_KEY` | secret | `packages/ai` provider router (Google) | 0.3 (key), 0.8 (code) | AI Studio key from an unbilled project |
+| `GROQ_API_KEY` | secret | `packages/ai` provider router (Groq) | 0.3 (key), 0.8 (code) | Groq console key |
+| `LLM_CHAIN` | var | provider router (3.1) | 0.3 (decided), 3.1 (code) | ordered `provider:modelId` list, comma-separated. Default: `google:gemini-3.8-flash,google:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,workers-ai:@cf/zai-org/glm-4.7-flash` |
+| `LLM_CHAIN_GEO_RESTRICTED` | var | provider router, for visitors whose `request.cf.country` is in the EEA, CH, or GB (R2) | 0.3 (decided), 3.1 (code) | same format, **no Gemini**. Default: `groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,workers-ai:@cf/zai-org/glm-4.7-flash` |
+| `LLM_TTFT_TIMEOUT_MS` | var | provider router | 3.1 | integer ms; default `4000` |
+
+When every entry in the chain fails, the router serves **Replay** (always labelled; ADR-0006).
+
+**Planned (each is added in its own step, not before):**
+- Hyperdrive and AI bindings (0.4/0.7).
+- Slot-token HMAC secret (2.5).
+- Better Auth and GitHub OAuth secrets (2.9).
+- Turnstile secret and the daily IP-hash salt (3.8).
+- `NEON_API_KEY` for branch scripts and CI (2.1/2.7). It's a GitHub Actions secret, set by the owner.

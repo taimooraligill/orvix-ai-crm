@@ -17,7 +17,7 @@ There is **one Cloudflare Worker** (`apps/platform`):
                     └───────┬───────────────┬───────────────────┬────────────────────────────────────┘
                             │ Hyperdrive    │ AI binding        │ fetch
                             ▼               ▼                   ▼
-                    Neon Postgres     Workers AI          Gemini API → Groq (fallback)
+                    Neon Postgres     Workers AI          Gemini → Groq → (Workers AI)
                     pgvector+gist     bge-m3 embeddings   (provider router)
                                       + last-resort LLM
 ```

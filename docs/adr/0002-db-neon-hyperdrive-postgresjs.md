@@ -21,6 +21,9 @@ Use the Neon Free plan, reached from the Worker through **Cloudflare Hyperdrive*
 ## Consequences
 - Neon Free scales to zero after 5 idle minutes, and this can't be disabled. Mitigate by warming on intent (`/api/warm`). No keep-warm cron, because it would burn CU-hours.
 - Hyperdrive's Free cap is about 100k queries a day. Track it in the ledger.
+- **Region (owner decision, 2026-12-06):** `aws-eu-central-1` (Frankfurt). The region is fixed at project creation.
+- **Observed in 0.3:** PostgreSQL 18.7, pgvector 0.8.7 (`hnsw.iterative_scan` available), and btree_gist 1.8.
+- Neon Free has 5 GB of egress per project per month. When it's used up, compute is suspended until the next period, so the 4.9 free-tier check must watch it.
 
 ## Verification
 Step 0.7 spike: connect through Hyperdrive, run an interactive transaction, and check that `23P01` is raised on overlap. Record whether a card was needed.

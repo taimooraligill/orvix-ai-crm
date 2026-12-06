@@ -58,11 +58,11 @@
 | Original idea | Trap | Fix |
 |---|---|---|
 | Cloudflare Pages | Pages Functions is the legacy path | One Worker with Static Assets via `@cloudflare/vite-plugin` |
-| R2 object storage | Third-party reports say a payment method may be requested before the first bucket. That breaks the no-card rule. | No R2 in the demo. SOP text goes in Postgres (size-capped). Keep a `BlobStore` port so paid clients can use an R2 adapter. |
+| R2 object storage | **Confirmed 2026-12-06:** "Add R2 subscription" requires a payment method and preauthorization terms. That breaks the no-card rule. | No R2 in the demo. SOP text goes in Postgres (size-capped). Keep a `BlobStore` port so paid clients can use an R2 adapter. |
 | Neon `neon-http` driver | Can't run interactive transactions | Hyperdrive + `postgres` (postgres.js) + `nodejs_compat`. Disable Hyperdrive's query cache for booking and availability reads. |
 | "Neon doesn't pause" | Free compute scales to zero after 5 minutes of idle, and this can't be disabled. A keep-warm cron would use up the CU-hours. | Warm on intent: the landing page calls `GET /api/warm` on load. Never run a keep-warm cron. |
 | Better Auth email/password | JS scrypt hashing can exceed the 10 ms CPU limit per request on Workers Free | No passwords. Anonymous plugin for guests, GitHub OAuth for the owner. |
-| Gemini as the only LLM | Free-tier limits are per project, unpublished, and change without notice. The model IDs in the brief (`gemini-4-hydrogen`, `gemini-3.8-flash`) are **unverified**. | Provider router: Gemini → Groq → Workers AI. Model IDs come from env/config only. Verify IDs and region eligibility in AI Studio (step 0.3). |
+| Gemini as the only LLM | Free-tier limits are per project, shown only in AI Studio, and change without notice. **The free tier may not serve users in the EEA, CH or UK** (Gemini terms). | Provider chain (ADR-0009): `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `gpt-oss-120b` → `gpt-oss-20b` → Workers AI `glm-4.7-flash` → Replay. EEA/CH/UK visitors skip Gemini. Model IDs come from env/config only (verified in 0.3; see the ledger). |
 | Gemini embeddings | Share the chat quota; embeddings can't fall back across models | Workers AI bge-m3. Store `embedding_model` per chunk; a model change means a re-index job. |
 | "Deterministic tool-calling" | LLMs are not deterministic | A deterministic *tool layer*: Zod arguments, HMAC slot tokens, session-derived authorization, idempotency keys, human approval before writes |
 | Vercel Hobby (owner asked) | Hobby is personal, non-commercial use only; an agency demo is commercial | Stay on Cloudflare. Hono and the AI SDK stay portable to Vercel **Pro** for paying clients (ADR-0007). |
@@ -119,7 +119,7 @@
     - Vite and Vitest compile the packages on use, and `typecheck` is `tsc -b` with `noEmit` (set in `tsconfig.base.json`). If `tsc -b` ever conflicts with `noEmit`, fall back to `tsc --noEmit` per package; don't emit declarations.
     - The pure packages (`core`, `contracts`) and the runtime packages (`ai`, `ui`) set `"types": []`, so Node globals fail type-checking there. Only `db`, `config`, and `evals` get `@types/node`.
   - **Standalone Node scripts** (`scripts/`, `packages/evals` runners) run through `tsx`, so Node 22.14 can import the `.ts` internal packages directly.
-- **Why not Next.js/OpenNext or TanStack Start:** bundle size against the 3 MiB compressed Free limit, and SSR CPU against the 10 ms budget. See ADR-0001.
+- **Why not Next.js/OpenNext or TanStack Start:** bundle size and startup time (platform limits: 64 MiB uncompressed and 1 s startup; our own budget: 3 MiB compressed), and SSR CPU against the 10 ms budget. See ADR-0001.
 
 **Versions:** none are pinned in this plan. Look up actual versions at install time with `pnpm view <pkg> version` and record them in `package.json`. Never invent a version.
 
@@ -239,13 +239,14 @@ POST /api/chat (SSE)
  ├─ router.streamText(tools, stopWhen: stepCountIs(4), maxOutputTokens: 600)
  │    tools: search_knowledge_base · search_catalog · check_availability
  │           book_appointment (needs approval) · reschedule_or_cancel (needs approval)
- │    router: Gemini → (429 | 5xx | TTFT>4s) → Groq → Workers AI; per-isolate circuit breaker
+ │    router (ADR-0009): LLM_CHAIN = gemini-3.8-flash → gemini-3.5-flash-lite → groq gpt-oss-120b → gpt-oss-20b → workers-ai glm-4.7-flash → Replay
+ │            on 429 | 5xx | TTFT>4s; EEA/CH/UK (request.cf.country) → LLM_CHAIN_GEO_RESTRICTED (no Gemini); per-isolate circuit breaker
  ├─ stream parts → UI: text, citation chips, property cards, slot picker, approval card
  └─ ctx.waitUntil: validate citations · persist messages + agent_events · bump usage_counters
                   on booking: regex + generateObject(vertical qualification schema) → upsert lead → TenantHub broadcast
 ```
 
-**Model IDs.** Never hard-code them. Read `env.LLM_PRIMARY_MODEL` and similar. The verified values live in `docs/free-tier-ledger.md`.
+**Model IDs.** Never hard-code them. Read `env.LLM_CHAIN` and `env.LLM_CHAIN_GEO_RESTRICTED` (`docs/env.md`). The verified values live in `docs/free-tier-ledger.md`.
 
 ### C2.5 Abuse and rate limiting
 
@@ -326,16 +327,16 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `pnpm verify`
   - **Done when:** `tsc -b` and one smoke test per package are green.
 
-- [ ] **0.3 Accounts and free-tier verification** (owner-assisted)
+- [x] **0.3 Accounts and free-tier verification** (owner-assisted; done 2026-12-06)
   - **Goal:** confirm that every service activates **with no payment method**, and record real limits and model IDs.
     - Cloudflare account.
-    - Neon project (pick a region near the primary audience).
+    - Neon project: **`aws-eu-central-1` (Frankfurt)**, chosen by the owner 2026-12-06.
     - Google AI Studio key: verify the actual model IDs and free-tier eligibility for your region.
     - Groq key.
     - Public GitHub repo.
     - The owner adds secrets themselves (`! wrangler secret put …`). Claude never handles secret values.
   - **Files:** `docs/free-tier-ledger.md`, `.dev.vars.example` (names only), `docs/env.md`.
-  - **Verify:** every ledger row is `VERIFIED` with a date, or flagged `BLOCKER`.
+  - **Verify:** every ledger row is `VERIFIED` with a date or flagged `BLOCKER`, **or** it names the step that verifies it (`→ 0.x`). Terms, policy, and pricing rows are final as `DOC-REPORTED` with a dated source. (Owner-approved reading, 2026-12-06.)
   - **Done when:** there are no unknown limits for Phase 0 services.
 
 - [ ] **0.4 Hello Worker**
@@ -366,7 +367,9 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** results are in ADR-0002 and ADR-0003, and Hyperdrive was confirmed active with no card.
 
 - [ ] **0.8 Spike C: LLM tool call with approval**
-  - **Goal:** AI SDK `streamText` on Workers with the Gemini model ID verified in 0.3: one tool needing approval, streamed over SSE. Also check the Groq fallback with the same code path.
+  - **Goal:** AI SDK `streamText` on Workers with the Gemini model ID verified in 0.3: one tool needing approval, streamed over SSE. Also check the rest of the chain with the same code path (ADR-0009): Groq `gpt-oss-120b`/`gpt-oss-20b` and Workers AI `@cf/zai-org/glm-4.7-flash` tool calling.
+  - **Evaluate (ADR-0009):** tool-calling quality of `gemini-3.5-flash-lite` (500 RPD) vs `gemini-3.8-flash` (20 RPD), to decide whether Flash-Lite becomes primary and 3.8 Flash moves second or becomes the eval judge. The owner decides.
+  - **Also confirm:** the exact parameter for a **low thinking level on `gemini-3.8-flash`** (it spent 93 thought tokens on a one-word prompt; target TTFT under 1.5 s). Check which Gemini API surface the AI SDK provider uses (Interactions or `generateContent`).
   - **Files:** `spikes/ai/*`.
   - **Verify:** a curl stream shows the tool-approval part, then the result after approval.
   - **Done when:** the actual working model IDs and SDK API names are written in the ledger and ADR-0001.
@@ -386,12 +389,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** two `websocat` (or node ws) clients both receive the broadcast, and the rate-limit script shows a block.
   - **Done when:** results are in the ledger. **If either asks for billing**, log it as `BLOCKER` and switch to the fallback (DO → 10-second polling; rate limiter → Postgres token bucket), and update this plan with the owner's approval.
 
-- [ ] **0.11 Spike F: bundle size and R2 check**
+- [ ] **0.11 Spike F: bundle size** (the R2 check was done in 0.3)
   - **Goal:**
-    - `scripts/check-bundle-size.ts` asserts the Worker bundle is under 3 MiB compressed (the Free limit; verify it in the ledger).
-    - Check the R2 dashboard for a card prompt **without creating a bucket that needs billing**.
+    - `scripts/check-bundle-size.ts` asserts the Worker bundle meets **both** limits:
+      - our own performance budget of **3 MiB compressed** (owner decision R3, 2026-12-06);
+      - the platform limits of **64 MiB uncompressed** and **1 s startup**. The Workers limits page now says there is no compressed limit.
+    - R2 was already checked in 0.3: "Add R2 subscription" requires a payment method, so it's a `BLOCKER` and dropped (ledger). Nothing left to check.
   - **Verify:** `pnpm check:bundle`
-  - **Done when:** the size is recorded and the R2 finding is in the ledger.
+  - **Done when:** the compressed size, uncompressed size, and startup time are recorded in the ledger.
 
 - [ ] **0.12 Phase 0 gate**
   - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0007 (Accepted or Revised), update the ledger, and summarize.
@@ -567,9 +572,9 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 ### Phase 3 — AI layer, abuse guardrails, and the eval core
 
 - [ ] **3.1 Provider router**
-  - **Goal:** Gemini → Groq → Workers AI with a timeout and TTFT guard, per-isolate circuit breaker, `usage_counters`, and model IDs from env.
+  - **Goal:** the ADR-0009 chain from `LLM_CHAIN`, with EEA/CH/UK visitors (by `request.cf.country`) routed to `LLM_CHAIN_GEO_RESTRICTED` (no Gemini). Includes a timeout and TTFT guard, a per-isolate circuit breaker, `usage_counters`, low thinking on `gemini-3.8-flash`, and model IDs from env.
   - **Verify:** unit tests with mock providers (429, 5xx, timeout).
-  - **Done when:** fallback order and budget shifts are tested.
+  - **Done when:** fallback order, the geo-restricted chain (country-list unit tests), and budget shifts are tested.
 
 - [ ] **3.2 Ingestion**
   - **Goal:** a markdown-aware chunker (heading paths, about 400 tokens with 15% overlap), a catalog item → document renderer, bge-m3 batch embedding (≤16 per request), and seed embeddings.
@@ -667,8 +672,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 ## Part E — Open questions (resolve when the named step is reached)
 
 1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). ~~How to stop a sandbox booking overlapping a seed booking?~~ **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox on first write. Heavy rows stay zero-copy, and all overlap prevention stays inside the one exclusion constraint. The cross-tenant `NOT EXISTS` guard and trigger alternatives were rejected. **Linked leads (resolved 2026-12-06, owner):** the seed leads those bookings reference are cloned too, and `lead_id` is remapped, so every seeded booking keeps a real CRM lead card (C2.3).
-2. **(0.3)** Which Neon region? Pick the one closest to the main audience.
-3. **(0.3)** What are the actual Gemini model IDs and free-tier eligibility for the owner's region?
+2. **(0.3)** ~~Which Neon region?~~ **Resolved 2026-12-06:** `aws-eu-central-1` (Frankfurt).
+3. **(0.3)** ~~What are the actual Gemini model IDs and free-tier eligibility?~~ **Resolved 2026-12-06:** `gemini-3.8-flash` and `gemini-3.5-flash-lite` are free and answered HTTP 200 from Pakistan on an unbilled project (ledger, ADR-0009). Their free-tier limits in AI Studio (RPM / TPM / RPD) are **5 / 250K / 20** for `gemini-3.8-flash` and **15 / 250K / 500** for `gemini-3.5-flash-lite`. Whether Flash-Lite becomes primary is evaluated in 0.8 (ADR-0009).
 4. **(1.1)** What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?
 5. **(4.7)** Custom domain later? This is free if the domain's DNS moves to Cloudflare.
 

@@ -1,0 +1,10 @@
+# Local secrets for `wrangler dev` / the Cloudflare Vite plugin. NAMES ONLY.
+# Copy this file to the git-ignored local secrets file and fill in the values yourself.
+# Never commit values.
+# Production: the owner sets each one in their own terminal with `wrangler secret put NAME`.
+# Full list, kinds, and owning steps: docs/env.md
+
+# Google AI Studio (Gemini API) key, from an unbilled AI Studio project (free tier).
+GEMINI_API_KEY=
+# Groq API key (free tier).
+GROQ_API_KEY=

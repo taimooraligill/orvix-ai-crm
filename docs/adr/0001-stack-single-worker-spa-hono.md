@@ -5,7 +5,7 @@
 - **Plan step:** 0.0
 
 ## Context
-The stack must be $0 with no card, work as a white-label template, and give a low-latency streaming UI. Workers Free allows **10 ms of CPU per invocation** and a compressed bundle limit (3 MiB; to verify).
+The stack must be $0 with no card, work as a white-label template, and give a low-latency streaming UI. Workers Free allows **10 ms of CPU per invocation** and bundle limits. As of 2026-12-06, the docs say 64 MiB uncompressed, 1 s startup, and **no compressed limit**. We keep **3 MiB compressed as our own performance budget** (owner decision R3), checked in 0.11.
 
 ## Decision
 Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page, and a Hono API in **one Worker** using Static Assets, built with `@cloudflare/vite-plugin`. Use the Vercel AI SDK for streaming and tools.

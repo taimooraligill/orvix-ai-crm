@@ -10,7 +10,9 @@
 
 ## Provider router (`packages/ai/router`)
 
-- **Order:** `LLM_PRIMARY` (Gemini Flash-tier) → `LLM_FALLBACK` (Groq) → `LLM_LAST_RESORT` (Workers AI). Each is a `{provider, modelId}` pair from env.
+- **Order (ADR-0009):** `LLM_CHAIN`, an ordered list of `provider:modelId` from env. The default is `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay.
+- **EEA/CH/UK:** visitors whose `request.cf.country` is in the EEA, CH, or GB use `LLM_CHAIN_GEO_RESTRICTED` (no Gemini), because the Gemini free tier may not serve them. Names are in `docs/env.md`.
+- **`gemini-3.8-flash`** thinks by default; configure a low thinking level (parameter confirmed in 0.8).
 - **Fail-over triggers:** HTTP 429, 5xx, a network error, or time to first token above `LLM_TTFT_TIMEOUT_MS` (default 4000).
 - **Circuit breaker:** per isolate (in memory). After N consecutive failures, a provider is skipped for 60 seconds. No KV writes, because KV has a free write quota.
 - **Budget:** `usage_counters` is checked before each call.

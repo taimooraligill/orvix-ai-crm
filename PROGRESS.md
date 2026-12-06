@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** 0.2 Package skeletons (2026-12-06)
-- **Active step:** none. Waiting for owner approval to start **0.3 Accounts and free-tier verification** (owner-assisted).
+- **Last completed:** 0.3 Accounts and free-tier verification (2026-12-06)
+- **Active step:** none. Waiting for owner approval to start **0.4 Hello Worker**.
 
 ## 2. Completed Steps
 
@@ -17,7 +17,8 @@
 | (decision log, not a step) | 2026-12-06 | `d401564` (pushed) | docs only | — |
 | 0.1 Toolchain | 2026-12-06 | `d29f6fe` (pushed) | `corepack enable && pnpm -v && pnpm install && pnpm biome check .`. pnpm 10.34.9; lockfile up to date; Biome checked 9 files, no errors; exit 0. Also `pnpm lint/typecheck/test/verify/verify:fast` all exit 0 (0 turbo tasks, because no packages exist yet). | PASS |
 | (decision log, not a step) | 2026-12-06 | `73c6997` | docs only: linked seed leads are cloned with seed bookings | — |
-| 0.2 Package skeletons | 2026-12-06 | the commit with `Step: 0.2` in its body | TS 7 compatibility test in the scratch folder: all checks passed (ADR-0008). `pnpm verify`: Biome clean; Turborepo **14 successful, 14 total** (7 packages × `typecheck` + `test`). The second run was fully cached, 14 of 14. `pnpm verify:fast` exits 0. Root `vitest run`: 7 files, 7 tests passed. Negative tests: a type error gives `TS2322` or `TS2345`, and `process` in `core` gives `TS2591`. | PASS |
+| 0.2 Package skeletons | 2026-12-06 | `d58df99` (pushed) | TS 7 compatibility test in the scratch folder: all checks passed (ADR-0008). `pnpm verify`: Biome clean; Turborepo **14 successful, 14 total** (7 packages × `typecheck` + `test`). The second run was fully cached, 14 of 14. `pnpm verify:fast` exits 0. Root `vitest run`: 7 files, 7 tests passed. Negative tests: a type error gives `TS2322` or `TS2345`, and `process` in `core` gives `TS2591`. | PASS |
+| 0.3 Accounts and free-tier verification | 2026-12-06 | the commit with `Step: 0.3` in its body | Owner activated Cloudflare, Neon, AI Studio and Groq with **no card** (R2 needs a card, so `BLOCKER`). Test calls: Gemini HTTP 200 on both Flash models; Groq HTTP 200 with 1,000 RPD in the headers. Ledger rule check: 0 `PENDING-OWNER` rows; every row is `VERIFIED`/`BLOCKER`, names a step `→ 0.x`, or is marked final terms text. `pnpm verify` green. | PASS |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -41,6 +42,14 @@
    - **Ambient types:** `core`, `contracts`, `ai`, and `ui` have `types: []`; only `db`, `config`, and `evals` get Node types.
    - **Standalone Node scripts** will run via `tsx`.
    - **Step 0.4** pins `@cloudflare/vite-plugin` v1.
+7. **Step 0.3 decisions (2026-12-06; ADR-0009, ADR-0001, ADR-0002):**
+   - **R1, LLM chain:** `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay. Set a low thinking level on `gemini-3.8-flash` (it spent 93 thought tokens on a one-word prompt); the parameter name is confirmed in 0.8.
+   - **R2, Europe:** EEA, CH and UK visitors (by `request.cf.country`) skip the Gemini free tier and use `LLM_CHAIN_GEO_RESTRICTED`.
+   - **R3, bundle size:** platform limits are 64 MiB uncompressed and 1 s startup, with no compressed limit. We keep 3 MiB compressed as our own budget, and 0.11 checks both.
+   - **R4, Neon region:** `aws-eu-central-1` (Frankfurt).
+   - **R2 object storage** requires a card, so it's a `BLOCKER` and dropped (confirmed in the dashboard).
+   - **Env var names (owner confirmed):** `LLM_CHAIN` and `LLM_CHAIN_GEO_RESTRICTED` replace the earlier `LLM_PRIMARY`, `LLM_FALLBACK` and `LLM_LAST_RESORT` (`docs/env.md`).
+   - **Ledger verify rule (owner approved):** spike-dependent rows may stay `DOC-REPORTED`/`UNVERIFIED` if they name the verifying step (`→ 0.x`). Terms, policy and pricing rows are final with a dated source.
 
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
@@ -65,10 +74,18 @@
 - drizzle-kit 0.31.11 pulls in deprecated sub-dependencies (`@esbuild-kit/*`). Recheck at step 2.1.
 - The local git identity is configured globally. Commits use it as-is.
 
-**Unverified items** (must be verified in step 0.3 or by a spike, not assumed):
-- Gemini model IDs (`gemini-4-hydrogen` and `gemini-3.8-flash` from the brief are unverified), free-tier RPM/RPD, and region eligibility.
-- Whether R2 requires a payment method.
-- Whether Durable Objects (SQLite), Hyperdrive, and the Rate Limiting binding activate with no card.
+**Verified in 0.3 (2026-12-06), details in `docs/free-tier-ledger.md`:**
+- **Cloudflare:** existing free account with no card, subdomain `taimoorali.workers.dev`. Workers AI, Hyperdrive and Turnstile open with no card prompt. R2 requires a card (`BLOCKER`).
+- **Neon:** no card. PG 18.7, pgvector 0.8.7 with iterative scans, btree_gist 1.8, region `aws-eu-central-1`.
+- **Gemini:** both Flash models return HTTP 200 from an unbilled project with a Pakistan IP.
+- **Groq:** `gpt-oss-20b` returns HTTP 200; headers show 1,000 RPD and 8K TPM, so the Dec 14 cut isn't applied yet. No card at signup (Free Personal org). Console: `gpt-oss-120b`, `gpt-oss-20b` and `qwen3.8-27b` are each 30 RPM / 1K RPD / 8K TPM / 200K TPD.
+- **Gemini free-tier limits (RPM / TPM / RPD):** `gemini-3.8-flash` 5 / 250K / **20**; `gemini-3.5-flash-lite` 15 / 250K / **500**; `gemini-4-hydrogen` 5 / 250K / 20. ADR-0009 now has an open evaluation in 0.8 on making Flash-Lite primary.
+
+**Unverified items** (verify in the named step or spike, don't assume):
+- Groq's Dec 14 cut (third-party reports: 10 RPM / 100 RPD per model). No console banner as of 2026-12-06. Re-check the headers **on or after 2026-12-14**.
+- Whether Durable Objects (SQLite) and the Rate Limiting binding activate on Free with no card (0.10). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
+- Tool calling on `@cf/zai-org/glm-4.7-flash` and the Groq models, plus the Gemini low-thinking parameter (0.8).
+- bge-m3 output dimensions (not on the model page; 0.9).
 - Better Auth anonymous-session CPU time on Workers Free.
 - Workers AI free neuron allowance and bge-m3 dimensions and cost.
 - Groq free-tier limits.
@@ -78,16 +95,13 @@
 
 ## 4. Exact Next Step
 
-**Pending owner action first:** confirm pushing `73c6997` and the step 0.2 commit to `origin/main`.
+**Pending owner action first:** confirm pushing the step 0.3 commit to `origin/main`.
 
-**0.3 Accounts and free-tier verification** (`PLAN.md` Phase 0; owner-assisted):
-1. Before starting, research the current free-tier pages for each service (Proactive Senior Partner rule) and propose the ledger rows.
-2. With the owner, confirm that each service activates **with no payment method**:
-   - a Cloudflare account;
-   - a Neon project (pick the region; Part E question 2);
-   - a Google AI Studio key (actual Gemini model IDs and region eligibility; Part E question 3);
-   - a Groq key.
-   The GitHub repo already exists.
-3. The owner adds secrets themselves (`! wrangler secret put …`). Claude never handles secret values.
-4. **Files:** `docs/free-tier-ledger.md`, `.dev.vars.example` (names only), and `docs/env.md`.
-5. **Verify:** every ledger row is `VERIFIED` with a date, or flagged `BLOCKER`. Then update `PLAN.md` and this file, commit, ask about pushing, and **stop**.
+**Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
+
+**0.4 Hello Worker** (`PLAN.md` Phase 0):
+1. Before starting, research current Hono, `@cloudflare/vite-plugin` **v1**, Wrangler and Vite 8 practice, and raise any "Recommended Upgrade".
+2. In `apps/platform`, create `wrangler.jsonc`, `vite.config.ts`, `index.html`, `src/worker/index.ts` (Hono, `GET /api/health` → `{ok:true}`) and `src/client/main.tsx`. Pin the plugin to the v1 line, resolving every version with `pnpm view` (2-day release-age rule).
+3. Add `typecheck`/`build` scripts to `apps/platform`, and add `"apps/*"` to the root `vitest.config.ts` if there are tests.
+4. **Verify:** `pnpm --filter @orvix-ai-crm/platform build`. Then deploy, **asking the owner first** (the owner runs `wrangler login` interactively if needed). Then `curl -s https://<name>.taimoorali.workers.dev/api/health`.
+5. Update the ledger (static assets → 0.4 row), `PLAN.md`, and this file. Commit, ask about pushing, and **stop**.
