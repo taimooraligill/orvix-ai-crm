@@ -1,0 +1,64 @@
+# Architecture overview
+
+> Status: approved blueprint (2026-12-06). The authoritative plan is `PLAN.md` Part C. This file explains the *why* and the request flows.
+
+## Deployment shape
+
+There is **one Cloudflare Worker** (`apps/platform`):
+
+```
+                    ┌────────────────────────── Cloudflare Worker (Free) ───────────────────────────┐
+ Browser ──HTTPS──► │ Static Assets (SPA + prerendered landing)                                      │
+   │                │ Hono API  /api/*                                                               │
+   │  WebSocket     │   middleware: auth(session) → tenant → rateLimit → turnstile → budget          │
+   └──────────────► │   routes: chat(SSE) · bookings · pipeline · catalog · knowledge · calendar     │
+                    │ TenantHub Durable Object (SQLite-backed, WS hibernation) — realtime fan-out    │
+                    │ scheduled(): sandbox purge                                                     │
+                    └───────┬───────────────┬───────────────────┬────────────────────────────────────┘
+                            │ Hyperdrive    │ AI binding        │ fetch
+                            ▼               ▼                   ▼
+                    Neon Postgres     Workers AI          Gemini API → Groq (fallback)
+                    pgvector+gist     bge-m3 embeddings   (provider router)
+                                      + last-resort LLM
+```
+
+## Why it's shaped this way
+
+- **A single Worker** means one deploy, no CORS, and no cross-service auth. Static assets don't count against Worker CPU.
+- **SPA rather than SSR**, because the 10 ms CPU limit on Workers Free rules out per-request React rendering. The landing page is prerendered at build time for SEO and LCP.
+- **Hono** is portable: the same app runs on Node, Bun, or Vercel for clients who need another host (ADR-0007).
+- **Postgres as the source of truth** for bookings, vectors, and telemetry. Hybrid search runs in one SQL query, and the concurrency guarantee is a constraint rather than code.
+
+## Package boundaries (dependency direction)
+
+```
+apps/platform ─► packages/{ai, db, contracts, config, ui, core}
+packages/ai   ─► packages/{db, contracts, config, core}
+packages/db   ─► packages/{contracts, core}
+packages/evals─► packages/{ai, db, contracts, config}
+packages/core ─► (nothing — pure TypeScript, no IO)
+packages/contracts ─► zod only
+```
+
+Lint rules or TypeScript project references enforce this direction (set up in Phase 0, step 0.2).
+
+## Key flows
+
+| Flow | Doc |
+|---|---|
+| Chat turn (pre-retrieval → stream → tools → approval → persist) | `docs/ai-orchestration.md` |
+| Booking, reschedule, and cancel under concurrency | `docs/data-model.md` → Booking |
+| Guest sandbox lifecycle (lazy create, inherit, reset, purge) | `docs/data-model.md` → Sandboxes |
+| Realtime board update | Booking confirmed → `ctx.waitUntil` → TenantHub DO broadcast → board patches the TanStack Query cache |
+| Warm on intent | Landing page mount → `GET /api/warm` (`SELECT 1` through Hyperdrive) to wake Neon while the visitor reads |
+
+## Environments
+
+| Env | Where | DB |
+|---|---|---|
+| local | `wrangler dev` / Vite dev | Neon dev branch (via local connection string) |
+| CI | GitHub Actions | ephemeral Neon branch per run (`scripts/neon-branch.ts`) |
+| preview | `wrangler versions upload` | Neon `preview` branch |
+| production | `*.workers.dev` | Neon `main` |
+
+Branch counts must stay within the Neon free-plan branch limit (see the ledger).

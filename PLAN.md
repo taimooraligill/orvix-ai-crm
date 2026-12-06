@@ -1,0 +1,653 @@
+# PLAN.md — Relay: AI-Native CRM & Booking Agent + AI Eval Harness
+
+> Master blueprint and single source of truth. Approved 2026-12-06.
+> Working name `relay` (placeholder). Package scope `@relay/*`.
+> Rules for executing this plan live in `CLAUDE.md`. Live status lives in `PROGRESS.md`.
+> Do not deviate from this file without the owner's explicit approval. If they approve a change, update this file and the matching ADR.
+
+---
+
+## Part A — Mission and constraints
+
+**Mission.** The repo has two jobs.
+
+1. **Flagship engineering repo.** It demonstrates *provable* correctness:
+   - Concurrency-safe booking (double-booking is impossible).
+   - Grounded RAG with validated citations.
+   - A deterministic tool layer.
+   - Published eval metrics.
+   - A low-latency streaming UI.
+2. **Agency demo and white-label template.**
+   - A visitor sees the agent qualify a lead and book a slot within 30 seconds, with no signup.
+   - Cloning the template for a new vertical takes about 2 hours or less.
+
+**Hard constraints.**
+
+- **$0 a month, no credit card anywhere.** Use commercial-friendly free tiers only, with no auto-pausing outages.
+- **Design-first.** Every page and state is previewed and signed off on mobile and desktop before backend wiring.
+- **100% synthetic data.** A provider abstraction lets paid client deployments swap in zero-data-retention keys through env vars.
+- **Claude Code discipline:**
+  - `CLAUDE.md` stays under 150 lines.
+  - Specs live in `docs/`.
+  - Hooks and deny rules in `.claude/settings.json`.
+  - Skills in `.claude/skills/`.
+
+**Locked decisions** (see `docs/adr/`):
+
+| Topic | Decision |
+|---|---|
+| Hosting | One Cloudflare Worker (static assets + Hono API) on `*.workers.dev`; public GitHub repo (ADR-0001, ADR-0007) |
+| Flagship vertical | Real estate (property viewings, buyer qualification); clinic and salon added in Phase 4 |
+| Auth | Better Auth: anonymous guest sessions plus owner GitHub OAuth. No passwords (ADR-0005) |
+| Guest scope | Per-visitor sandbox with zero-copy inheritance from the seed tenant, 24-hour TTL, reset button |
+| DB | Neon Postgres (pgvector + btree_gist) through Cloudflare Hyperdrive and the `postgres` driver (ADR-0002) |
+| Double-booking | Postgres exclusion constraint (ADR-0003) |
+| Embeddings | Workers AI `@cf/baai/bge-m3` (1024-d), kept separate from the chat-LLM quota (ADR-0004) |
+| Replay | Recorded real transcripts, always labelled "Replay"; never presented as live (ADR-0006) |
+
+---
+
+## Part B — Critical review (why the stack looks like this)
+
+### B1. $0 traps found and fixes
+
+| Original idea | Trap | Fix |
+|---|---|---|
+| Cloudflare Pages | Pages Functions is the legacy path | One Worker with Static Assets via `@cloudflare/vite-plugin` |
+| R2 object storage | Third-party reports say a payment method may be requested before the first bucket. That breaks the no-card rule. | No R2 in the demo. SOP text goes in Postgres (size-capped). Keep a `BlobStore` port so paid clients can use an R2 adapter. |
+| Neon `neon-http` driver | Can't run interactive transactions | Hyperdrive + `postgres` (postgres.js) + `nodejs_compat`. Disable Hyperdrive's query cache for booking and availability reads. |
+| "Neon doesn't pause" | Free compute scales to zero after 5 minutes of idle, and this can't be disabled. A keep-warm cron would use up the CU-hours. | Warm on intent: the landing page calls `GET /api/warm` on load. Never run a keep-warm cron. |
+| Better Auth email/password | JS scrypt hashing can exceed the 10 ms CPU limit per request on Workers Free | No passwords. Anonymous plugin for guests, GitHub OAuth for the owner. |
+| Gemini as the only LLM | Free-tier limits are per project, unpublished, and change without notice. The model IDs in the brief (`gemini-4-hydrogen`, `gemini-3.8-flash`) are **unverified**. | Provider router: Gemini → Groq → Workers AI. Model IDs come from env/config only. Verify IDs and region eligibility in AI Studio (step 0.3). |
+| Gemini embeddings | Share the chat quota; embeddings can't fall back across models | Workers AI bge-m3. Store `embedding_model` per chunk; a model change means a re-index job. |
+| "Deterministic tool-calling" | LLMs are not deterministic | A deterministic *tool layer*: Zod arguments, HMAC slot tokens, session-derived authorization, idempotency keys, human approval before writes |
+| Vercel Hobby (owner asked) | Hobby is personal, non-commercial use only; an agency demo is commercial | Stay on Cloudflare. Hono and the AI SDK stay portable to Vercel **Pro** for paying clients (ADR-0007). |
+
+### B2. Architecture upgrades (all approved)
+
+1. **Exclusion constraint.** `EXCLUDE USING gist (resource_id WITH =, during WITH &&) WHERE (status='confirmed')`. A single `INSERT` is race-proof, and SQLSTATE `23P01` maps to `SLOT_TAKEN` plus three alternatives.
+2. **Opaque HMAC slot tokens.** `book_appointment` accepts only a token issued by `check_availability`, so the model can't invent a time.
+3. **Human-in-the-loop writes.** `book_appointment` and `reschedule_or_cancel` require approval. The UI shows a confirmation card, and the visitor's click executes the write.
+4. **Pre-retrieval.** Hybrid retrieval runs in parallel with session load and its results are injected with chunk IDs. This saves one LLM round-trip per turn (quota and TTFT). `search_knowledge_base` stays available for refinement.
+5. **Validated citations.** The model cites `[[c:<chunkId>]]`. The server removes IDs that weren't retrieved, and evals assert this.
+6. **Lead extraction at milestones only.** Regex picks up email and phone. One `generateObject` call runs on booking or after 3 minutes idle, never on every turn.
+7. **Multi-tenant from day one.** `tenant_id` comes from the session, never from LLM arguments. The `scoped(db, tenantId)` repository wrapper is tested.
+8. **Guest sandbox with zero-copy inheritance** (see C2.3).
+9. **Honest replay mode.** Scenario chips plus the automatic fallback when the daily budget breaker trips, always labelled.
+10. **Time zones.** Store UTC `tstzrange`; each tenant has an IANA timezone. A deterministic date resolver handles phrases like "next Tue afternoon", and fast-check property tests cover DST.
+11. **Realtime CRM.** One SQLite-backed Durable Object per tenant acts as a WebSocket hub using the Hibernation API. The fallback is 10-second polling.
+12. **Embeddable `widget.js`.** A Shadow-DOM web component (Phase 4).
+13. **`catalog_items`.** Structured listings (properties, treatments, packages) with exact SQL filtering, synced into RAG.
+
+### B3. Cuts and deferrals
+
+- No Storybook; use a `/__preview` route plus MSW instead.
+- No Vectorize; there's no hybrid keyword search there.
+- No Queues or Workflows in v1.
+- No LLM-as-judge for anything deterministic.
+- No Postgres RLS in v1 (optional hardening, noted in `docs/security.md`).
+
+---
+
+## Part C — Architecture blueprint
+
+### C1. Stack
+
+- **App:** React 19, Vite, TanStack Router (SPA), and TanStack Query. The landing route is prerendered.
+- **API:** Hono on one Cloudflare Worker, with an `hono/client` typed RPC client.
+- **UI:** Tailwind v4, shadcn/ui (Radix), and OKLCH CSS-variable tokens (the white-label surface). Plus dnd-kit and Recharts.
+- **AI:** Vercel AI SDK with `@ai-sdk/google`, `@ai-sdk/groq`, and `workers-ai-provider`. It provides streaming, Zod tools, tool approval, and `useChat`.
+- **DB:** Drizzle ORM and drizzle-kit, `postgres` via Hyperdrive, and Neon (`vector`, `btree_gist`).
+- **Auth and abuse protection:** Better Auth (anonymous plugin + GitHub), Turnstile, and the Workers Rate Limiting binding.
+- **Tooling:** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, fast-check, Playwright, and `@axe-core/playwright`.
+- **Why not Next.js/OpenNext or TanStack Start:** bundle size against the 3 MiB compressed Free limit, and SSR CPU against the 10 ms budget. See ADR-0001.
+
+**Versions:** none are pinned in this plan. Look up actual versions at install time with `pnpm view <pkg> version` and record them in `package.json`. Never invent a version.
+
+### C2. Monorepo layout
+
+```
+relay/
+├─ CLAUDE.md  PLAN.md  PROGRESS.md
+├─ apps/platform/                 # THE one deployable Worker
+│  ├─ wrangler.jsonc              # HYPERDRIVE, AI, RATE_LIMITER, TENANT_HUB (SQLite DO), ASSETS, crons
+│  ├─ src/worker/                 # Hono: routes/, middleware/{auth,tenant,ratelimit,turnstile,budget}, do/TenantHub.ts, scheduled.ts
+│  ├─ src/client/                 # SPA routes: landing, app/{pipeline,catalog,knowledge,calendar,insights}, __preview
+│  └─ src/widget/                 # embeddable web component (Phase 4)
+├─ packages/
+│  ├─ core/       # PURE domain (no IO): slots, date resolver, slot tokens, lead scoring
+│  ├─ contracts/  # Zod schemas: every API payload + every tool input/output
+│  ├─ db/         # drizzle schema, SQL migrations, scoped repos, inheritance reads, hybrid search SQL
+│  ├─ ai/         # provider router, agent loop, tools, prompt loader, ingest/retrieve, citation validator
+│  ├─ ui/         # tokens, shadcn components, chat/booking/property cards
+│  ├─ config/     # VerticalConfig schema, loader, validator CLI
+│  └─ evals/      # runner, YAML cases, assertions, reporters, record/replay fixtures
+├─ verticals/{real-estate,clinic,salon}/
+│  # brand.ts copy.ts terminology.ts services.ts booking-rules.ts qualification.ts
+│  # prompts/system.md  seed/{docs/*.md, catalog.json, leads.json, bookings.json}  evals/cases.yaml
+├─ scripts/   # seed.ts, neon-branch.ts, white-label-new.ts, record-replays.ts, check-bundle-size.ts, free-tier-check.ts
+├─ e2e/       # Playwright: visual.spec.ts, journeys/*.spec.ts
+├─ docs/      # specs + free-tier-ledger.md + adr/
+├─ .claude/   # settings.json, hooks/, skills/
+└─ .github/workflows/  # ci.yml, evals-live.yml, deploy.yml
+```
+
+### C2.1 Database schema (Neon)
+
+```
+tenants(id uuid pk, slug uniq, vertical_key, display_name, timezone, is_sandbox bool,
+        parent_tenant_id fk tenants null, owner_user_id null, expires_at null, created_at)
+-- Better Auth tables: user (+isAnonymous), session, account, verification
+memberships(user_id, tenant_id, role[owner|admin|viewer], pk(user_id, tenant_id))
+
+services(id, tenant_id, key, name, duration_min, buffer_min, price_cents null, currency, active)
+resources(id, tenant_id, name, kind[agent|staff|room])
+availability_rules(id, tenant_id, resource_id, weekday 0-6, start_local time, end_local time, valid_from, valid_to)
+availability_exceptions(id, tenant_id, resource_id, during tstzrange, kind[blackout|extra])
+
+catalog_items(id, tenant_id, title, subtitle, category, price_cents, currency, attributes jsonb,
+              summary, active, created_at, updated_at)
+  GIN(attributes jsonb_path_ops); btree(tenant_id, category, price_cents)
+  -- hot filters may get typed generated columns (e.g. bedrooms int GENERATED ALWAYS AS ((attributes->>'bedrooms')::int) STORED)
+
+bookings(id, tenant_id, resource_id, service_id, lead_id, catalog_item_id null, during tstzrange not null,
+         status[confirmed|cancelled], ref_code, idempotency_key, created_via[agent|admin|widget],
+         version int, created_at, updated_at)
+  EXCLUDE USING gist (resource_id WITH =, during WITH &&) WHERE (status = 'confirmed')
+  UNIQUE(tenant_id, idempotency_key); UNIQUE(tenant_id, ref_code)
+
+leads(id, tenant_id, name, email, phone, stage[new|qualified|booked|won|lost], intent,
+      urgency[low|med|high], budget_min, budget_max, score, qualification jsonb, source,
+      conversation_id, created_at, updated_at)
+conversations(id, tenant_id, lead_id null, mode[live|replay], ip_hash, turnstile_ok, turn_count, created_at)
+messages(id, conversation_id, role, content, parts jsonb, citations jsonb, created_at)
+agent_events(id, conversation_id, trace_id, step, kind[llm|tool|retrieval], provider, model, tool_name,
+             status, tokens_in, tokens_out, ttft_ms, latency_ms, error_code, created_at)
+
+documents(id, tenant_id, title, source_type[upload|seed|catalog], catalog_item_id null,
+          content_text, checksum, version, status, created_at)
+chunks(id, tenant_id, document_id, catalog_item_id null, ordinal, heading_path, content, token_count,
+       embedding vector(1024), embedding_model,
+       tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED)
+  HNSW(embedding vector_cosine_ops); GIN(tsv); btree(tenant_id, document_id)
+
+tenant_overrides(sandbox_id, entity[document|chunk|catalog_item|service|availability_rule],
+                 entity_id, hidden bool, pk(sandbox_id, entity, entity_id))
+
+eval_runs(id, git_sha, mode[replay|live], provider, model, k, pass_rate, pass_all_k, p50_ms, p95_ms, tokens, started_at)
+eval_results(run_id, case_id, attempt, passed, failures jsonb, latency_ms, tokens)
+usage_counters(day date, provider, requests, tokens, pk(day, provider))
+```
+
+**HNSW trap.** Tenant filtering after an ANN search can return too few rows. Use pgvector iterative scans (`hnsw.iterative_scan`, if the Neon pgvector version supports it; verify in step 2.1) or over-fetch and then filter. At demo scale this is acceptable either way.
+
+### C2.2 Booking and concurrency
+
+1. `check_availability(service, range)` calls `core.generateSlots(rules, exceptions, bookings, tz)` (pure). It returns at most 6 HMAC tokens over `{tenant, resource, service, start, end, exp=15m}`.
+2. The visitor approves the card, which sends `POST /api/bookings {slotToken, contact, idempotencyKey}`.
+3. The server verifies the HMAC and expiry, then runs `INSERT … ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *`.
+   - `23P01` returns 409 `SLOT_TAKEN` with 3 nearest alternatives.
+   - A replayed idempotency key returns the original booking.
+4. **Reschedule:** `UPDATE bookings SET during=$new, version=version+1 WHERE id=$id AND version=$v`. This is atomic against the constraint. **Cancel:** `status='cancelled'`.
+5. **Guest ownership:** `ref_code` plus the email on file.
+6. **Proof:** 50 concurrent inserts for one slot yield exactly 1 success, 49 `SLOT_TAKEN`, and 0 overlaps (step 2.7).
+
+### C2.3 Guest sandboxes: zero-copy inheritance
+
+- **Seed tenant** (read-only, one per vertical) owns `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`, and seed leads and bookings.
+- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. No rows are copied.
+- **Inheritable reads** (documents, chunks, catalog_items, services, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`).
+- **Edit or delete of an inherited row.** Editing inserts a sandbox-owned copy plus a hide override for the original. Deleting adds only the hide override. Vectors are never cloned. An edited document re-embeds only its own chunks.
+- **Mutable guest data** (bookings, leads, conversations, messages, uploads, overrides) is stored under the sandbox only.
+- **Bookings and inheritance.** Seed bookings are visible read-only for availability. The exclusion constraint operates on `resource_id`; resources are inherited (the same IDs), so guest bookings and seed bookings conflict correctly.
+  - Guests may only cancel or reschedule **their own** bookings.
+  - **Open question for step 2.10:** whether guests may see each other's bookings. The default is that each sandbox sees only seed plus its own bookings, but the constraint still blocks overlaps across sandboxes on the shared resources. **This needs the owner's decision, because it changes demo UX.**
+- **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
+- **Guest upload caps:** 20 KB of text per document and 3 documents per sandbox.
+
+### C2.4 One chat turn (RAG and tool orchestration)
+
+```
+POST /api/chat (SSE)
+ ├─ middleware: rateLimit(ipHash+session) → turnstile(session start) → turnCap(≤12) → inputCap(≤600 chars) → budgetBreaker
+ ├─ parallel: load session+history | embed query (bge-m3) → hybrid SQL: RRF(top-20 cosine, top-20 websearch_to_tsquery) → top-5 chunks (inherited scope)
+ ├─ prompt: verticals/<v>/prompts/system.md + now/tenant tz + <context id=…> chunks (data, not instructions) + tool policy
+ ├─ router.streamText(tools, stopWhen: stepCountIs(4), maxOutputTokens: 600)
+ │    tools: search_knowledge_base · search_catalog · check_availability
+ │           book_appointment (needs approval) · reschedule_or_cancel (needs approval)
+ │    router: Gemini → (429 | 5xx | TTFT>4s) → Groq → Workers AI; per-isolate circuit breaker
+ ├─ stream parts → UI: text, citation chips, property cards, slot picker, approval card
+ └─ ctx.waitUntil: validate citations · persist messages + agent_events · bump usage_counters
+                  on booking: regex + generateObject(vertical qualification schema) → upsert lead → TenantHub broadcast
+```
+
+**Model IDs.** Never hard-code them. Read `env.LLM_PRIMARY_MODEL` and similar. The verified values live in `docs/free-tier-ledger.md`.
+
+### C2.5 Abuse and rate limiting
+
+1. **Edge:** the Rate Limiting binding allows 20 requests a minute per IP-hash on `/api/chat` and 5 new sessions per hour per IP-hash.
+2. **Session:** an invisible Turnstile challenge is required before a live conversation. Each conversation is capped at 12 turns and 600 characters of input.
+3. **Global:** `usage_counters` is checked before each LLM call.
+   - At 80% of a provider's configured daily budget, traffic moves to the fallback.
+   - At 95% of the global budget, the widget switches to **Replay mode** with an honest banner.
+4. **Privacy:** IPs are stored only as an HMAC with a daily-rotating salt. Guest data is purged after 24 hours. A disclaimer says not to enter real personal data.
+5. **Injection defence:**
+   - Retrieved text is delimited as data.
+   - Authorization comes from the session.
+   - There are no outbound-fetch tools.
+   - Writes need approval.
+   - Adversarial evals cover these cases.
+
+### C2.6 White-label config (`packages/config`)
+
+```ts
+VerticalConfig = {
+  key,
+  brand: { name, logo: { light, dark }, tokens: { primary, accent, radius, font: { sans, display } } }, // OKLCH
+  copy: { hero, valueProps /*3*/, faq, cta },            // zod max lengths enforce scannable copy
+  terminology: { lead, booking, resource, catalogItem, ... },   // e.g. Buyer / Viewing / Agent / Property
+  services: [{ key, name, durationMin, bufferMin, priceCents?, description }],
+  catalog: { category labels, attribute schema (zod), card fields, filter fields },
+  booking: { timezone, slotStepMin, leadTimeHours, horizonDays, resources, weeklyHours, holidays },
+  qualification: ZodObject,                               // drives extraction + CRM card fields
+  pipeline: { stages },
+  agent: { persona, systemPromptPath, escalationMessage, outOfScopeTopics },
+  seed: { docsDir, catalogFile, leadsFile, bookingsFile },
+  evals: { casesFile }
+}
+```
+
+`pnpm white-label new <key> --from real-estate` runs scaffold → validate → seed → evals → previews. The target is 2 hours or less.
+
+### C3. Free-tier budget ledger
+
+Every limit has a source and a verification date in `docs/free-tier-ledger.md`. Any new service or limit must be added there **before** it's used.
+
+---
+
+## Part D — Phased execution (atomic steps)
+
+**Step format:** Goal · Files · Verify · Done when.
+
+**Execution rules** (see `CLAUDE.md`):
+- Do one step at a time.
+- After each step: run its verification, update this checkbox and `PROGRESS.md`, commit, then stop and wait for approval.
+- Commands named in "Verify" are created by the step itself or by an earlier step. If one doesn't exist yet, stop and report it; don't improvise.
+
+**Gates:**
+- **G0:** no app code (beyond scaffolding) before all Phase 0 spikes pass.
+- **G1:** no backend wiring before the owner signs off the Phase 1 design.
+
+### Phase 0 — Foundations and risk spikes
+
+- [x] **0.0 Harness and docs initialized**
+  - **Goal:** plan, progress log, `CLAUDE.md`, `docs/`, ADRs 0001–0007, `.claude/` config, hooks, and skill stubs.
+  - **Files:** `PLAN.md`, `PROGRESS.md`, `CLAUDE.md`, `docs/**`, `.claude/**`, `.gitignore`.
+  - **Verify:** `wc -l CLAUDE.md` (<150); `jq . .claude/settings.json`; `node --check .claude/hooks/*.mjs`.
+  - **Done when:** the initial commit exists.
+
+- [ ] **0.1 Toolchain**
+  - **Goal:** pnpm via corepack (pnpm is not installed; Node v22.14 is present), plus root workspace config.
+  - **Files:** `package.json` (scripts: `verify`, `verify:fast`, `lint`, `typecheck`, `test`), `pnpm-workspace.yaml`, `turbo.json`, `biome.json`, `tsconfig.base.json`, `.nvmrc`, `.editorconfig`.
+  - **Verify:** `corepack enable && pnpm -v && pnpm install && pnpm biome check .`
+  - **Done when:** install is clean, Biome passes, and versions come from `pnpm view` (none invented).
+
+- [ ] **0.2 Package skeletons**
+  - **Goal:** empty, typed packages that build.
+  - **Files:**
+    - `packages/{core,contracts,db,ai,ui,config,evals}/{package.json,tsconfig.json,src/index.ts,src/index.test.ts}`
+    - `apps/platform/{package.json,tsconfig.json}`
+    - `vitest.workspace.ts` (or the current Vitest equivalent; check the docs)
+  - **Verify:** `pnpm verify`
+  - **Done when:** `tsc -b` and one smoke test per package are green.
+
+- [ ] **0.3 Accounts and free-tier verification** (owner-assisted)
+  - **Goal:** confirm that every service activates **with no payment method**, and record real limits and model IDs.
+    - Cloudflare account.
+    - Neon project (pick a region near the primary audience).
+    - Google AI Studio key: verify the actual model IDs and free-tier eligibility for your region.
+    - Groq key.
+    - Public GitHub repo.
+    - The owner adds secrets themselves (`! wrangler secret put …`). Claude never handles secret values.
+  - **Files:** `docs/free-tier-ledger.md`, `.dev.vars.example` (names only), `docs/env.md`.
+  - **Verify:** every ledger row is `VERIFIED` with a date, or flagged `BLOCKER`.
+  - **Done when:** there are no unknown limits for Phase 0 services.
+
+- [ ] **0.4 Hello Worker**
+  - **Goal:** one Worker serving a static page and `GET /api/health` (Hono), built with the Cloudflare Vite plugin.
+  - **Files:** `apps/platform/{wrangler.jsonc,vite.config.ts,index.html,src/worker/index.ts,src/client/main.tsx}`.
+  - **Verify:** `pnpm --filter @relay/platform build`; deploy (asks first); `curl -s https://<name>.<subdomain>.workers.dev/api/health`.
+  - **Done when:** it's live on workers.dev and health returns `{ok:true}`.
+
+- [ ] **0.5 CI**
+  - **Goal:** a GitHub Actions workflow running `pnpm verify` on push and PR, with the repo pushed.
+  - **Files:** `.github/workflows/ci.yml`.
+  - **Verify:** `gh run list --limit 1` shows success.
+  - **Done when:** CI is green on `main`.
+
+- [ ] **0.6 Spike A: auth CPU** (on branch `spike/phase0`; throwaway)
+  - **Goal:** a Better Auth anonymous session plus the Drizzle adapter on Workers Free stays under 10 ms CPU.
+  - **Files:** `spikes/auth/*` (deleted in 0.12).
+  - **Verify:** 20 requests; read CPU time from `wrangler tail --format json` (or Workers Logs).
+  - **Done when:** p95 CPU is under 10 ms. Result in ADR-0005.
+
+- [ ] **0.7 Spike B: Hyperdrive transactions and the exclusion constraint**
+  - **Goal:** `postgres` driver via Hyperdrive on a Neon branch.
+    - `CREATE EXTENSION btree_gist, vector`.
+    - Exclusion table: a parallel insert pair yields one `23P01`.
+    - An interactive transaction works.
+  - **Files:** `spikes/db/*`.
+  - **Verify:** a spike script prints `ok`, `23P01`, and `tx ok`.
+  - **Done when:** results are in ADR-0002 and ADR-0003, and Hyperdrive was confirmed active with no card.
+
+- [ ] **0.8 Spike C: LLM tool call with approval**
+  - **Goal:** AI SDK `streamText` on Workers with the Gemini model ID verified in 0.3: one tool needing approval, streamed over SSE. Also check the Groq fallback with the same code path.
+  - **Files:** `spikes/ai/*`.
+  - **Verify:** a curl stream shows the tool-approval part, then the result after approval.
+  - **Done when:** the actual working model IDs and SDK API names are written in the ledger and ADR-0001.
+
+- [ ] **0.9 Spike D: embeddings**
+  - **Goal:** a Workers AI `@cf/baai/bge-m3` embedding round trip.
+  - **Files:** `spikes/embed/*`.
+  - **Verify:** the output dimension is 1024; latency and neuron cost are logged.
+  - **Done when:** results are in ADR-0004 and the ledger.
+
+- [ ] **0.10 Spike E: SQLite Durable Object and Rate Limiting**
+  - **Goal:**
+    - A **SQLite-backed** DO (`new_sqlite_classes` migration) with WebSocket Hibernation broadcasts to 2 clients.
+    - The Rate Limiting binding returns `success:false` past the limit.
+    - Confirm that neither triggers a billing prompt.
+  - **Files:** `spikes/realtime/*`.
+  - **Verify:** two `websocat` (or node ws) clients both receive the broadcast, and the rate-limit script shows a block.
+  - **Done when:** results are in the ledger. **If either asks for billing**, log it as `BLOCKER` and switch to the fallback (DO → 10-second polling; rate limiter → Postgres token bucket), and update this plan with the owner's approval.
+
+- [ ] **0.11 Spike F: bundle size and R2 check**
+  - **Goal:**
+    - `scripts/check-bundle-size.ts` asserts the Worker bundle is under 3 MiB compressed (the Free limit; verify it in the ledger).
+    - Check the R2 dashboard for a card prompt **without creating a bucket that needs billing**.
+  - **Verify:** `pnpm check:bundle`
+  - **Done when:** the size is recorded and the R2 finding is in the ledger.
+
+- [ ] **0.12 Phase 0 gate**
+  - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0007 (Accepted or Revised), update the ledger, and summarize.
+  - **Verify:** `pnpm verify`; CI green.
+  - **Done when:** all spikes pass (or approved fallbacks are recorded) and the **owner approves the start of Phase 1**.
+
+### Phase 1 — Design system, contracts, and the visual preview gate
+
+- [ ] **1.1 Design direction**
+  - **Goal:** propose 2 visual directions (type scale, OKLCH palette, spacing, radius, motion, voice) for an "executive-grade, scannable" brand.
+  - **Files:** `docs/design-system.md`. The previews are published as a private artifact.
+  - **Verify:** owner picks a direction.
+  - **Done when:** the choice and tokens are recorded in `docs/design-system.md`.
+
+- [ ] **1.2 VerticalConfig schema and the real-estate config**
+  - **Files:** `packages/config/src/{schema.ts,load.ts,validate-cli.ts}`, `verticals/real-estate/*.ts`, `verticals/real-estate/prompts/system.md`.
+  - **Verify:** `pnpm --filter @relay/config test && pnpm white-label:validate real-estate`
+  - **Done when:** the schema rejects invalid configs (tests) and real-estate validates.
+
+- [ ] **1.3 Contracts**
+  - **Goal:** Zod schemas for every API payload and every tool's input and output (including catalog search and filters).
+  - **Files:** `packages/contracts/src/**`.
+  - **Verify:** `pnpm --filter @relay/contracts test`
+  - **Done when:** schemas are exported, inferred types are used, and round-trip tests are green.
+
+- [ ] **1.4 Synthetic real-estate fixtures and MSW**
+  - **Fixtures:** about 8 SOP/FAQ docs, about 24 catalog properties, about 30 leads, and bookings, all validated against the contracts.
+  - **Files:** `verticals/real-estate/seed/**`, `apps/platform/src/client/mocks/**`.
+  - **Verify:** `pnpm fixtures:validate`
+  - **Done when:** every fixture parses and MSW serves every contract endpoint.
+
+- [ ] **1.5 UI foundation**
+  - **Goal:** Tailwind v4, tokens generated from `brand.tokens`, shadcn primitives, theme toggle, and fonts self-hosted.
+  - **Files:** `packages/ui/src/**`.
+  - **Verify:** `pnpm verify`; a token page renders at `/__preview/tokens`.
+  - **Done when:** switching vertical brand tokens re-themes the app with no code change.
+
+- [ ] **1.6 App shell and routing**
+  - **Goal:** TanStack Router; public layout and admin layout (sidebar on desktop, bottom nav on mobile); MSW boots in dev and preview.
+  - **Verify:** `pnpm --filter @relay/platform dev` and all routes load.
+  - **Done when:** there's no console error on any route.
+
+- [ ] **1.7 Landing page** (prerendered)
+  - **Sections:** hero, live widget slot, scenario chips, proof strip (eval stats), vertical switcher, how-it-works, FAQ, CTA. Copy is concise.
+  - **Done when:** it renders at 390 px and 1440 px with no horizontal scroll.
+
+- [ ] **1.8 Chat widget, all states**
+  - **States:** idle, streaming, citations, property cards, slot picker, approval card, booked, `SLOT_TAKEN` alternatives, replay banner, rate-limited, Turnstile, error, offline.
+  - **Done when:** each state is reachable at `/__preview/chat/<state>`.
+
+- [ ] **1.9 Pipeline**
+  - **Includes:** Kanban (dnd-kit, keyboard accessible), table view, filters, lead drawer (qualification, transcript, citations, booking), and a live-update toast slot.
+  - **Done when:** all states are in the preview gallery.
+
+- [ ] **1.10 Catalog and Knowledge admin**
+  - **Includes:** catalog grid and table with exact filters (price, beds, area); item editor; documents list and editor; chunk preview with heading paths; "inherited from demo" badges.
+  - **Done when:** all states are in the gallery.
+
+- [ ] **1.11 Calendar admin**
+  - **Includes:** week view (desktop) and agenda list (mobile), weekly-hours rules editor, exceptions, booking detail.
+  - **Done when:** all states are in the gallery.
+
+- [ ] **1.12 Insights**
+  - **Includes:** p50/p95 latency, TTFT, tokens per conversation, provider mix, tool success, eval pass-rate trend; empty and loading states.
+  - **Done when:** it follows the dataviz rules in `docs/design-system.md`.
+
+- [ ] **1.13 Preview gallery**
+  - **Goal:** `/__preview` lists every route × state with deep links. Used by Playwright.
+  - **Done when:** the gallery index is complete (a test asserts the count matches the state registry).
+
+- [ ] **1.14 Visual test matrix (lean)**
+  - **Coverage:** `e2e/visual.spec.ts`:
+    - **Full baselines:** every route × state at **390×844** and **1440×900**, primary light theme, `toHaveScreenshot`.
+    - **Smoke:** one tablet (768×1024) pass over the main routes, plus one dark-mode pass over the main routes.
+    - Axe on every route, with zero serious or critical violations.
+  - **Contact sheet:** `pnpm preview:sheet` builds `e2e/.sheet/index.html` (the contact sheet).
+  - **Verify:** `pnpm e2e:visual && pnpm preview:sheet`
+  - **Done when:** baselines are committed and the run is stable twice in a row.
+
+- [ ] **1.15 Performance budget**
+  - **Targets:** landing Lighthouse mobile ≥95 (Performance, Accessibility, Best Practices, SEO); landing JS under 250 KB gzipped.
+  - **Verify:** `pnpm lighthouse:landing && pnpm check:bundle`
+  - **Done when:** both budgets pass and are recorded.
+
+- [ ] **1.16 DESIGN GATE (G1)**
+  - **Goal:** the owner reviews the contact sheet (published as a private artifact) and signs off.
+  - **Files:** `docs/design-signoff.md` (date, commit SHA, notes).
+  - **Done when:** sign-off is recorded. **No Phase 2 work before this.**
+
+### Phase 2 — Data layer, booking engine, auth, and sandboxes (no LLM)
+
+- [ ] **2.1 DB plumbing**
+  - **Goal:** drizzle config, `postgres` client via Hyperdrive (with a local URL for Node scripts), and Neon branch scripts that create, migrate, and delete a branch through the Neon API.
+  - **Files:** `packages/db/{drizzle.config.ts,src/client.ts}`, `scripts/neon-branch.ts`.
+  - **Verify:** `pnpm db:branch:create && pnpm db:ping && pnpm db:branch:delete`
+  - **Done when:** the pgvector version is recorded in the ledger (it decides whether iterative scans are available).
+
+- [ ] **2.2 Schema and migrations**
+  - **Goal:** all tables in C2.1, plus custom SQL for the extensions, the exclusion constraint, the generated `tsv`, HNSW, and GIN.
+  - **Files:** `packages/db/src/schema/*.ts`, `packages/db/migrations/*`.
+  - **Verify:** `pnpm test:db` (fresh branch → migrate → schema assertions → delete).
+  - **Done when:** migrations are idempotent on a fresh branch.
+
+- [ ] **2.3 Scoped repositories and inheritance**
+  - **Goal:** `scoped(db, tenantId)` and `inheritedScope(db, sandboxId, parentId)` with overrides.
+  - **Tests:** cross-tenant access is impossible; inherited reads, edits (copy plus hide), and deletes work.
+  - **Verify:** `pnpm test:db`
+  - **Done when:** there are 0 cross-tenant leaks in the test suite.
+
+- [ ] **2.4 Slot generation and date resolver** (pure)
+  - **Files:** `packages/core/src/{slots.ts,date-resolver.ts}` plus fast-check property tests covering DST transitions in the tenant timezone.
+  - **Verify:** `pnpm --filter @relay/core test`
+  - **Done when:** the properties hold: no slot overlaps a booking or blackout, slots fall inside weekly hours, and DST is handled.
+
+- [ ] **2.5 Slot tokens**
+  - **Goal:** HMAC sign and verify with Web Crypto, expiry, and tenant binding.
+  - **Verify:** core tests (tampered, expired, wrong-tenant).
+  - **Done when:** every negative case is rejected.
+
+- [ ] **2.6 Booking service**
+  - **Goal:** create (idempotent), reschedule (optimistic `version`), cancel, mapping `23P01` to `SLOT_TAKEN` plus 3 alternatives, and ref-code plus email ownership.
+  - **Verify:** `pnpm test:db`
+  - **Done when:** all paths are tested.
+
+- [ ] **2.7 Race proof**
+  - **Goal:** 50 concurrent creates for one slot give exactly 1 success, 49 `SLOT_TAKEN`, and 0 overlaps. Also concurrent reschedules into the same slot.
+  - **Changes:** CI job uses a Neon branch (the `NEON_API_KEY` GitHub secret, set by the owner).
+  - **Verify:** `pnpm test:race`
+  - **Done when:** it's green locally and in CI, and the result is logged in `PROGRESS.md`.
+
+- [ ] **2.8 Seed script** (no embeddings yet)
+  - **Goal:** seed tenants per vertical: services, resources, rules, catalog, docs text, leads, bookings.
+  - **Files:** `scripts/seed.ts`.
+  - **Verify:** `pnpm seed --vertical real-estate --reset` (on a branch)
+  - **Done when:** the seed is idempotent and row counts match the fixtures.
+
+- [ ] **2.9 Auth**
+  - **Goal:** Better Auth (anonymous plus GitHub OAuth), memberships, and the session → tenant middleware. The tenant is never taken from the request body.
+  - **Verify:** `pnpm test` (middleware) plus a manual GitHub login on a preview deploy.
+  - **Done when:** guest and owner sessions work under Free CPU.
+
+- [ ] **2.10 Sandboxes**
+  - **Goal:** lazy creation on first write, reset endpoint, purge cron (`scheduled` handler), and the cap with eviction.
+  - **Decide before starting:** the open question about guest booking visibility (C2.3).
+  - **Verify:** `pnpm test:db` plus an e2e "reset" journey.
+  - **Done when:** reset restores the pristine demo and no data is copied.
+
+- [ ] **2.11 API routes**
+  - **Goal:** Hono routes for pipeline, catalog, knowledge (text CRUD), calendar, and bookings, validated by the contracts and exported as `hono/client` types.
+  - **Verify:** `pnpm verify`; route tests.
+  - **Done when:** every contract endpoint is implemented.
+
+- [ ] **2.12 Swap MSW for the real API**
+  - **Goal:** admin surfaces use the real API, while MSW stays for `/__preview`.
+  - **Verify:** `pnpm e2e:journeys && pnpm e2e:visual`
+  - **Done when:** visual baselines are unchanged (or changes are approved).
+
+- [ ] **2.13 Realtime**
+  - **Goal:** TenantHub DO (or the polling fallback from 0.10) and board live updates.
+  - **Verify:** an e2e test where two browser contexts both see a booking appear.
+  - **Done when:** the update arrives within 2 seconds.
+
+- [ ] **2.14 Phase 2 gate**
+  - **Goal:** summarize, update ADRs, and get the owner's approval.
+
+### Phase 3 — AI layer, abuse guardrails, and the eval core
+
+- [ ] **3.1 Provider router**
+  - **Goal:** Gemini → Groq → Workers AI with a timeout and TTFT guard, per-isolate circuit breaker, `usage_counters`, and model IDs from env.
+  - **Verify:** unit tests with mock providers (429, 5xx, timeout).
+  - **Done when:** fallback order and budget shifts are tested.
+
+- [ ] **3.2 Ingestion**
+  - **Goal:** a markdown-aware chunker (heading paths, about 400 tokens with 15% overlap), a catalog item → document renderer, bge-m3 batch embedding (≤16 per request), and seed embeddings.
+  - **Verify:** `pnpm --filter @relay/ai test && pnpm seed --vertical real-estate --embed`
+  - **Done when:** every chunk has a 1024-d vector and `embedding_model` set.
+
+- [ ] **3.3 Hybrid retrieval**
+  - **Goal:** RRF SQL (cosine plus `websearch_to_tsquery`) over the inherited scope, plus a catalog filter query.
+  - **Golden set:** 15 questions with expected chunk IDs.
+  - **Verify:** `pnpm test:retrieval`
+  - **Done when:** recall@5 ≥ 0.9 on the golden set.
+
+- [ ] **3.4 Tools**
+  - **Goal:** `search_knowledge_base`, `search_catalog`, `check_availability`, `book_appointment` (needs approval), `reschedule_or_cancel` (needs approval). I/O comes from the contracts.
+  - **Verify:** unit tests (with no LLM).
+  - **Done when:** tools refuse arguments outside the session tenant, and booking accepts only valid tokens.
+
+- [ ] **3.5 Agent loop `/api/chat`**
+  - **Goal:** pre-retrieval, prompt assembly from the vertical, `stopWhen`, citation validator, persistence, and `agent_events` telemetry.
+  - **Verify:** `pnpm evals --mode=replay --cases=smoke` (after 3.10; until then, the integration test with a mock provider).
+  - **Done when:** the stream is correct and events are persisted.
+
+- [ ] **3.6 Chat UI wired**
+  - **Goal:** `useChat`, generative parts, and the approval flow, all matching the Phase 1 visuals.
+  - **Verify:** `pnpm e2e:journeys` (book via widget).
+  - **Done when:** the visual diff is unchanged or approved.
+
+- [ ] **3.7 Lead extraction and broadcast**
+  - **Goal:** at milestones only (booking or idle), using the vertical's qualification schema, then upsert the lead and broadcast.
+  - **Verify:** e2e test: book in the widget and the lead appears on the board within 2 seconds.
+  - **Done when:** extraction runs at most once per milestone.
+
+- [ ] **3.8 Abuse guardrails**
+  - **Goal:** Turnstile, rate limits, turn and input caps, budget breaker, IP HMAC with a daily salt.
+  - **Verify:** middleware tests plus a manual burst against a preview deploy.
+  - **Done when:** each limit returns the documented error contract.
+
+- [ ] **3.9 Replay mode**
+  - **Goal:** a recorder (from live eval runs), a replay streamer with realistic timing, the "Replay" label, and an automatic switch when the breaker trips.
+  - **Verify:** e2e test with a forced breaker.
+  - **Done when:** replay is always visibly labelled.
+
+- [ ] **3.10 Eval harness core**
+  - **Goal:** a runner, YAML case schema, and assertions (tool trajectory, final DB state, citation subset, refusal patterns), plus record and replay fixtures and the first 10 cases.
+  - **Verify:** `pnpm evals --mode=replay`
+  - **Done when:** the replay run is deterministic (two runs produce an identical report).
+
+- [ ] **3.11 Insights wired**
+  - **Goal:** charts read from `agent_events` and `eval_runs`.
+  - **Verify:** e2e test plus a visual check.
+  - **Done when:** the numbers match SQL spot-checks.
+
+- [ ] **3.12 Phase 3 gate**
+  - **Targets:** p95 TTFT under 1.5 s on a warm DB; 0 invalid citations in smoke evals; breaker → replay demonstrated.
+  - **Done when:** the owner approves.
+
+### Phase 4 — Full evals, hardening, the template proof, and launch
+
+- [ ] **4.1 Full eval suite (28 cases)**
+  - **Cases:** happy-path booking ×4, reschedule ×3, cancel ×2, ambiguous date/DST ×3, out-of-scope ×3, KB-grounded pricing ×3, says "I don't know" ×2, prompt injection (user and poisoned doc) ×4, slot hallucination ×2, race/`SLOT_TAKEN` recovery ×2.
+  - **Metrics:** pass@1, pass^3, p50/p95 latency and TTFT, tokens, provider.
+  - **Judge:** an LLM judge only for tone and groundedness, using a different provider from the one under test.
+
+- [ ] **4.2 Live evals in CI**
+  - **Goal:** `evals-live.yml` runs nightly and on dispatch and opens a PR with `evals/results/latest.json`, a shields endpoint badge, and an auto-generated README table. Live evals never run on every PR.
+
+- [ ] **4.3 Security pass**
+  - **Goal:** threat model in `docs/security.md`, a `/security-review` run, CSP and security headers, and secret scanning in CI.
+
+- [ ] **4.4 Embeddable widget**
+  - **Goal:** `widget.js` as a Shadow-DOM web component, embedded with `<script data-tenant>`. Include an allowed-origins check.
+
+- [ ] **4.5 White-label proof 1: clinic**
+  - **Goal:** `/white-label` builds the clinic vertical end to end (scaffold → validate → seed → evals → previews), **timed**.
+  - **Copy:** avoid any HIPAA or medical claims; use disclaimers.
+
+- [ ] **4.6 White-label proof 2: salon**
+  - **Goal:** the salon vertical, timed, plus a vertical switcher on the landing page.
+
+- [ ] **4.7 Deploy pipeline**
+  - **Goal:** `deploy.yml` with `wrangler versions upload` preview URLs per PR, and production deploys on tag. The owner approves deploys.
+
+- [ ] **4.8 README**
+  - **Includes:** architecture diagram, 60-second GIF, metrics from CI artifacts, the race-test proof, and the white-label timing.
+
+- [ ] **4.9 Free-tier audit**
+  - **Goal:** `pnpm free-tier-check` compares usage against the ledger; finalize the ledger.
+
+- [ ] **4.10 Launch gate**
+  - **Targets:** live pass rate ≥90% and pass^3 ≥80%; three verticals live; `pnpm verify && pnpm test:db && pnpm e2e && pnpm evals --mode=replay` green in CI.
+  - **Done when:** the owner signs off the launch.
+
+---
+
+## Part E — Open questions (resolve when the named step is reached)
+
+1. **(2.10)** Should guests see other guests' bookings as "busy" only, or not at all? The constraint blocks overlaps on shared resources either way.
+2. **(0.3)** Which Neon region? Pick the one closest to the main audience.
+3. **(0.3)** What are the actual Gemini model IDs and free-tier eligibility for the owner's region?
+4. **(1.1)** What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?
+5. **(4.7)** Custom domain later? This is free if the domain's DNS moves to Cloudflare.
+
+## Sources checked 2026-12-06
+
+- [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- [Workers limits](https://developers.cloudflare.com/workers/platform/limits)
+- [Hyperdrive pricing](https://developers.cloudflare.com/hyperdrive/platform/pricing/index.md)
+- [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits)
+- [R2 pricing](https://developers.cloudflare.com/r2/pricing)
+- [Neon free-plan FAQ](https://neon.com/faqs/free-plan-limits-and-quotas)
+- [Neon pricing](https://neon.com/pricing)
+- [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+- [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing)

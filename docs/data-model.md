@@ -1,0 +1,79 @@
+# Data model
+
+> Authoritative table list: `PLAN.md` C2.1. This file covers the constraints, the concurrency model, and sandbox inheritance in detail.
+> Status: design. Implemented in Phase 2 (steps 2.1–2.10). Verify the actual Neon extension versions in step 2.1.
+
+## Extensions
+
+- `vector` (pgvector): `vector(1024)` embeddings with an HNSW cosine index.
+- `btree_gist`: lets a GiST exclusion constraint combine `uuid =` with `tstzrange &&`.
+
+## Multi-tenancy
+
+- Every business table has `tenant_id`.
+- **Seed tenants:** one per vertical, `is_sandbox=false`, read-only for guests.
+- **Sandbox tenants:** `is_sandbox=true`, `parent_tenant_id = seed`, `expires_at = now() + 24h`.
+- Repository access goes through `scoped(db, tenantId)` or `inheritedScope(db, sandboxId, parentId)`. Raw table access from routes is not allowed.
+- `tenantId` always comes from the authenticated session (middleware). It never comes from request bodies or LLM tool arguments.
+
+## Booking: concurrency by construction
+
+```sql
+ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
+  EXCLUDE USING gist (resource_id WITH =, during WITH &&)
+  WHERE (status = 'confirmed');
+```
+
+| Operation | Statement | Conflict behaviour |
+|---|---|---|
+| Create | `INSERT … ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *` | `23P01` → 409 `SLOT_TAKEN` + 3 nearest alternatives; an empty RETURNING (idempotent replay) → fetch and return the original |
+| Reschedule | `UPDATE bookings SET during=$new, version=version+1 WHERE id=$id AND tenant_id=$t AND version=$v` | `23P01` → `SLOT_TAKEN`; 0 rows → `STALE_VERSION` |
+| Cancel | `UPDATE … SET status='cancelled'` | The freed range is bookable immediately (partial constraint) |
+
+Notes:
+- **Range bounds:** `[start, end)` (half-open), so back-to-back slots don't conflict. Buffers are added to `during` when the slot is generated (from `services.buffer_min`).
+- **Slot tokens** (`packages/core`) are an HMAC-SHA256 with the server secret over `{tenantId, resourceId, serviceId, startISO, endISO, exp}`. Verification happens before any SQL.
+- **Proof test (step 2.7):** 50 concurrent creates for one slot must give exactly 1 success, 49 `SLOT_TAKEN`, and zero overlapping confirmed rows (checked with a self-join `&&` query).
+
+## Catalog items
+
+- `catalog_items` holds structured listings: properties for real estate, treatments for the clinic, packages for the salon.
+- Exact filters (price range, bedrooms, area, category) run as SQL over typed columns and `attributes` jsonb (GIN). Hot keys may become typed generated columns.
+- **RAG sync:** each item renders to a `documents` row (`source_type='catalog'`, `catalog_item_id`) through a vertical template. Its chunks carry `catalog_item_id`, so citations can deep-link to the property card.
+- Editing an item re-renders and re-embeds only that item's chunks.
+
+## Sandboxes: zero-copy inheritance
+
+**Inheritable entities:** `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`.
+
+Read rule (implemented once in `packages/db`):
+
+```sql
+WHERE t.tenant_id IN (:sandbox_id, :parent_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM tenant_overrides o
+    WHERE o.sandbox_id = :sandbox_id AND o.entity = :entity AND o.entity_id = t.id AND o.hidden)
+```
+
+| Guest action on an inherited row | Effect |
+|---|---|
+| Edit | Insert a sandbox-owned copy, plus `tenant_overrides(hidden=true)` for the original; re-embed only the copy's chunks |
+| Delete | Add only `tenant_overrides(hidden=true)` |
+| Create | A normal sandbox-owned insert (uploads capped at 20 KB of text and 3 documents) |
+
+**Mutable data stored per sandbox:** bookings, leads, conversations, messages, `agent_events`, uploads, overrides.
+
+**Lifecycle:**
+- **Lazy create** happens on the guest's first write. Read-only browsing creates nothing.
+- **Reset:** `DELETE FROM tenants WHERE id = :sandbox` (cascade), and the next write creates a fresh sandbox.
+- **Purge:** a cron trigger deletes tenants where `is_sandbox AND expires_at < now()`.
+- **Cap:** about 200 active sandboxes (configurable). Past the cap, the oldest are evicted.
+
+**Booking interplay:** resources are inherited (the same `resource_id`), so the exclusion constraint correctly blocks guest bookings that overlap seed bookings or other sandboxes' bookings.
+- **Open question for step 2.10:** whether guests see other guests' bookings as anonymous "busy" blocks. The owner decides.
+
+## Telemetry tables
+
+- `agent_events` has one row per LLM call, tool call, or retrieval, with `trace_id` per turn.
+- `usage_counters` holds daily per-provider request and token counts. It feeds the budget breaker and the Insights page.
+- `eval_runs` and `eval_results` are written by `packages/evals` (both CI and local runs).
