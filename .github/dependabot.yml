@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Keeps SHA-pinned actions (and their "# vX.Y.Z" comments) current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
