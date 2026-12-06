@@ -71,8 +71,12 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 - **Cap:** about 200 active sandboxes (configurable). Past the cap, the oldest are evicted.
 
 **Booking interplay (decided 2026-12-06):** sandboxes are 100% isolated. Resources are inherited (the same `resource_id`), but the exclusion constraint includes `tenant_id`, so different sandboxes never contend for a slot.
-- A guest sees seed bookings (read-only busy time) plus their own bookings. They never see other guests' bookings, not even as anonymous busy blocks.
-- **Open item for step 2.10:** a DB-level guard so a sandbox booking can't overlap a seed booking (different `tenant_id`, so the constraint doesn't cover it). See `PLAN.md` Part E, question 1, and ADR-0003.
+- A guest never sees other guests' bookings, not even as anonymous busy blocks.
+- **Seed bookings are cloned on first write** (about 5–10 rows, in the same transaction that creates the sandbox). This keeps all overlap prevention inside the one exclusion constraint, and lets guests reschedule or cancel seeded bookings.
+  - Before the first write, availability reads the seed bookings. After it, availability reads only the sandbox's bookings.
+  - The seed rows themselves are never modified.
+  - **Detail for 2.10:** the clones must not reference seed-tenant `lead_id`s. Either clone those leads or leave the link empty. See ADR-0003.
+- This is the **only** sandbox clone. Documents, chunks, catalog items, and vectors stay zero-copy.
 
 ## Telemetry tables
 

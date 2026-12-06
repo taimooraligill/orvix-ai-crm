@@ -1,0 +1,14 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Supply-chain hardening (pnpm 10.x). Names and units verified at
+# https://pnpm.io/10.x/settings on 2026-12-06.
+# allowBuilds (10.26+): dependencies NOT listed here may not run install/build scripts.
+allowBuilds:
+  esbuild: true
+  workerd: true
+# strictDepBuilds (10.3+): fail the install if a dependency has an unreviewed build script.
+strictDepBuilds: true
+# minimumReleaseAge (10.16+, minutes): only install versions published at least 2 days ago.
+minimumReleaseAge: 2880

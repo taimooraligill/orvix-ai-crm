@@ -104,6 +104,14 @@
 - **DB:** Drizzle ORM and drizzle-kit, `postgres` via Hyperdrive, and Neon (`vector`, `btree_gist`).
 - **Auth and abuse protection:** Better Auth (anonymous plugin + GitHub), Turnstile, and the Workers Rate Limiting binding.
 - **Tooling:** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, fast-check, Playwright, and `@axe-core/playwright`.
+  - **Node:** 22 (`.nvmrc` = `22`, `engines.node` = `>=22.14`). The owner chose to stay on Node 22 rather than move to Node 24 (2026-12-06).
+  - **pnpm:** 10.x, pinned exactly with its checksum in `packageManager`. Corepack is used only as the bootstrap, because Node 25+ no longer ships it and pnpm 10 can manage its own version from that field. pnpm 12 (the npm `latest` tag) can't be launched by Node 22's bundled corepack 0.31; moving to it later needs a corepack upgrade and the owner's approval.
+  - **pnpm supply chain** (`pnpm-workspace.yaml`; setting names verified at pnpm.io/10.x/settings):
+    - `allowBuilds` lists the only dependencies that may run install scripts (`esbuild`, `workerd`; add others deliberately).
+    - `strictDepBuilds: true` fails the install on an unreviewed build script.
+    - `minimumReleaseAge: 2880` installs only versions at least 2 days old.
+  - **Biome v2:** a single root `biome.json` (`"root": true`, reads `.gitignore`). Packages that need their own settings add a nested config with `"extends": "//"` instead of override blocks. Markdown is excluded from Biome so it doesn't reformat docs or skill front matter.
+  - **Turborepo:** task logic lives in each package's `package.json`. The root scripts only call `turbo run …` (`dependsOn: ["^…"]`).
 - **Why not Next.js/OpenNext or TanStack Start:** bundle size against the 3 MiB compressed Free limit, and SSR CPU against the 10 ms budget. See ADR-0001.
 
 **Versions:** none are pinned in this plan. Look up actual versions at install time with `pnpm view <pkg> version` and record them in `package.json`. Never invent a version.
@@ -199,15 +207,18 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 ### C2.3 Guest sandboxes: zero-copy inheritance
 
 - **Seed tenant** (read-only, one per vertical) owns `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`, and seed leads and bookings.
-- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. No rows are copied.
+- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. Heavy rows (documents, chunks, catalog items, vectors) are never copied. The **only** clone is the seed tenant's few bookings (about 5–10 rows), copied in the same transaction (see "Bookings and isolation").
 - **Inheritable reads** (documents, chunks, catalog_items, services, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`).
 - **Edit or delete of an inherited row.** Editing inserts a sandbox-owned copy plus a hide override for the original. Deleting adds only the hide override. Vectors are never cloned. An edited document re-embeds only its own chunks.
 - **Mutable guest data** (bookings, leads, conversations, messages, uploads, overrides) is stored under the sandbox only.
 - **Bookings and isolation (owner decision, 2026-12-06).** Sandboxes are 100% isolated from each other.
-  - A guest sees seed bookings (read-only, as busy time) plus **their own** bookings. They never see another guest's bookings, not even as anonymous busy blocks.
+  - A guest never sees another guest's bookings, not even as anonymous busy blocks.
   - The exclusion constraint is scoped per tenant, `(tenant_id, resource_id, during)`, so two visitors never contend for the same slot. Inside any one tenant (sandbox, seed, or a real client tenant), double-booking stays impossible by construction.
-  - Guests may only cancel or reschedule **their own** bookings.
-  - **Gap to close in 2.10:** a per-tenant constraint no longer blocks a sandbox booking that overlaps a **seed** booking (different `tenant_id`). Slot generation already treats seed bookings as busy, and slot tokens only cover generated slots, but that is an app-level check. The proposed fix needs the owner's confirmation at 2.10 (Part E, question 1).
+  - **Seed bookings are cloned into the sandbox on first write** (owner decision, 2026-12-06). There are only about 5–10 rows, inserted in the same transaction that creates the sandbox. All overlap prevention then lives inside the single `btree_gist` exclusion constraint, with no cross-tenant trigger or `NOT EXISTS` guard. Guests can also reschedule or cancel the seeded bookings, which is a better demo.
+    - **Before the first write** (read-only browsing, no sandbox yet), availability reads the seed tenant's bookings directly.
+    - **After it**, availability reads only the sandbox's own bookings (the clones plus the guest's), never seed plus sandbox, so seed busy time isn't counted twice.
+    - Guests may only cancel or reschedule bookings in **their own** sandbox. The seed tenant's rows are never modified.
+    - **To settle in 2.10:** the cloned bookings' `lead_id` must not point at seed-tenant leads, because a cross-tenant FK would break isolation. Either clone those few referenced leads too or leave the link empty on the copies.
 - **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
 - **Guest upload caps:** 20 KB of text per document and 3 documents per sandbox.
 
@@ -292,8 +303,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `wc -l CLAUDE.md` (<150); `jq . .claude/settings.json`; `node --check .claude/hooks/*.mjs`.
   - **Done when:** the initial commit exists.
 
-- [ ] **0.1 Toolchain**
-  - **Goal:** pnpm via corepack (pnpm is not installed; Node v22.14 is present), plus root workspace config.
+- [x] **0.1 Toolchain** (done 2026-12-06: pnpm 10.34.9, turbo 2.11.13, Biome 2.6.10; TypeScript is deferred to 0.2)
+  - **Goal:** pnpm via corepack (pnpm is not installed; Node v22.14 is present), plus root workspace config. Applies approved upgrades 2–5 (see C1 Tooling).
   - **Files:** `package.json` (scripts: `verify`, `verify:fast`, `lint`, `typecheck`, `test`), `pnpm-workspace.yaml`, `turbo.json`, `biome.json`, `tsconfig.base.json`, `.nvmrc`, `.editorconfig`.
   - **Verify:** `corepack enable && pnpm -v && pnpm install && pnpm biome check .`
   - **Done when:** install is clean, Biome passes, and versions come from `pnpm view` (none invented).
@@ -304,6 +315,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - `packages/{core,contracts,db,ai,ui,config,evals}/{package.json,tsconfig.json,src/index.ts,src/index.test.ts}`
     - `apps/platform/{package.json,tsconfig.json}`
     - `vitest.workspace.ts` (or the current Vitest equivalent; check the docs)
+  - **Decide before starting:** the TypeScript line. npm `latest` is 7.0.2 (2026-12-06). Check how compatible it is with the toolchain (Vite, Vitest, Wrangler, drizzle-kit, `@cloudflare/vite-plugin`) before choosing between 7.x and the last 6.x. The `@types/node` major must match Node 22.
   - **Verify:** `pnpm verify`
   - **Done when:** `tsc -b` and one smoke test per package are green.
 
@@ -516,10 +528,15 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.10 Sandboxes**
   - **Goal:** lazy creation on first write, reset endpoint, purge cron (`scheduled` handler), and the cap with eviction.
-  - **Decided (2026-12-06):** full isolation; guests never see other guests' bookings (C2.3). Before starting, confirm the seed-overlap guard (Part E, question 1).
-  - **Tests:** two sandboxes can book the same resource and slot; a sandbox can't see another sandbox's bookings; a sandbox booking overlapping a seed booking is rejected as `SLOT_TAKEN`.
+  - **Decided (2026-12-06):** full isolation, and seed bookings are cloned into the sandbox on first write (C2.3, Part E question 1). Before starting, settle how the cloned bookings handle `lead_id` (C2.3).
+  - **Tests:**
+    - Two sandboxes can book the same resource and slot.
+    - A sandbox can't see another sandbox's bookings.
+    - A sandbox booking that overlaps a cloned seed booking returns `SLOT_TAKEN`.
+    - A guest can reschedule or cancel a cloned seed booking, and the seed tenant's rows stay unchanged.
+    - Reset removes the clones, and the next write clones fresh copies.
   - **Verify:** `pnpm test:db` plus an e2e "reset" journey.
-  - **Done when:** reset restores the pristine demo and no data is copied.
+  - **Done when:** reset restores the pristine demo, and nothing is copied except the seed bookings (no documents, chunks, catalog items, or vectors).
 
 - [ ] **2.11 API routes**
   - **Goal:** Hono routes for pipeline, catalog, knowledge (text CRUD), calendar, and bookings, validated by the contracts and exported as `hono/client` types.
@@ -641,7 +658,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 ## Part E — Open questions (resolve when the named step is reached)
 
-1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). **Remaining:** how to enforce "no sandbox booking overlaps a seed booking" in the DB. Proposal: the sandbox booking `INSERT … SELECT … WHERE NOT EXISTS (confirmed parent-tenant booking on the same resource whose range overlaps)`, a single statement mapped to `SLOT_TAKEN`. Seed bookings change only through the seed script or owner auth, so the only race window is an owner edit landing at the same moment. Alternative: a `BEFORE INSERT/UPDATE` trigger doing the same check.
+1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). ~~How to stop a sandbox booking overlapping a seed booking?~~ **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox on first write. Heavy rows stay zero-copy, and all overlap prevention stays inside the one exclusion constraint. The cross-tenant `NOT EXISTS` guard and trigger alternatives were rejected. **Remaining detail for 2.10:** whether the cloned bookings' `lead_id` clones the referenced leads or is left empty (C2.3).
 2. **(0.3)** Which Neon region? Pick the one closest to the main audience.
 3. **(0.3)** What are the actual Gemini model IDs and free-tier eligibility for the owner's region?
 4. **(1.1)** What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?

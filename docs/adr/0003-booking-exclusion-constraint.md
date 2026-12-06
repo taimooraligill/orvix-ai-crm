@@ -43,6 +43,15 @@ The guarantee holds for every write path (agent, admin, future integrations) wit
 | Keep `(resource_id, during)`; show other guests' bookings as anonymous busy blocks | Cross-visitor contention and visible noise in a demo; the owner rejected it |
 | Sandbox-owned copies of resources | Copies resources plus `availability_rules` per guest; breaks zero-copy and complicates the inheritance reads |
 
-**Consequence and open item.** The per-tenant key no longer blocks a sandbox booking that overlaps a **seed** booking, because they carry different `tenant_id` values. Slot generation and slot tokens already exclude seed busy time, but that is an app-level check. The proposed DB-level guard is that the sandbox booking `INSERT … SELECT … WHERE NOT EXISTS (overlapping confirmed parent-tenant booking on the same resource)` runs as one statement mapped to `SLOT_TAKEN`; a trigger is the alternative. The owner confirms it at step 2.10 (`PLAN.md` Part E, question 1).
+**Consequence and resolution.** On its own, the per-tenant key would not block a sandbox booking that overlaps a **seed** booking, because they carry different `tenant_id` values.
+- **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox in the same transaction that creates it, on the guest's first write. All overlap prevention then stays inside this one exclusion constraint. Heavy rows (documents, chunks, catalog items, vectors) remain zero-copy. Guests can also reschedule or cancel the seeded bookings.
+- Before the first write, availability reads the seed bookings directly. After it, availability reads only the sandbox's bookings.
+- **Rejected:** a cross-tenant `INSERT … WHERE NOT EXISTS` guard or a trigger. Both put part of the guarantee outside the constraint.
+- **Detail left for 2.10:** the clones must not reference seed-tenant `lead_id`s. Either clone those leads or leave the link empty.
 
-**Verification (2.10).** Two sandboxes book the same resource and slot, and both succeed. A sandbox can't read another sandbox's bookings. A sandbox booking that overlaps a seed booking returns `SLOT_TAKEN`. The step 2.7 race test (within one tenant) is unchanged.
+**Verification (2.10).**
+- Two sandboxes book the same resource and slot, and both succeed.
+- A sandbox can't read another sandbox's bookings.
+- A sandbox booking that overlaps a cloned seed booking returns `SLOT_TAKEN`.
+- Rescheduling or cancelling a clone leaves the seed rows unchanged.
+- The step 2.7 race test (within one tenant) is unchanged.
