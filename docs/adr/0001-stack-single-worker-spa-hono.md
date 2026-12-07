@@ -10,6 +10,12 @@ The stack must be $0 with no card, work as a white-label template, and give a lo
 ## Decision
 Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page, and a Hono API in **one Worker** using Static Assets, built with `@cloudflare/vite-plugin`. Use the Vercel AI SDK for streaming and tools.
 
+### Revision 2026-12-07 (step 0.8, owner-approved before the spike runs)
+- **AI SDK 7** (`ai` 7.1.1). Tool approval is the call-level `toolApproval` option of `streamText`; tool-level `needsApproval` is `@deprecated` in 7.x (U1).
+- **Signed approvals (U2):** with `useChat` the client controls the message history, and the AI SDK docs warn that a crafted "approved" response can bypass the human step. We set `experimental_toolApprovalSecret` (HMAC over tool name, call ID and input) and load history server-side in 3.5.
+  - **Signing prevents forgery and tampering, not replay.** Mutating production tools must be idempotent: keyed by tool-call ID, with single-use slot tokens (owner note for 3.5).
+- **Workers AI adapter:** `createAI` from `agents/models/ai-sdk` replaces the deprecated `workers-ai-provider` (owner decision; it routes `@cf/` models through AI Gateway `default` with `collectLog: false`; ledger).
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|

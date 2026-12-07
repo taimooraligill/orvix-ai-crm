@@ -7,7 +7,7 @@
 
 - **Phase:** 0 — Foundations & risk spikes
 - **Last completed:** 0.6 Spike A: auth CPU (2026-12-07; **pass at the boundary**, owner-accepted; ADR-0005). 0.7 ran before it. Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for owner approval to start **0.8 Spike C: LLM tool call with approval**.
+- **Active step:** **0.8 Spike C: LLM tool call with approval**, in progress. Built and dry-run on `spike/phase0` (`f3c7822`); the pre-use docs commit is on `main`. Waiting for the owner's OK to run `pnpm deploy:spike-ai`.
 
 ## 2. Completed Steps
 
@@ -83,6 +83,20 @@
     - **Stay passwordless** (scrypt about 100 ms gets Error 1102).
     - **Step 2.1 schema notes:** `timestamptz`, `user.is_anonymous NOT NULL`, and indexes on `account(provider_id, account_id)` and `session(expires_at)`.
 
+12. **Step 0.8 (2026-12-07, in progress; PLAN step 0.8, ADR-0001, ADR-0009):**
+    - **Upgrades U1–U5 approved:**
+      - U1: call-level `toolApproval`, plus a system-prompt rule not to retry a denied booking.
+      - U2: `experimental_toolApprovalSecret`. It doesn't stop replay, so write tools stay idempotent.
+      - U3: registry, `maxRetries: 0`, `firstChunkMs`, commit at the first chunk.
+      - U4: pass bar ≥14/15 and p50 TTFT ≤1.5 s.
+      - U5: path token, and the Worker is deleted at the end of 0.8.
+    - **Workers AI adapter:** `createAI` (`agents` 0.35.0, `collectLog: false`) replaces the deprecated `workers-ai-provider`. It routes through the auto-created AI Gateway `default` (ledger row added before use).
+    - **Versions (2-day rule):** `ai` 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0, `zod` 4.6.7, wrangler 4.171.0.
+    - **Out of scope:** `google.interactions()`; the chain uses `google(id)`.
+    - **Run order:** Flash-Lite, Groq and Workers AI first. Confirm the driver and tail capture before spending `gemini-3.8-flash` RPD (about 12 of 20).
+    - **Router finding:** the first draft failed over on any error, which would have turned a forged approval into Replay. The spike now fails over only on ADR-0009 triggers; other errors are terminal.
+    - **Dry run:** 2,135.18 KiB / gzip 382.98 KiB, unminified (Wrangler's default). Minified: 1,160.93 KiB / gzip 285.63 KiB. Largest parts: `ai`, `zod`, `@ai-sdk/google`, `@ai-sdk/gateway` (pulled in by `ai`), `agents`.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -120,6 +134,10 @@
   - `wrangler tail` samples fast bursts. Space requests about 0.6–0.8 s apart for full capture.
   - `pnpm` in a folder with no `package.json` falls back to pnpm 12 via corepack (broken). Use `npm view` there.
   - The secret-guard hook blocks any Bash command containing the literal secret-upload phrase, even inside doc text. Write docs with the Write tool, or rephrase.
+- **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
+  - A fresh install honours `false` (tested in a scratch workspace).
+  - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
+  - On the spike branch, `core-js-pure` (a funding-banner postinstall, via `agents → mimetext`) is denied this way. `main` will need the same entry when 3.1 adds `agents`.
 - **pnpm/action-setup v6.1.1 warning in CI:** `Detected a pnpm v10 installation layout at PNPM_HOME… pnpm v11 expects bins in PNPM_HOME/bin`. It's harmless, since pnpm v10.34.9 ran correctly. Revisit if we move to pnpm ≥ 11.
 
 **Verified in 0.3 (2026-12-06), details in `docs/free-tier-ledger.md`:**
@@ -143,16 +161,22 @@
 
 ## 4. Exact Next Step
 
-**Pending owner action first:** confirm pushing the step 0.6 docs commit on `main` to `origin/main`. (`spike/phase0` is never pushed.)
+**The 0.6 push is done:** `main` was level with `origin/main` at `2140d48` on 2026-12-07. The 0.8 docs commits are local and need an ask before pushing.
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**0.8 Spike C: LLM tool call with approval** (`PLAN.md` Phase 0; on `spike/phase0`, **never pushed**):
-1. Before starting, research the current Vercel AI SDK:
-   - the `streamText` tool-approval API on Workers;
-   - the `@ai-sdk/google` provider (Interactions vs `generateContent`, and the low-thinking parameter for `gemini-3.8-flash`);
-   - `@ai-sdk/groq` and `workers-ai-provider`.
-   Resolve versions with `pnpm view` (2-day rule). Raise any "Recommended Upgrade".
-2. **Goal:** one tool needing approval, streamed over SSE through the ADR-0009 chain: `gemini-3.5-flash-lite` vs `gemini-3.8-flash` (pick the primary), Groq `gpt-oss-120b`/`gpt-oss-20b`, and Workers AI `@cf/zai-org/glm-4.7-flash`.
-3. **Secrets:** the owner sets `GEMINI_API_KEY` and `GROQ_API_KEY` on the spike Worker from their own terminal. Claude never handles values. Watch the Gemini free quota: `gemini-3.8-flash` has only 20 RPD.
-4. **Verify:** a curl stream shows the tool-approval part, then the result after approval. **Done when:** working model IDs and SDK API names are in the ledger and ADR-0001 (and ADR-0009 for the primary choice). Record on `main`, commit, ask before pushing, and **stop**.
+**0.8 Spike C, continuing** (`spike/phase0`, never pushed):
+1. **Owner OK, then `pnpm deploy:spike-ai`** from `spike/phase0`. Record the startup time and the upload size.
+2. **Owner uploads three secrets** to the `orvix-spike-ai` Worker from their own terminal (in `spikes/ai`): `GEMINI_API_KEY`, `GROQ_API_KEY`, `TOOL_APPROVAL_SECRET` (`openssl rand -base64 32`). Check with `GET /<SPIKE_PATH_TOKEN>/health`, which shows booleans only.
+3. **Checks before any spend:**
+   - `GET /selftest`: a forged or garbage slot token is rejected, a good one books, and a repeat with the same call ID is an idempotent replay;
+   - `wrangler tail --format json` captures events;
+   - one Flash-Lite `approve` trial passes end to end.
+4. **Matrix with `spikes/ai/scripts/scenario.mjs`**, cheapest first:
+   - Flash-Lite `low` ×15 and default ×5 (gap ≥12 s for 15 RPM);
+   - Groq 120b ×10 and 20b ×10;
+   - GLM ×10, then Gemini 3.8 Flash `low` ×4 (gap ≥36 s for 5 RPM);
+   - `deny` ×2, `tamper` ×2 (single-hop chain), `xprov` Groq → Flash-Lite ×2;
+   - `probe` with `fail=` (429, 500, net, ttft, all → Replay) and `country=DE`.
+   - The owner checks the AI Gateway dashboard after the first GLM call (no-card row).
+5. **Record on `main`:** CPU p50/p95/max per model (tail), TTFT, pass counts, the U4 decision for the owner, and the API names (ledger, ADR-0001, ADR-0009). Tick 0.8, commit, ask to delete the Worker (U5) and to push, then **stop**.

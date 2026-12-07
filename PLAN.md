@@ -100,7 +100,10 @@
 - **App:** React 19, Vite, TanStack Router (SPA), and TanStack Query. The landing route is prerendered.
 - **API:** Hono on one Cloudflare Worker, with an `hono/client` typed RPC client.
 - **UI:** Tailwind v4, shadcn/ui (Radix), and OKLCH CSS-variable tokens (the white-label surface). Plus dnd-kit and Recharts.
-- **AI:** Vercel AI SDK with `@ai-sdk/google`, `@ai-sdk/groq`, and `workers-ai-provider`. It provides streaming, Zod tools, tool approval, and `useChat`.
+- **AI:** Vercel AI SDK **7** with `@ai-sdk/google`, `@ai-sdk/groq`, and **`createAI` from `agents/models/ai-sdk`** for Workers AI. It provides streaming, Zod tools, tool approval, and `useChat`.
+  - **Adapter change (owner, 2026-12-07, step 0.8):** `workers-ai-provider` is deprecated and feature-frozen ([Cloudflare changelog 2026-10-21](https://developers.cloudflare.com/changelog/post/2026-10-21-createai/)). Its replacement, `createAI`, is a full AI SDK `ProviderV4`, so it fits `createProviderRegistry`. It sends `@cf/` models through the auto-created AI Gateway `default`; we set `collectLog: false` (ledger).
+  - **Approval (U1, owner, 2026-12-07):** use the call-level `toolApproval` setting of `streamText`. Tool-level `needsApproval` is deprecated in AI SDK 7.
+  - **Signed approvals (U2):** `experimental_toolApprovalSecret` (secret `TOOL_APPROVAL_SECRET`). Server-persisted history is the source of truth in 3.5, so the client sends only `{approvalId, approved}`.
 - **DB:** Drizzle ORM and drizzle-kit, `postgres` via Hyperdrive, and Neon (`vector`, `btree_gist`).
 - **Auth and abuse protection:** Better Auth (anonymous plugin + GitHub), Turnstile, and the Workers Rate Limiting binding.
 - **Tooling:** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, fast-check, Playwright, and `@axe-core/playwright`.
@@ -398,6 +401,15 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Evaluate (ADR-0009):** tool-calling quality of `gemini-3.5-flash-lite` (500 RPD) vs `gemini-3.8-flash` (20 RPD), to decide whether Flash-Lite becomes primary and 3.8 Flash moves second or becomes the eval judge. The owner decides.
   - **Also confirm:** the exact parameter for a **low thinking level on `gemini-3.8-flash`** (it spent 93 thought tokens on a one-word prompt; target TTFT under 1.5 s). Check which Gemini API surface the AI SDK provider uses (Interactions or `generateContent`).
   - **Files:** `spikes/ai/*`.
+  - **Approved upgrades (owner, 2026-12-07):**
+    - **U1:** call-level `toolApproval` (`check_availability: 'not-applicable'`, `book_slot: 'user-approval'`) instead of the deprecated `needsApproval`. The system prompt tells the model not to retry a denied booking.
+    - **U2:** `experimental_toolApprovalSecret` signs approvals. Signing stops forgery and tampering but **not replay**, so mutating tools stay idempotent (keyed by tool-call ID; single-use slot tokens).
+    - **U3:** router built on `createProviderRegistry` (`provider:modelId`), `maxRetries: 0` per hop, and `timeout: { firstChunkMs }`. A hop is committed at its first meaningful chunk. Fail-over happens only on ADR-0009 triggers; other errors are terminal (no Replay).
+    - **U4:** pass bar set in advance. Flash-Lite (thinking `low`) becomes primary if it passes ≥14/15 scenarios with p50 TTFT ≤ 1.5 s; otherwise `gemini-3.8-flash` stays primary.
+    - **U5:** routes sit under a random path segment (`SPIKE_PATH_TOKEN`, not a secret). The spike Worker is deleted at the end of 0.8 (asking first).
+    - **Workers AI adapter:** `createAI` (`agents@0.35.0`, `collectLog: false`) instead of the deprecated `workers-ai-provider`. GLM reasoning effort, if needed, is `providerOptions.cloudflare.reasoningEffort`.
+    - **Run order:** cheaper, higher-quota models first (Flash-Lite, Groq, Workers AI). Confirm the driver and `wrangler tail` capture cleanly before spending `gemini-3.8-flash` RPD (about 12 of 20).
+    - `google.interactions()` is out of scope: the chain uses `google(id)` (`:streamGenerateContent`).
   - **Verify:** a curl stream shows the tool-approval part, then the result after approval.
   - **Done when:** the actual working model IDs and SDK API names are written in the ledger and ADR-0001.
 
@@ -618,6 +630,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.1 Provider router**
   - **Goal:** the ADR-0009 chain from `LLM_CHAIN`, with EEA/CH/UK visitors (by `request.cf.country`) routed to `LLM_CHAIN_GEO_RESTRICTED` (no Gemini). Includes a timeout and TTFT guard, a per-isolate circuit breaker, `usage_counters`, low thinking on `gemini-3.8-flash`, and model IDs from env.
+  - **Shape from 0.8 (U3):** `createProviderRegistry`, `maxRetries: 0` per hop, `timeout: { firstChunkMs }`, commit at the first meaningful chunk, and fail-over only on ADR-0009 triggers (terminal errors are surfaced, not replayed).
   - **Verify:** unit tests with mock providers (429, 5xx, timeout).
   - **Done when:** fallback order, the geo-restricted chain (country-list unit tests), and budget shifts are tested.
 
@@ -639,6 +652,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.5 Agent loop `/api/chat`**
   - **Goal:** pre-retrieval, prompt assembly from the vertical, `stopWhen`, citation validator, persistence, and `agent_events` telemetry.
+  - **From 0.8 (owner, U2):** history is loaded server-side, and the client sends only `{approvalId, approved}`. Approvals are signed with `experimental_toolApprovalSecret`, which does **not** prevent replay. Mutating tools (`book_appointment`, `reschedule_or_cancel`) must therefore be idempotent, keyed by tool-call ID, with single-use slot tokens. A hop retried after an approval may re-run the approved tool (counted in the 0.8 spike).
   - **Verify:** `pnpm evals --mode=replay --cases=smoke` (after 3.10; until then, the integration test with a mock provider).
   - **Done when:** the stream is correct and events are persisted.
 

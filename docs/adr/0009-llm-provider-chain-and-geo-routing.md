@@ -37,6 +37,16 @@
 - **To evaluate in 0.8:** make **`gemini-3.5-flash-lite` primary**, with `gemini-3.8-flash` either second in the chain or used as the **eval judge** (4.1), once 0.8 has checked tool-calling quality on both models.
 - **If adopted:** change only the default of `LLM_CHAIN` (env/config, no code change), and update this ADR, the ledger, and `docs/env.md` with the owner's approval.
 
+### Revision 2026-12-07 (step 0.8, owner-approved before the spike runs)
+- **Router shape (U3):** `createProviderRegistry` resolves each `provider:modelId` entry; every hop uses `maxRetries: 0` (the SDK default of 2 retries with backoff would spend quota on a 429) and `timeout: { firstChunkMs: LLM_TTFT_TIMEOUT_MS }`.
+  - A hop is committed at its first meaningful stream chunk. Earlier chunks are buffered, so a failed hop leaves nothing on the wire. After commit there is no silent switch.
+  - Fail-over only on the triggers above (429, 5xx, network, TTFT) plus Workers AI binding errors. Other errors (a 400, an invalid or forged approval, invalid tool input) are **terminal**: shown as an error, never turned into Replay.
+- **Pass bar for the primary (U4, set before measuring):** `gemini-3.5-flash-lite` with thinking `low` becomes primary if it passes **≥14/15** approval scenarios and its p50 time to first token is **≤1.5 s**. Otherwise `gemini-3.8-flash` stays primary.
+- **Thinking parameter (from `@ai-sdk/google` 4.0.133 types):** `providerOptions.google.thinkingConfig.thinkingLevel`. `gemini-3.8-flash` accepts `low`/`medium`/`high`. Flash-Lite also accepts `minimal`, but Google warns that minimal can end multi-step tool use early, so we use `low`. Groq: `providerOptions.groq.reasoningEffort: 'low'`. Measured in 0.8.
+- **Gemini API surface:** `google(id)` uses `:streamGenerateContent?alt=sse`. `google.interactions(id)` is out of scope.
+- **Cross-provider continuation:** Gemini 3 rejects history whose function calls lack a thought signature. `@ai-sdk/google` inserts Google's documented `skip_thought_signature_validator` sentinel (with a warning). Tested in 0.8 (Groq proposes, Gemini continues).
+- **Workers AI adapter:** `createAI` (`agents` 0.35.0), replacing the deprecated `workers-ai-provider` (owner, 2026-12-07; ledger).
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|

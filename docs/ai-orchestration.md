@@ -14,6 +14,9 @@
 - **EEA/CH/UK:** visitors whose `request.cf.country` is in the EEA, CH, or GB use `LLM_CHAIN_GEO_RESTRICTED` (no Gemini), because the Gemini free tier may not serve them. Names are in `docs/env.md`.
 - **`gemini-3.8-flash`** thinks by default; configure a low thinking level (parameter confirmed in 0.8).
 - **Fail-over triggers:** HTTP 429, 5xx, a network error, or time to first token above `LLM_TTFT_TIMEOUT_MS` (default 4000).
+  - Each hop runs with `maxRetries: 0` and `timeout: { firstChunkMs }`, and is committed at its first meaningful chunk. Other errors are terminal, never Replay (ADR-0009, revision 2026-12-07).
+  - Providers are resolved through `createProviderRegistry`. Workers AI uses `createAI` (`agents/models/ai-sdk`) with `collectLog: false`.
+- **Tool approval:** AI SDK 7 `toolApproval` on `streamText` (writes are `'user-approval'`), signed with `experimental_toolApprovalSecret`. Signing doesn't stop replay, so write tools are idempotent per tool-call ID (ADR-0001).
 - **Circuit breaker:** per isolate (in memory). After N consecutive failures, a provider is skipped for 60 seconds. No KV writes, because KV has a free write quota.
 - **Budget:** `usage_counters` is checked before each call.
   - At ≥80% of a provider's configured daily budget, skip to the next provider.
