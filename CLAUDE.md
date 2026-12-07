@@ -46,7 +46,7 @@ The agent qualifies leads and books slots with grounded, cited answers. Double-b
 - **Hosting:** one Cloudflare Worker (Static Assets + Hono API) on `*.workers.dev`.
 - **Frontend:** React 19 + Vite SPA with TanStack Router and Query; the landing page is prerendered.
 - **Data:** Neon Postgres (pgvector + btree_gist) via Hyperdrive and the `postgres` driver; Drizzle ORM.
-- **AI:** Vercel AI SDK with a provider chain (Gemini Flash → Flash-Lite → Groq → Workers AI → Replay). EEA/CH/UK visitors skip Gemini (ADR-0009). Embeddings are Workers AI bge-m3 (1024-d).
+- **AI:** Vercel AI SDK with a provider chain (Gemini Flash-Lite → Flash → Groq → Workers AI → Replay), run inside a SQLite Durable Object placed with `locationHint: "enam"` (ADR-0010). EEA/CH/UK visitors skip Gemini (ADR-0009). Embeddings are Workers AI bge-m3 (1024-d).
 - **Auth:** Better Auth with anonymous guests and owner GitHub OAuth. **No passwords** (10 ms CPU limit).
 - **Realtime and abuse:** a SQLite-backed Durable Object per tenant for realtime; Turnstile, the Rate Limiting binding, and a budget breaker.
 - **Tooling:** pnpm workspaces, Turborepo, TypeScript strict, Biome, Vitest, fast-check, Playwright, and axe.

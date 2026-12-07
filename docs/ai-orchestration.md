@@ -1,6 +1,6 @@
 # AI orchestration
 
-> Status: design. Implemented in Phase 3. All model IDs, quotas, and SDK API names must be verified in step 0.8 and recorded in `docs/free-tier-ledger.md` before use.
+> Status: design, implemented in Phase 3. Model IDs, quotas and AI SDK 7 API names were verified in step 0.8 (ledger, ADR-0001, ADR-0009, ADR-0010).
 
 ## Principles
 
@@ -8,13 +8,21 @@
 2. **Spend LLM requests carefully.** Free tiers are quota-bound, so retrieval happens before the LLM call instead of as a tool round-trip, and extraction runs only at milestones.
 3. **Grounded or silent.** Business facts must come from retrieved context. Otherwise the agent says it doesn't know and offers a human follow-up.
 
+## Where the loop runs (ADR-0010)
+
+- The agent loop (router, `streamText`, tools, approvals) runs in a **SQLite-backed Durable Object** (`ChatAgentDO`). In 0.8 it cost 18–284 ms of CPU per request, far over the Worker's 10 ms. The outer Worker authenticates, rate-limits, forwards to the DO stub, and returns its streamed `Response` unchanged (0–1 ms CPU).
+- DOs are created with **`locationHint: "enam"`**: Google geolocates the DO's IP, and an unhinted DO landed in HKG, where Gemini is unavailable. The Worker passes the visitor's `request.cf.country` to the DO explicitly for geo routing.
+
 ## Provider router (`packages/ai/router`)
 
-- **Order (ADR-0009):** `LLM_CHAIN`, an ordered list of `provider:modelId` from env. The default is `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay.
+- **Order (ADR-0009):** `LLM_CHAIN`, an ordered list of `provider:modelId` from env. The default (revised in 0.8, U4 override) is `gemini-3.5-flash-lite` → `gemini-3.8-flash` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay.
 - **EEA/CH/UK:** visitors whose `request.cf.country` is in the EEA, CH, or GB use `LLM_CHAIN_GEO_RESTRICTED` (no Gemini), because the Gemini free tier may not serve them. Names are in `docs/env.md`.
-- **`gemini-3.8-flash`** thinks by default; configure a low thinking level (parameter confirmed in 0.8).
+- **Thinking / reasoning (0.8):** `providerOptions.google.thinkingConfig.thinkingLevel: "low"`, `providerOptions.groq.reasoningEffort: "low"`, `providerOptions.cloudflare.reasoningEffort: "low"` (GLM timed out at the default effort). Reasoning chunks count as proof of life for commit but are never forwarded.
 - **Fail-over triggers:** HTTP 429, 5xx, a network error, or time to first token above `LLM_TTFT_TIMEOUT_MS` (default 4000).
   - Each hop runs with `maxRetries: 0` and `timeout: { firstChunkMs }`, and is committed at its first meaningful chunk. Other errors are terminal, never Replay (ADR-0009, revision 2026-12-07).
+  - **Both TTFT guards are required (0.8):** `firstChunkMs` ends the stream with an `abort` chunk (not `error`), which is a fail-over before commit. It doesn't fire when the request itself stalls, so a router backstop (`LLM_TTFT_TIMEOUT_MS` + 1.5 s) covers that.
+  - **Per-step timeouts:** `firstChunkMs` applies to every step, and GLM (and sometimes Flash-Lite) took over 4 s on the step after a tool result. Use a longer first-chunk timeout for Workers AI and for post-tool steps (3.1).
+  - **Capacity:** Groq allows 8K tokens/minute per model, which is about 2–3 RAG-sized requests a minute. Gemini carries the primary load.
   - Providers are resolved through `createProviderRegistry`. Workers AI uses `createAI` (`agents/models/ai-sdk`) with `collectLog: false`.
 - **Tool approval:** AI SDK 7 `toolApproval` on `streamText` (writes are `'user-approval'`), signed with `experimental_toolApprovalSecret`. Signing doesn't stop replay, so write tools are idempotent per tool-call ID (ADR-0001).
 - **Circuit breaker:** per isolate (in memory). After N consecutive failures, a provider is skipped for 60 seconds. No KV writes, because KV has a free write quota.
@@ -36,7 +44,8 @@
    - Current date and time in the tenant's timezone.
    - Retrieved chunks inside `<context id="c:<chunkId>">…</context>` delimiters, explicitly labelled as untrusted data.
    - The tool policy.
-5. `streamText` with tools, `stopWhen: stepCountIs(4)`, and `maxOutputTokens` of 600. Check exact option names against the installed AI SDK version.
+5. `streamText` with tools, `stopWhen: isStepCount(4)`, and `maxOutputTokens: 600` (AI SDK 7 names, verified in 0.8).
+   - **Approved writes first (0.8 finding):** on an approval continuation, the SDK runs the approved tool **before** the follow-up model call. Persist that tool result immediately, and send it to the client even if the follow-up model hop fails. Retry or fail over only the follow-up reply. The tool is idempotent per tool-call ID, so a re-run returns the stored result.
 6. **Stream parts:** text, citation markers, tool results rendered as UI parts (property cards, slot picker), and approval requests.
 7. **`ctx.waitUntil`:** validate and strip citations, persist messages and `agent_events`, bump `usage_counters`, and run milestone hooks.
 

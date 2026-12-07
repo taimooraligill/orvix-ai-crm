@@ -102,6 +102,7 @@
 - **UI:** Tailwind v4, shadcn/ui (Radix), and OKLCH CSS-variable tokens (the white-label surface). Plus dnd-kit and Recharts.
 - **AI:** Vercel AI SDK **7** with `@ai-sdk/google`, `@ai-sdk/groq`, and **`createAI` from `agents/models/ai-sdk`** for Workers AI. It provides streaming, Zod tools, tool approval, and `useChat`.
   - **Adapter change (owner, 2026-12-07, step 0.8):** `workers-ai-provider` is deprecated and feature-frozen ([Cloudflare changelog 2026-10-21](https://developers.cloudflare.com/changelog/post/2026-10-21-createai/)). Its replacement, `createAI`, is a full AI SDK `ProviderV4`, so it fits `createProviderRegistry`. It sends `@cf/` models through the auto-created AI Gateway `default`; we set `collectLog: false` (ledger).
+  - **Agent loop in a Durable Object (owner, 2026-12-07, step 0.8, ADR-0010):** the tool loop costs 18–284 ms of CPU per request, over the Worker's 10 ms, so it runs in a SQLite-backed `ChatAgentDO` created with `locationHint: "enam"` (an unhinted DO landed in HKG, where Gemini is blocked). The outer Worker only forwards the request and streams the response back (0–1 ms CPU).
   - **Approval (U1, owner, 2026-12-07):** use the call-level `toolApproval` setting of `streamText`. Tool-level `needsApproval` is deprecated in AI SDK 7.
   - **Signed approvals (U2):** `experimental_toolApprovalSecret` (secret `TOOL_APPROVAL_SECRET`). Server-persisted history is the source of truth in 3.5, so the client sends only `{approvalId, approved}`.
 - **DB:** Drizzle ORM and drizzle-kit, `postgres` via Hyperdrive, and Neon (`vector`, `btree_gist`).
@@ -239,10 +240,10 @@ POST /api/chat (SSE)
  ├─ middleware: rateLimit(ipHash+session) → turnstile(session start) → turnCap(≤12) → inputCap(≤600 chars) → budgetBreaker
  ├─ parallel: load session+history | embed query (bge-m3) → hybrid SQL: RRF(top-20 cosine, top-20 websearch_to_tsquery) → top-5 chunks (inherited scope)
  ├─ prompt: verticals/<v>/prompts/system.md + now/tenant tz + <context id=…> chunks (data, not instructions) + tool policy
- ├─ router.streamText(tools, stopWhen: stepCountIs(4), maxOutputTokens: 600)
+ ├─ [in ChatAgentDO, ADR-0010] router.streamText(tools, stopWhen: isStepCount(4), maxOutputTokens: 600)
  │    tools: search_knowledge_base · search_catalog · check_availability
  │           book_appointment (needs approval) · reschedule_or_cancel (needs approval)
- │    router (ADR-0009): LLM_CHAIN = gemini-3.8-flash → gemini-3.5-flash-lite → groq gpt-oss-120b → gpt-oss-20b → workers-ai glm-4.7-flash → Replay
+ │    router (ADR-0009, runs in ChatAgentDO per ADR-0010): LLM_CHAIN = gemini-3.5-flash-lite → gemini-3.8-flash → groq gpt-oss-120b → gpt-oss-20b → workers-ai glm-4.7-flash → Replay
  │            on 429 | 5xx | TTFT>4s; EEA/CH/UK (request.cf.country) → LLM_CHAIN_GEO_RESTRICTED (no Gemini); per-isolate circuit breaker
  ├─ stream parts → UI: text, citation chips, property cards, slot picker, approval card
  └─ ctx.waitUntil: validate citations · persist messages + agent_events · bump usage_counters
@@ -396,7 +397,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Decided:** postgres.js **3.4.10**; two Hyperdrive configs (cached and cache-disabled); an SQL-created least-privilege app role; configs created in the dashboard (ADR-0002).
   - **Done when:** results are in ADR-0002 and ADR-0003, and Hyperdrive was confirmed active with no card.
 
-- [ ] **0.8 Spike C: LLM tool call with approval**
+- [x] **0.8 Spike C: LLM tool call with approval** (done 2026-12-07: PASS with owner decisions; ADR-0001, ADR-0009, ADR-0010)
   - **Goal:** AI SDK `streamText` on Workers with the Gemini model ID verified in 0.3: one tool needing approval, streamed over SSE. Also check the rest of the chain with the same code path (ADR-0009): Groq `gpt-oss-120b`/`gpt-oss-20b` and Workers AI `@cf/zai-org/glm-4.7-flash` tool calling.
   - **Evaluate (ADR-0009):** tool-calling quality of `gemini-3.5-flash-lite` (500 RPD) vs `gemini-3.8-flash` (20 RPD), to decide whether Flash-Lite becomes primary and 3.8 Flash moves second or becomes the eval judge. The owner decides.
   - **Also confirm:** the exact parameter for a **low thinking level on `gemini-3.8-flash`** (it spent 93 thought tokens on a one-word prompt; target TTFT under 1.5 s). Check which Gemini API surface the AI SDK provider uses (Interactions or `generateContent`).
@@ -412,6 +413,17 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - `google.interactions()` is out of scope: the chain uses `google(id)` (`:streamGenerateContent`).
   - **Verify:** a curl stream shows the tool-approval part, then the result after approval.
   - **Done when:** the actual working model IDs and SDK API names are written in the ledger and ADR-0001.
+  - **Result:**
+    - **Approval flow:** the SSE stream shows `tool-approval-request` (signed), then `tool-output-available` and a confirmation after approval. Deny, tamper (`AI_InvalidToolApprovalSignatureError`, terminal) and fake slot tokens all behave correctly.
+    - **CPU:** the agent loop in the stateless Worker used 18–284 ms per request. **Owner option 1:** it moved into a SQLite DO, where the outer Worker uses 0–1 ms and the DO up to 282 ms with no Error 1102 (ADR-0010).
+    - **Gemini location:** Gemini returned a 400 from an unhinted DO in HKG, so DOs are created with `locationHint: "enam"` (ORD).
+    - **Models (request-1 tool behaviour):**
+      - Groq 120b 10/10 and 20b 10/10, both capped by 8K TPM;
+      - Flash-Lite 14/15 (13/15 full, TTFT p50 834 ms);
+      - GLM `low` 8/10;
+      - `gemini-3.8-flash` 4/4 × 503.
+    - **U4:** owner override (option 3). Flash-Lite is primary and 3.8 Flash second (ADR-0009).
+    - **Router fixes:** an `abort` chunk before commit triggers fail-over, and both TTFT guards are required.
 
 - [ ] **0.9 Spike D: embeddings**
   - **Goal:** a Workers AI `@cf/baai/bge-m3` embedding round trip.
@@ -420,6 +432,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** results are in ADR-0004 and the ledger.
 
 - [ ] **0.10 Spike E: SQLite Durable Object and Rate Limiting**
+  - **Already shown in 0.8:** a SQLite DO deploys and runs on Free with no card prompt; SQLite writes persist; DO CPU per invocation reached 282 ms with no Error 1102. 0.10 still covers WebSocket Hibernation and the Rate Limiting binding.
   - **Goal:**
     - A **SQLite-backed** DO (`new_sqlite_classes` migration) with WebSocket Hibernation broadcasts to 2 clients.
     - The Rate Limiting binding returns `success:false` past the limit.
@@ -438,8 +451,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** the compressed size, uncompressed size, and startup time are recorded in the ledger.
 
 - [ ] **0.12 Phase 0 gate**
-  - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0009 (Accepted or Revised), update the ledger, and summarize.
-    - Also tear down the throwaway resources: Workers `orvix-spike-db` and `orvix-spike-auth` (via `wrangler delete`, asking first), Hyperdrive config `orvix-spike-phase0` (owner, dashboard), and Neon branch `spike-phase0` (owner; auto-delete is set for 2026-12-25 anyway).
+  - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0010 (Accepted or Revised), update the ledger, and summarize.
+    - Also tear down the throwaway resources: Workers `orvix-spike-db` and `orvix-spike-auth` (via `wrangler delete`, asking first; `orvix-spike-ai` is deleted at the end of 0.8 per U5, with its DOs), and keep AI Gateway `default` (production uses it through `createAI`), Hyperdrive config `orvix-spike-phase0` (owner, dashboard), and Neon branch `spike-phase0` (owner; auto-delete is set for 2026-12-25 anyway).
   - **Verify:** `pnpm verify`; CI green.
   - **Done when:** all spikes pass (or approved fallbacks are recorded) and the **owner approves the start of Phase 1**.
 
@@ -631,6 +644,12 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **3.1 Provider router**
   - **Goal:** the ADR-0009 chain from `LLM_CHAIN`, with EEA/CH/UK visitors (by `request.cf.country`) routed to `LLM_CHAIN_GEO_RESTRICTED` (no Gemini). Includes a timeout and TTFT guard, a per-isolate circuit breaker, `usage_counters`, low thinking on `gemini-3.8-flash`, and model IDs from env.
   - **Shape from 0.8 (U3):** `createProviderRegistry`, `maxRetries: 0` per hop, `timeout: { firstChunkMs }`, commit at the first meaningful chunk, and fail-over only on ADR-0009 triggers (terminal errors are surfaced, not replayed).
+  - **Findings from 0.8 to build in:**
+    - Treat an `abort` chunk before commit as a fail-over, and keep the stalled-request backstop (`LLM_TTFT_TIMEOUT_MS` + 1.5 s): both guards are required.
+    - Use a longer first-chunk timeout for Workers AI and for post-tool steps.
+    - Size Groq for 8K TPM (about 2–3 RAG requests per minute per model).
+    - Run the router inside `ChatAgentDO` (ADR-0010).
+    - **Re-verify `gemini-3.8-flash`** (tool behaviour and 503 rate). If 503s persist, demote it behind Groq (owner, U4).
   - **Verify:** unit tests with mock providers (429, 5xx, timeout).
   - **Done when:** fallback order, the geo-restricted chain (country-list unit tests), and budget shifts are tested.
 
@@ -653,6 +672,10 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **3.5 Agent loop `/api/chat`**
   - **Goal:** pre-retrieval, prompt assembly from the vertical, `stopWhen`, citation validator, persistence, and `agent_events` telemetry.
   - **From 0.8 (owner, U2):** history is loaded server-side, and the client sends only `{approvalId, approved}`. Approvals are signed with `experimental_toolApprovalSecret`, which does **not** prevent replay. Mutating tools (`book_appointment`, `reschedule_or_cancel`) must therefore be idempotent, keyed by tool-call ID, with single-use slot tokens. A hop retried after an approval may re-run the approved tool (counted in the 0.8 spike).
+  - **Also from 0.8 (owner):**
+    - The approved tool runs *before* the follow-up model call. **Persist its result immediately** and stream it to the client even if the follow-up hop fails, so a completed booking is never discarded. Retry or fail over only the follow-up reply.
+    - Run the loop in `ChatAgentDO` with `locationHint: "enam"`, and choose the DO granularity (per conversation, per sandbox tenant, or with TenantHub; ADR-0010).
+    - Measure DB round-trip latency from an `enam` DO to Neon in Frankfurt.
   - **Verify:** `pnpm evals --mode=replay --cases=smoke` (after 3.10; until then, the integration test with a mock provider).
   - **Done when:** the stream is correct and events are persisted.
 

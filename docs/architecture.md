@@ -12,6 +12,8 @@ There is **one Cloudflare Worker** (`apps/platform`):
    │                │ Hono API  /api/*                                                               │
    │  WebSocket     │   middleware: auth(session) → tenant → rateLimit → turnstile → budget          │
    └──────────────► │   routes: chat(SSE) · bookings · pipeline · catalog · knowledge · calendar     │
+                    │ ChatAgentDO (SQLite DO, locationHint "enam") — agent loop + provider router    │
+                    │   (ADR-0010; /api/chat forwards here and streams the response back)            │
                     │ TenantHub Durable Object (SQLite-backed, WS hibernation) — realtime fan-out    │
                     │ scheduled(): sandbox purge                                                     │
                     └───────┬───────────────┬───────────────────┬────────────────────────────────────┘
@@ -25,6 +27,7 @@ There is **one Cloudflare Worker** (`apps/platform`):
 ## Why it's shaped this way
 
 - **A single Worker** means one deploy, no CORS, and no cross-service auth. Static assets don't count against Worker CPU.
+- **The agent loop runs in a Durable Object** because the AI SDK tool loop costs 18–284 ms of CPU per request, over the Worker's 10 ms (0.8). The DO absorbed it with no Error 1102. It's created with `locationHint: "enam"`, because Gemini rejects calls from some placements, such as HKG (ADR-0010).
 - **SPA rather than SSR**, because the 10 ms CPU limit on Workers Free rules out per-request React rendering. The landing page is prerendered at build time for SEO and LCP.
 - **Hono** is portable: the same app runs on Node, Bun, or Vercel for clients who need another host (ADR-0007).
 - **Postgres as the source of truth** for bookings, vectors, and telemetry. Hybrid search runs in one SQL query, and the concurrency guarantee is a constraint rather than code.

@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** 0.6 Spike A: auth CPU (2026-12-07; **pass at the boundary**, owner-accepted; ADR-0005). 0.7 ran before it. Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** **0.8 Spike C: LLM tool call with approval**, in progress. Built and dry-run on `spike/phase0` (`f3c7822`); the pre-use docs commit is on `main`. Waiting for the owner's OK to run `pnpm deploy:spike-ai`.
+- **Last completed:** **0.8 Spike C: LLM tool call with approval** (2026-12-07; PASS with owner decisions: agent loop in a SQLite DO (ADR-0010), U4 override (ADR-0009)). Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner on: pushing `main`, `wrangler delete orvix-spike-ai` (U5), then approval to start **0.9 Spike D: embeddings**.
 
 ## 2. Completed Steps
 
@@ -23,6 +23,7 @@
 | 0.5 CI | 2026-12-06 | `8e3c1a7` + `e3a5531` (pushed) | `gh run watch 47693334830` ✓ (job `verify` in 25 s). `gh run list --workflow CI --limit 1` shows `completed success`. CI log: Node v22.23.5, pnpm v10.34.9, Biome 52 files clean, turbo 17 of 17 tasks, `cf-typegen` OK offline, `.turbo` and pnpm-store caches saved. Dependabot run `47693339939` succeeded; the `cooldown` default-days 3 was accepted; 0 update PRs (all actions current). | PASS |
 | 0.7 Spike B: Hyperdrive + exclusion constraint | 2026-12-07 | spike code: `d0c5847`, `79642fb` on the local `spike/phase0` (never pushed); results: `e06598c` (pushed) | Worker `orvix-spike-db` (version `3de54668`) through Hyperdrive `325df803…` (cache off) to Neon `spike-phase0` as `hyperdrive_user`, with **no compat flags**. For **both** postgres.js 3.4.10 and 4.2.0: `/ok` → `ok`; `/excl` → `23P01`; `/tenant-iso` → both inserted; `/tx` → `tx ok` (commit visible, rollback undone); 10-way race → 1 booked, 9 `23P01`. `wrangler tail`: 42 events, all `ok`, 0 exceptions; CPU p50 3, p95 8, max 14 ms (v3 max 7). `pnpm verify` green (19/19 on the spike branch; 17/17 on main). | PASS |
 | 0.6 Spike A: auth CPU | 2026-12-07 | spike code: `c00d244` (iteration 1), `66d9dbc` (iteration 2) on the local `spike/phase0` (never pushed); results: the `main` docs commit with `Step: 0.6` | Worker `orvix-spike-auth` (`better-auth/minimal` 1.7.29, Drizzle, postgres.js 3.4.10, Hyperdrive cache off). **Iteration 1** (instance per request): anonymous sign-in p50 8 / p95 **11** / max 13 ms. Session without cache 7/9 ms; with cookie cache 3/7 ms at 60 ms client latency (vs 1.2 s). Email sign-up about 102 ms CPU; email sign-in killed 12/20 with **Error 1102**. **Iteration 2** (isolate singleton + `AsyncLocalStorage`): anonymous sign-in p50 **7** / p95 **10** / max 10 ms; session without cache 6/7 ms; building a fresh `betterAuth()` costs 1/2 ms; cold first request 15–25 ms. 5-way concurrent ALS isolation passed (5/5 IDs, 5 distinct users). No sign-in killed in more than 100 requests. Bundle 310.66 KiB gzip (`/minimal`) vs 417.15 KiB (full). `pnpm verify` 21/21 (spike branch). | PASS (boundary; owner-accepted) |
+| 0.8 Spike C: LLM tool call with approval | 2026-12-07 | spike code: `f3c7822` … `df968da` on the local `spike/phase0` (never pushed); docs: `3e37a18` (pre-use) + the `main` results commit with `Step: 0.8` | Worker `orvix-spike-ai` (AI SDK 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0 `createAI`). **Approval stream:** `tool-approval-request` (signed), then `tool-output-available` after approval. Deny 2/2, tamper 2/2 (`AI_InvalidToolApprovalSignatureError`, terminal), fake or forged slot tokens rejected, idempotent per `toolCallId`. **CPU:** in the Worker 18–284 ms per request; in a SQLite DO (`/chat-do`) outer Worker 0–1 ms, DO p50 34 / p95 194 / max 282 ms, all events `ok`, 0 exceptions, no Error 1102. SQLite row count increased per turn. **Gemini placement:** unhinted DO in HKG gave 400 location errors; `enam` (ORD) and `weur` (LHR) work. **Models (request-1 tool behaviour):** Flash-Lite 14/15 (13/15 full; TTFT p50 834 ms), Groq 120b 10/10, 20b 10/10, GLM `low` 8/10, `gemini-3.8-flash` 4/4 × 503. **Probes:** 429 / stalled TTFT / all-fail Replay / geo DE and GB all correct; Groq → Flash-Lite hand-off 2/2. `pnpm verify` 23/23 (spike branch). | PASS (owner decisions: DO, U4 option 3) |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -47,7 +48,7 @@
    - **Standalone Node scripts** will run via `tsx`.
    - **Step 0.4** pins `@cloudflare/vite-plugin` v1.
 7. **Step 0.3 decisions (2026-12-06; ADR-0009, ADR-0001, ADR-0002):**
-   - **R1, LLM chain:** `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay. Set a low thinking level on `gemini-3.8-flash` (it spent 93 thought tokens on a one-word prompt); the parameter name is confirmed in 0.8.
+   - **R1, LLM chain** (order revised in 0.8: Flash-Lite first, see decision 12): `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `openai/gpt-oss-120b` → `openai/gpt-oss-20b` → Workers AI `@cf/zai-org/glm-4.7-flash` → Replay. Set a low thinking level on `gemini-3.8-flash` (it spent 93 thought tokens on a one-word prompt); the parameter name is confirmed in 0.8.
    - **R2, Europe:** EEA, CH and UK visitors (by `request.cf.country`) skip the Gemini free tier and use `LLM_CHAIN_GEO_RESTRICTED`.
    - **R3, bundle size:** platform limits are 64 MiB uncompressed and 1 s startup, with no compressed limit. We keep 3 MiB compressed as our own budget, and 0.11 checks both.
    - **R4, Neon region:** `aws-eu-central-1` (Frankfurt).
@@ -83,19 +84,26 @@
     - **Stay passwordless** (scrypt about 100 ms gets Error 1102).
     - **Step 2.1 schema notes:** `timestamptz`, `user.is_anonymous NOT NULL`, and indexes on `account(provider_id, account_id)` and `session(expires_at)`.
 
-12. **Step 0.8 (2026-12-07, in progress; PLAN step 0.8, ADR-0001, ADR-0009):**
+12. **Step 0.8 (2026-12-07; PLAN step 0.8, ADR-0001, ADR-0009, ADR-0010):**
     - **Upgrades U1–U5 approved:**
       - U1: call-level `toolApproval`, plus a system-prompt rule not to retry a denied booking.
       - U2: `experimental_toolApprovalSecret`. It doesn't stop replay, so write tools stay idempotent.
       - U3: registry, `maxRetries: 0`, `firstChunkMs`, commit at the first chunk.
       - U4: pass bar ≥14/15 and p50 TTFT ≤1.5 s.
       - U5: path token, and the Worker is deleted at the end of 0.8.
-    - **Workers AI adapter:** `createAI` (`agents` 0.35.0, `collectLog: false`) replaces the deprecated `workers-ai-provider`. It routes through the auto-created AI Gateway `default` (ledger row added before use).
-    - **Versions (2-day rule):** `ai` 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0, `zod` 4.6.7, wrangler 4.171.0.
-    - **Out of scope:** `google.interactions()`; the chain uses `google(id)`.
-    - **Run order:** Flash-Lite, Groq and Workers AI first. Confirm the driver and tail capture before spending `gemini-3.8-flash` RPD (about 12 of 20).
-    - **Router finding:** the first draft failed over on any error, which would have turned a forged approval into Replay. The spike now fails over only on ADR-0009 triggers; other errors are terminal.
-    - **Dry run:** 2,135.18 KiB / gzip 382.98 KiB, unminified (Wrangler's default). Minified: 1,160.93 KiB / gzip 285.63 KiB. Largest parts: `ai`, `zod`, `@ai-sdk/google`, `@ai-sdk/gateway` (pulled in by `ai`), `agents`.
+    - **Workers AI adapter:** `createAI` (`agents` 0.35.0, `collectLog: false`) replaces the deprecated `workers-ai-provider`. It routes through the auto-created AI Gateway `default`. Owner confirmed in the dashboard: no card, logs on Workers Logs.
+    - **Versions (2-day rule):** `ai` 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0, `zod` 4.6.7, wrangler 4.171.0. `google.interactions()` is out of scope; the chain uses `google(id)`.
+    - **Option 1 (owner):** the agent loop runs in a **SQLite DO `ChatAgentDO` with `locationHint: "enam"`** (ADR-0010). The in-Worker loop costs 18–284 ms of CPU.
+    - **U4 → option 3 (owner):** **Flash-Lite primary, `gemini-3.8-flash` second**. Flash-Lite missed the 14/15 bar by one, on time-outs only. 3.8 Flash returned 4/4 × 503 and has just 20 RPD. In 3.1, re-verify 3.8 Flash and demote it behind Groq if 503s persist. The `LLM_CHAIN` default is updated (`docs/env.md`).
+    - **Findings for 3.1 and 3.5:**
+      1. Groq's 8K TPM ceiling (about 2–3 RAG requests per minute per model).
+      2. Persist approved tool results before the follow-up model call.
+      3. A longer first-chunk timeout for Workers AI and post-tool steps.
+      4. Keep both the `firstChunkMs` → `abort` fail-over and the stalled-request backstop.
+      5. DO placement decides Gemini availability.
+    - **Router fixes found in the spike:**
+      - The first draft failed over on any error, which would have turned a forged approval into Replay. Fail-over now happens only on ADR-0009 triggers.
+      - An `abort` chunk before commit was served as an empty answer. It's now a fail-over.
 
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
@@ -124,10 +132,14 @@
   - Workers `orvix-spike-db` (https://orvix-spike-db.taimoorali.workers.dev) and `orvix-spike-auth` (https://orvix-spike-auth.taimoorali.workers.dev, which has the spike-only `BETTER_AUTH_SECRET`);
   - Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`, cache off);
   - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`, plus Better Auth tables (`user`, `session`, `account`, `verification`) holding spike rows;
+  - Worker `orvix-spike-ai` (https://orvix-spike-ai.taimoorali.workers.dev; secrets `GEMINI_API_KEY`, `GROQ_API_KEY`, `TOOL_APPROVAL_SECRET`; DOs `spike-0.8`, `spike-hint-{enam,weur,apac}`), **to delete at the end of 0.8 (U5, owner approval pending)**;
+  - AI Gateway `default` (auto-created by `createAI`): **keep**, production uses it;
   - git branch `spike/phase0` (local only, **never push**).
 - **Shell gotchas (learned the hard way):**
   - `pkill -f "<pattern>"` kills its own shell when the shell's command line contains the pattern. Stop background processes by PID.
-  - Killing the `pnpm exec wrangler tail` wrapper PID leaves its `wrangler` node children running. Check with `pgrep -af wrangler` and stop them by PID.
+  - Killing the `pnpm exec wrangler tail` wrapper PID leaves its `wrangler` node children running. Check with `pgrep -af wrangler` and stop them by PID. Running `./node_modules/.bin/wrangler tail` with `exec` avoids the wrapper.
+  - `wrangler tail --format json` drops many Durable Object events (sampling) and can exit after 5 failed reconnects when the local network blips. Always capture stderr, check the file is growing, and filter `objects` in `jq`.
+  - After a deploy, the first requests can still hit the old version for a few seconds (0.8: a new route answered 404 at first).
   - A bare `wait` also waits on a background `wrangler tail` (it hangs). Wait on explicit PIDs (`wait "${pids[@]}"`).
   - In bash, `local a=$1 b=$a` expands `$a` before assigning it. Declare locals separately.
   - Chain commits with `&&` after `pnpm verify` (a `;` once committed past a failed verify, on the spike branch).
@@ -149,8 +161,11 @@
 
 **Unverified items** (verify in the named step or spike, don't assume):
 - Groq's Dec 14 cut (third-party reports: 10 RPM / 100 RPD per model). No console banner as of 2026-12-06. Re-check the headers **on or after 2026-12-14**.
-- Whether Durable Objects (SQLite) and the Rate Limiting binding activate on Free with no card (0.10). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
-- Tool calling on `@cf/zai-org/glm-4.7-flash` and the Groq models, plus the Gemini low-thinking parameter (0.8).
+- ~~Whether SQLite Durable Objects activate on Free with no card~~ done in 0.8 (no prompt). Still open: WebSocket Hibernation and the Rate Limiting binding (0.10). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
+- ~~Tool calling on GLM and the Groq models, plus the Gemini low-thinking parameter~~ done in 0.8.
+- `gemini-3.8-flash` tool calling and 503 rate (0.8 got 4/4 × 503; re-check in 3.1).
+- Whether Gemini accepts calls from EEA data centres (a `weur` DO may land there; 0.8 only tested LHR).
+- DB round-trip latency from an `enam` DO to Neon in Frankfurt (3.3/3.5).
 - bge-m3 output dimensions (not on the model page; 0.9).
 - Better Auth anonymous-session CPU time on Workers Free.
 - Workers AI free neuron allowance and bge-m3 dimensions and cost.
@@ -161,22 +176,13 @@
 
 ## 4. Exact Next Step
 
-**The 0.6 push is done:** `main` was level with `origin/main` at `2140d48` on 2026-12-07. The 0.8 docs commits are local and need an ask before pushing.
+**Pending owner actions (asked together at the end of 0.8):**
+1. Approve pushing the 0.8 docs commits on `main` to `origin/main`. `spike/phase0` is never pushed.
+2. Approve `wrangler delete orvix-spike-ai` (U5), after the owner's Observability cross-check. Its DOs go with it. Keep AI Gateway `default`.
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**0.8 Spike C, continuing** (`spike/phase0`, never pushed):
-1. **Owner OK, then `pnpm deploy:spike-ai`** from `spike/phase0`. Record the startup time and the upload size.
-2. **Owner uploads three secrets** to the `orvix-spike-ai` Worker from their own terminal (in `spikes/ai`): `GEMINI_API_KEY`, `GROQ_API_KEY`, `TOOL_APPROVAL_SECRET` (`openssl rand -base64 32`). Check with `GET /<SPIKE_PATH_TOKEN>/health`, which shows booleans only.
-3. **Checks before any spend:**
-   - `GET /selftest`: a forged or garbage slot token is rejected, a good one books, and a repeat with the same call ID is an idempotent replay;
-   - `wrangler tail --format json` captures events;
-   - one Flash-Lite `approve` trial passes end to end.
-4. **Matrix with `spikes/ai/scripts/scenario.mjs`**, cheapest first:
-   - Flash-Lite `low` ×15 and default ×5 (gap ≥12 s for 15 RPM);
-   - Groq 120b ×10 and 20b ×10;
-   - GLM ×10, then Gemini 3.8 Flash `low` ×4 (gap ≥36 s for 5 RPM);
-   - `deny` ×2, `tamper` ×2 (single-hop chain), `xprov` Groq → Flash-Lite ×2;
-   - `probe` with `fail=` (429, 500, net, ttft, all → Replay) and `country=DE`.
-   - The owner checks the AI Gateway dashboard after the first GLM call (no-card row).
-5. **Record on `main`:** CPU p50/p95/max per model (tail), TTFT, pass counts, the U4 decision for the owner, and the API names (ledger, ADR-0001, ADR-0009). Tick 0.8, commit, ask to delete the Worker (U5) and to push, then **stop**.
+**Next step: 0.9 Spike D: embeddings** (`PLAN.md` Phase 0; on `spike/phase0`, never pushed). Start only with the owner's go-ahead:
+1. Research first: the `createAI` embedding path (`ai.embedding("@cf/baai/bge-m3")`, through AI Gateway `default`) vs a raw `env.AI.run`, batch size (≤16), and current bge-m3 docs. Resolve versions with `pnpm view` (2-day rule) and raise any Recommended Upgrade.
+2. **Goal:** a bge-m3 embedding round trip. **Verify:** the output dimension is 1024; log latency and neuron cost. Record the results in ADR-0004 and the ledger.
+3. Note from 0.8: the embedding calls may run in the Worker or the DO; measure CPU in both if it matters (batching 16 inputs).

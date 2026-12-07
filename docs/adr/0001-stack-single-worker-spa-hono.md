@@ -1,6 +1,6 @@
 # ADR-0001: One Cloudflare Worker running a Vite React SPA and a Hono API
 
-- **Status:** Accepted (pending verification in steps 0.4, 0.8 and 0.11)
+- **Status:** Accepted (0.4 and 0.8 verified; 0.11 pending)
 - **Date:** 2026-12-06
 - **Plan step:** 0.0
 
@@ -35,5 +35,18 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
   - Size: Worker 62.75 kB (17.09 kB gzip); upload 61.28 KiB (16.61 KiB gzip); startup time 1 ms. Client JS 219 kB (68.6 kB gzip).
   - Deploys go only through `pnpm deploy:platform` (`vite build && wrangler deploy`, so the build is always fresh), which hits the `pnpm deploy:*` ask rule.
   - Env types come from `wrangler types --env-interface CloudflareBindings` (a git-ignored output of the turbo `cf-typegen` task, run before `typecheck`).
-- 0.8: AI SDK streaming with tools works on Workers. Record the exact working SDK API names here.
+- **0.8 (2026-12-07): PASS, with the agent loop moved into a Durable Object (ADR-0010).** AI SDK 7 streaming with tools and signed approvals works on Workers.
+  - **Versions:** `ai` 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0 (`createAI`), `zod` 4.6.7, Wrangler 4.171.0.
+  - **Working API names:**
+    - `streamText({ model, system, messages, tools, toolApproval, experimental_toolApprovalSecret, stopWhen: isStepCount(4), maxOutputTokens: 600, maxRetries: 0, timeout: { firstChunkMs }, abortSignal, providerOptions })`;
+    - `tool({ description, inputSchema, execute(input, { toolCallId }) })`;
+    - `toolApproval: { check_availability: "not-applicable", book_slot: { type: "user-approval", reason } }`;
+    - `result.toUIMessageStream({ sendReasoning, onError })`, `createUIMessageStream({ execute: ({ writer }) => … })`, `createUIMessageStreamResponse({ stream })`;
+    - `result.steps` (`usage.outputTokenDetails.reasoningTokens`, `performance.timeToFirstOutputMs`), `result.responseMessages`;
+    - `createProviderRegistry({ google, groq, "workers-ai": createAI({ binding, collectLog: false }) }).languageModel("provider:modelId")`.
+  - **UI stream parts:** `tool-input-available`, `tool-approval-request` (with `signature`), `tool-output-available`, `tool-output-denied`, `error`, `abort`. Approvals go back as model messages `{ role: "tool", content: [{ type: "tool-approval-response", approvalId, approved }] }`.
+  - **Approval security:** a tampered approval gives `AI_InvalidToolApprovalSignatureError` (terminal). A denied approval gives `tool-output-denied`, and the model doesn't retry (system-prompt rule). Signing doesn't stop replay, so the booking tool is idempotent per `toolCallId` (`/selftest`: a repeated call returns the same booking).
+  - **Persistence gap found (for 3.5):** after an approval, the approved tool runs **before** the follow-up model call. If that model hop then fails, the tool result was buffered and discarded, and a fail-over re-runs the tool. 3.5 must persist approved tool results immediately and fail over only the follow-up reply.
+  - **CPU (tail):** the tool loop in the stateless Worker used 18–284 ms per request (over the 10 ms Free cap), so it runs in a SQLite DO. The outer Worker stays at 0–1 ms (ADR-0010).
+  - **Size and startup** (`orvix-spike-ai`): upload 2,135–2,138 KiB / gzip 383–384 KiB unminified (minified 1,160.93 / 285.63 KiB); Wrangler-reported startup 52–100 ms. Platform limits: 64 MiB uncompressed and 1 s startup, with no compressed limit; 3 MiB compressed stays our own budget (R3).
 - 0.11: bundle size measured.
