@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** **0.9 Spike D: embeddings and vector retrieval** (2026-12-07; PASS; **bge-m3 chosen** by owner option A over the pre-set rule's pick; ADR-0004, ADR-0010). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** **0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, and Rate Limiting** (started 2026-12-08). Owner approved U1–U5. The pre-use docs commit is on `main` (local, not pushed). The spike is being built on `spike/phase0`; the deploy of `orvix-spike-realtime` waits for the owner's OK.
+- **Last completed:** **0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, and Rate Limiting** (2026-12-08; PASS, apart from probe D's sequential sub-claim, which was explained; no billing prompt; ADR-0010, new ADR-0011). Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. 0.10 is closed: `orvix-spike-realtime` deleted (URL 404, production `/api/health` OK), and `main` pushed (owner-approved). Waiting for the owner's go-ahead to start **0.11 Spike F: bundle size**.
 
 ## 2. Completed Steps
 
@@ -25,6 +25,7 @@
 | 0.6 Spike A: auth CPU | 2026-12-07 | spike code: `c00d244` (iteration 1), `66d9dbc` (iteration 2) on the local `spike/phase0` (never pushed); results: the `main` docs commit with `Step: 0.6` | Worker `orvix-spike-auth` (`better-auth/minimal` 1.7.29, Drizzle, postgres.js 3.4.10, Hyperdrive cache off). **Iteration 1** (instance per request): anonymous sign-in p50 8 / p95 **11** / max 13 ms. Session without cache 7/9 ms; with cookie cache 3/7 ms at 60 ms client latency (vs 1.2 s). Email sign-up about 102 ms CPU; email sign-in killed 12/20 with **Error 1102**. **Iteration 2** (isolate singleton + `AsyncLocalStorage`): anonymous sign-in p50 **7** / p95 **10** / max 10 ms; session without cache 6/7 ms; building a fresh `betterAuth()` costs 1/2 ms; cold first request 15–25 ms. 5-way concurrent ALS isolation passed (5/5 IDs, 5 distinct users). No sign-in killed in more than 100 requests. Bundle 310.66 KiB gzip (`/minimal`) vs 417.15 KiB (full). `pnpm verify` 21/21 (spike branch). | PASS (boundary; owner-accepted) |
 | 0.8 Spike C: LLM tool call with approval | 2026-12-07 | spike code: `f3c7822` … `df968da` on the local `spike/phase0` (never pushed); docs: `3e37a18` (pre-use) + the `main` results commit with `Step: 0.8` | Worker `orvix-spike-ai` (AI SDK 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0 `createAI`). **Approval stream:** `tool-approval-request` (signed), then `tool-output-available` after approval. Deny 2/2, tamper 2/2 (`AI_InvalidToolApprovalSignatureError`, terminal), fake or forged slot tokens rejected, idempotent per `toolCallId`. **CPU:** in the Worker 18–284 ms per request; in a SQLite DO (`/chat-do`) outer Worker 0–1 ms, DO p50 34 / p95 194 / max 282 ms, all events `ok`, 0 exceptions, no Error 1102. SQLite row count increased per turn. **Gemini placement:** unhinted DO in HKG gave 400 location errors; `enam` (ORD) and `weur` (LHR) work. **Models (request-1 tool behaviour):** Flash-Lite 14/15 (13/15 full; TTFT p50 834 ms), Groq 120b 10/10, 20b 10/10, GLM `low` 8/10, `gemini-3.8-flash` 4/4 × 503. **Probes:** 429 / stalled TTFT / all-fail Replay / geo DE and GB all correct; Groq → Flash-Lite hand-off 2/2. `pnpm verify` 23/23 (spike branch). | PASS (owner decisions: DO, U4 option 3) |
 | 0.9 Spike D: embeddings and vector retrieval | 2026-12-07 | spike code: `5674b2b`, `d33cbfe` on the local `spike/phase0` (never pushed); docs: `e34350a` (pre-use) + the `main` results commit with `Step: 0.9` | Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`; Hyperdrive `orvix-spike-phase0`; DO `EmbedProbeDO` `enam` → EWR). **Bake-off** (38 chunks / 3 tenants / 12 queries incl. es+ur, exact search): recall@5 1.0 for bge-m3, qwen3 and EmbeddingGemma 2 (hit@1 1.0 / 1.0 / 0.917); dims 1024 / 1024 / 768; all unit-length. **halfvec** top-5 = float32 on 12/12; 36 MB vs 79 MB at 10k rows. **Isolation** 0 other-tenant rows. **Iterative scan** `off` 0 of 20 rows, `relaxed_order` 20/20 recall 1.0; role default on every pooled connection; session `SET` lost. **Latency** single query from the DO: bge-m3 p50 316 / max 456 ms; EmbeddingGemma 2 p50 1,017 / max 2,333 ms + 2 × `3040`; qwen3 p50 300 / max 1,686 ms. **Round trips** DO ~88 ms, Worker ~280 ms; retrieval p50 435 vs 827 ms; DO-held client ~106 vs ~210 ms. **CPU** Worker `/search` p95 5–6 ms; 455 tail events all `ok`, 0 exceptions. **Neurons** +39.67 on the dashboard (logged `usage` × rate exact for gemma, ±3% for qwen; bge-m3 calibrated at 0.358/1k characters). Teardown SQL run by the owner. `pnpm verify` 25/25 (spike branch). | PASS (owner option A: bge-m3) |
+| 0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, Rate Limiting | 2026-12-08 | spike code: `388d2f3`, results `0b4a176`, `100f256` on the local `spike/phase0` (never pushed); docs: `1a13bca` (pre-use) + the `main` results commit with `Step: 0.10` | Worker `orvix-spike-realtime` (versions `45ea1d58`, `0c8ff186`; `HubDO` landed in HKG, `EvictProbeDO` `enam` in MIA). **No billing or card prompt** (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU; Observability 382 success / 1 error). **H0:** 16/16 broadcasts to both clients; hibernated after 25 s idle with sockets open and attachments restored; p50 200 / max 335 ms. **H0b:** 12 pongs without waking the hub; a silent socket wasn't dropped in 390 s. **H1/H2:** a default-options DB client blocked hibernation until released; `idle_timeout: 5` hibernated. **E (2 runs):** nothing held / turn-scoped / idle5 evicted from 20 s; defaults resident at 200 s; billed window turn-scoped 0.4–0.8 s vs idle5 ~5.2 s. **D:** describe in parallel → query 95 ms (1 round trip), turn 395 vs 493 ms; sequential describe → still 183 ms (explained). **RL:** 6/5 and 21/20 allowed every run; reset OK; key independence OK; `limit()` 0 ms. **Sec:** 426/403 in the Worker. **Survive:** no close across a deploy; new code on the next event. Worker CPU max 1 ms. 1 transient `Network connection lost.` (1 of ~75 DB-backed DO calls). `pnpm verify` 27/27 (spike branch), 17/17 (`main`). | PASS (owner-approved R1, R2) |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -142,6 +143,14 @@
     - **Flexibility (owner):** improvise within $0 and 0 neurons, or pause and pitch if the Hibernation API, the Rate Limiting binding or `.describe()` surprises us.
     - **Push plan:** `157564e`, this pre-use commit and the results commit are pushed together at the end of 0.10 (asking first).
 
+15. **Step 0.10 results (owner, 2026-12-08; PLAN 0.10, ADR-0010, ADR-0011):**
+    - **Dashboard check (owner):** no billing or card prompt for Durable Objects (`HUB`, `EVICT`), Hyperdrive or the Rate Limiting bindings on Workers Free. Metrics: 263 invocations, 0 Worker errors, 0.51 ms median CPU. Observability: 382 success / 1 error (the transient at 19:27 UTC).
+    - **R1 approved:** Worker → DO calls retry once with a fresh stub and backoff, only when `e.retryable` is set and `e.overloaded` isn't, and only when idempotent (`publish` always; a chat turn only before streaming starts). Built in 2.13 and 3.5.
+    - **R2 approved:** the binding allowed exactly one call over the limit, so 3.8 sets `limit` to N − 1 where exactness matters or documents N + 1 per location.
+    - **2.13 test note approved:** the two browser contexts share one guest session.
+    - **`.describe()` nuance recorded:** it occupies the connection for 2 round trips but resolves after 1, so it only pays off when started no later than the embedding call (PLAN 3.3, ADR-0010).
+    - **Teardown and push (owner-approved together):** `orvix-spike-realtime` deleted (URL 404; production `/api/health` 200). Wrangler gave the same harmless Container-apps warning as in 0.9. `main` pushed: `157564e` + `1a13bca` + the 0.10 results commit. The Worker was deleted just before the results commit so this log could record it.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -171,6 +180,7 @@
   - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`, plus Better Auth tables (`user`, `session`, `account`, `verification`) holding spike rows;
   - ~~Worker `orvix-spike-ai`~~ **deleted by the owner after the 0.8 push (U5 closed, 2026-12-07):** the old URL returns 404; the Worker, its 3 secrets and its DOs are gone; AI Gateway `default` is untouched;
   - ~~Worker `orvix-spike-embed`~~ **deleted 2026-12-07** after the 0.9 push (owner-approved; its DO went with it; URL returns 404). Wrangler warned it couldn't check for Container apps (`Unauthorized`), which doesn't apply: the spike deployed none. Its Neon objects are already gone: `099_teardown.sql` dropped the 0.9 tables and reset `hyperdrive_user`'s role setting (owner verified: `(none)`, 0 tables);
+  - ~~Worker `orvix-spike-realtime`~~ **deleted 2026-12-08** at the end of 0.10 (owner-approved; its `HubDO`/`EvictProbeDO` objects and the spike-only rate-limit namespaces `10010`/`10020` went with it; URL returns 404). It only ran `SELECT`s, so no Neon cleanup is needed;
   - AI Gateway `default` (auto-created by `createAI`): **keep**, production uses it;
   - git branch `spike/phase0` (local only, **never push**).
 - **Shell gotchas (learned the hard way):**
@@ -187,6 +197,10 @@
   - `wrangler tail` samples fast bursts. Space requests about 0.6–0.8 s apart for full capture.
   - `pnpm` in a folder with no `package.json` falls back to pnpm 12 via corepack (broken). Use `npm view` there.
   - The secret-guard hook blocks any Bash command containing the literal secret-upload phrase, even inside doc text. Write docs with the Write tool, or rephrase.
+  - **(0.10)** `cd dir && cmd &` backgrounds the **whole** `&&` list in a subshell, so the main shell never changes directory. Use absolute paths after starting a background job.
+  - **(0.10)** In `jq`, `split` fails on `null` (for example `.event.request.url` on WebSocket and RPC events), and the failing events are silently missing from the output. Guard with a `type == "string"` check and compare event counts before trusting an extract.
+  - **(0.10)** `wrangler delete <name> --dry-run` doesn't echo the target. Run it with the name explicit from a directory with no `wrangler.jsonc`, so it can't pick up production's config.
+  - **(0.10)** Node's `fetch` refuses an `Upgrade` header; use curl to test WebSocket upgrade rejections. Node 22's built-in `WebSocket` is enough for clients (no `ws`, no `websocat`).
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -202,31 +216,31 @@
 
 **Unverified items** (verify in the named step or spike, don't assume):
 - Groq's Dec 14 cut (third-party reports: 10 RPM / 100 RPD per model). No console banner as of 2026-12-06. Re-check the headers **on or after 2026-12-14**.
-- ~~Whether SQLite Durable Objects activate on Free with no card~~ done in 0.8 (no prompt). Still open: WebSocket Hibernation and the Rate Limiting binding (0.10, in progress). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
+- ~~Whether SQLite Durable Objects activate on Free with no card~~ done in 0.8 (no prompt); ~~WebSocket Hibernation and the Rate Limiting binding~~ done in 0.10 (both work on Free with no prompt). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
 - ~~Tool calling on GLM and the Groq models, plus the Gemini low-thinking parameter~~ done in 0.8.
 - `gemini-3.8-flash` tool calling and 503 rate (0.8 got 4/4 × 503; re-check in 3.1).
 - Whether Gemini accepts calls from EEA data centres (a `weur` DO may land there; 0.8 only tested LHR).
-- DB round-trip latency from an `enam` DO to Neon in Frankfurt (3.3/3.5).
+- ~~DB round-trip latency from an `enam` DO to Neon in Frankfurt~~ done in 0.9 (~88 ms from EWR) and 0.10 (~95 ms from MIA).
+- Gemini from the chat DO's actual `enam` landing (ORD in 0.8, EWR in 0.9, MIA in 0.10); only ORD and LHR were tested with Gemini (re-check in 3.1).
 - ~~Embedding model dimensions, neuron cost and latency~~ done in 0.9 (ledger, ADR-0004).
-- Whether a DO-held DB socket with `idle_timeout` 5–10 s lets an idle DO be evicted (owner caveat). Docs now say an open socket or pending timer blocks eviction for up to 15 minutes; **folded into 0.10 (probe E)**, and U3 replaces the held client with a turn-scoped one.
-- The edge idle timeout for WebSockets (community: about 100 s; 0.10 probe H0b).
-- Better Auth anonymous-session CPU time on Workers Free.
+- ~~Whether a DO-held DB socket lets an idle DO be evicted~~ done in 0.10 (probe E): default options pinned the DO for at least 200 s; turn-scoped `sql.end()` and `idle_timeout: 5` were evicted from 20 s. U3 adopts the turn-scoped client.
+- ~~The edge idle timeout for WebSockets~~ 0.10: a silent socket was not dropped in 390 s; longer windows are untested.
+- The `.describe()` saving on the real hybrid query (3.3; 0.10 verified it on a simple statement).
+- ~~Better Auth anonymous-session CPU time on Workers Free~~ done in 0.6 (boundary pass; re-measure gate in 2.9).
 - ~~Workers AI neuron accounting~~ verified in 0.9: `usage` × rate matches the dashboard; bge-m3 has no `usage` (0.358 neurons per 1,000 characters).
-- Groq free-tier limits.
+- ~~Groq free-tier limits~~ verified in 0.3 (console + headers); only the reported Dec 14 cut is open (above).
 - pnpm 10's end-of-life date. A third-party tracker says about 2027-04-30; pnpm hasn't confirmed it.
 
 **Blockers:** none.
 
 ## 4. Exact Next Step
 
-**0.10 in progress (2026-12-08).** Done: research, owner decisions (decision 14), and the pre-use docs commit on `main` (local; PLAN 0.10, C2.5, B2.11, 2.1, 2.13, 3.3, 3.5, 3.8; ADR-0010 revised; new ADR-0011; ledger rows; architecture, orchestration and security docs).
+**0.10 closed (2026-12-08).** Results are in PLAN 0.10, ADR-0010, ADR-0011 (Accepted) and the ledger. `orvix-spike-realtime` is deleted, and `main` is pushed (owner-approved).
 
-Next:
-1. Build `spikes/realtime/*` on `spike/phase0` (never pushed): Worker `orvix-spike-realtime`, `HubDO`, `EvictProbeDO` (`enam`), `RL_BURST`/`RL_CHAT`, the existing Hyperdrive config `orvix-spike-phase0`, and Node probe scripts.
-2. Run `pnpm verify` and `wrangler deploy --dry-run`.
-3. **Ask the owner before deploying** (a second deploy is needed mid-run for the Survive probe). The owner checks the dashboard for any billing prompt.
-4. Run probes H0, H0b, H1/H2, E, D, RL, Sec and Survive. Then the results commit (ledger, ADR-0010, ADR-0011, PLAN tick, PROGRESS).
-5. Ask before `wrangler delete orvix-spike-realtime`, then push `157564e` plus the 0.10 commits together (ask).
+**Next step: 0.11 Spike F: bundle size** (`PLAN.md` Phase 0). Start only with the owner's go-ahead:
+1. Research first: current Workers size and startup limits, how `wrangler deploy --dry-run --outdir` and the `Worker Startup Time` line report sizes, and whether `scripts/check-bundle-size.ts` should read Wrangler's output or measure the bundle itself. Resolve versions with `pnpm view` (2-day rule) and raise any Recommended Upgrade.
+2. `pnpm check:bundle` must assert our 3 MiB compressed budget and the platform's 64 MiB uncompressed and 1 s startup limits; record the numbers in the ledger.
+3. Reference points: production 0.4 bundle 16.61 KiB gzip with 1 ms startup; the 0.8 AI spike 285.63 KiB gzip minified with 52–100 ms startup; the 0.10 spike 25.96 KiB gzip with 7–17 ms startup.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 

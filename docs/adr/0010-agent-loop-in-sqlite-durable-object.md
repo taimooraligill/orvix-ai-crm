@@ -1,6 +1,6 @@
 # ADR-0010: Run the agent loop in a SQLite-backed Durable Object with an explicit `locationHint`
 
-- **Status:** Accepted (verified in step 0.8; retrieval placement and DB latency added in 0.9; **revised 2026-12-08 in 0.10:** class split from realtime (U1) and a turn-scoped DB client (U3), pending 0.10 verification; granularity decided in 3.5)
+- **Status:** Accepted (verified in step 0.8; retrieval placement and DB latency added in 0.9; **revised 2026-12-08 in 0.10:** class split from realtime (U1), a turn-scoped DB client (U3) and a retry rule (R1), verified in 0.10; granularity decided in 3.5)
 - **Date:** 2026-12-07
 - **Plan step:** 0.8 (spike, owner-approved option 1 and placement), 0.9 (retrieval placement), 0.10 (DB-client lifetime, class split), 3.1, 3.3, 3.5
 
@@ -36,8 +36,10 @@
      - With a 5–10 s `idle_timeout`, the prepared statements are gone before the next turn anyway, since turns are usually further apart than that.
      - So each turn opens one client (`max: 1`) and runs `.describe()` on the retrieval statement in parallel with the bge-m3 call. The query then costs one round trip after the embedding.
      - `sql.end()` runs in a `finally` block, so aborted or errored turns can't leak a socket or timer. `idle_timeout: 5` is a backstop.
-     - Verified by 0.10 probes D and E; 3.3 re-verifies on the real hybrid query.
-5. **Realtime isn't in this class** (owner, 2026-12-08, U1). `TenantHub` is a separate broadcast-only DO class (ADR-0011), so this DO's turn-time DB socket and CPU never keep a hub out of hibernation or delay a broadcast.
+     - **Verified in 0.10 (probes D and E):** turn-scoped DOs were evicted by the 20 s check, with a billed window of 0.4–0.8 s per call, against about 5.2 s for `idle_timeout: 5` alone and "until released" for a default-options client. With `.describe()` in parallel with a 300 ms embedding stand-in, the retrieval query took **95 ms (1 round trip)**, so the turn took 395 ms vs 493 ms.
+     - **Nuance:** `.describe()` keeps the connection busy for **2 round trips** although it resolves after 1. postgres.js resolves on the statement description, then sends Sync and waits for ReadyForQuery. So a query issued right after a sequential `.describe()` still took 183 ms. The saving needs the embedding call to last at least connect + 2 round trips (about 280 ms from MIA; bge-m3 is about 316 ms), and is never slower than opening the connection alone. Start the describe no later than the embedding call; 3.3 re-verifies on the real hybrid query.
+5. **Retries (owner, 2026-12-08, R1).** The Worker's forward to this DO catches errors, makes a fresh stub, and retries once with backoff only when `e.retryable` is set and `e.overloaded` isn't, and only before the response starts streaming ([DO error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/), modified 2026-11-18). In 0.10, 1 of about 75 DB-backed DO calls failed with `Network connection lost.` after the DO call was canceled at 12.3 s.
+6. **Realtime isn't in this class** (owner, 2026-12-08, U1). `TenantHub` is a separate broadcast-only DO class (ADR-0011), so this DO's turn-time DB socket and CPU never keep a hub out of hibernation or delay a broadcast.
 
 ## Alternatives considered
 | Option | Why not |
@@ -61,7 +63,8 @@
   - **Deploys:** after a deploy, the DO kept running the previous code for more than 60 s (0.9), while the Worker switched within seconds. This is the documented default: DO code updates are `deferred` by up to 300 s ([code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)). Production keeps `deferred` so in-flight turns finish; spikes deploy with `immediate` (0.10 U4). Version-gate DO behaviour changes.
   - The visitor's `request.cf.country` must be passed from the Worker to the DO explicitly, for the EEA/CH/UK chain (ADR-0009). Inside the DO the request isn't the visitor's.
   - `wrangler tail` drops many DO events (sampling): 0.8 captured 10 of about 29 at first. Use Workers Logs for complete numbers.
-- **To verify:** ~~DB round-trip latency from an `enam` DO~~ (0.9: ~88 ms); idle eviction with the turn-scoped client vs a held client (0.10 probe E); the `.describe()` saving (0.10 probe D, then 3.3 on the real query); concurrency for the chosen granularity (3.5); ~~same class as TenantHub or separate~~ (separate, ADR-0011).
+- **To verify:** ~~DB round-trip latency from an `enam` DO~~ (0.9: ~88 ms); ~~idle eviction with the turn-scoped client vs a held client~~ (0.10 probe E); the `.describe()` saving on the real hybrid query (3.3; 0.10 verified it on a simple statement); concurrency for the chosen granularity (3.5); ~~same class as TenantHub or separate~~ (separate, ADR-0011).
+- **Placement varies within `enam`:** ORD (0.8), EWR (0.9), MIA (0.10), at about 88–95 ms per round trip to Neon. Gemini has only been tested from ORD and LHR (0.8); 3.1 re-checks from wherever the chat DO lands.
 
 ## Verification
 - **0.8 (2026-12-07), Worker `orvix-spike-ai`, versions `44835e46`, `b3def993`, `14bd4913`:**
@@ -77,3 +80,10 @@
   - Retrieval (bge-m3 embedding + hybrid SQL) p50: DO 435 ms / max 620 ms; Worker 827 ms / max 1,403 ms.
   - CPU: DO `/search` p50 4 / p95 6 ms; outer Worker 0 ms when forwarding; bake-off 36–46 ms and scale test 42 ms in the DO. All 455 events `ok`.
 - Results are on the local `spike/phase0` branch (`spikes/embed/results/`, never pushed).
+- **0.10 (2026-12-08), Worker `orvix-spike-realtime`, versions `45ea1d58` and `0c8ff186`, DO `EvictProbeDO` (`locationHint: "enam"`, ran in **MIA**):**
+  - **Eviction (probe E, 2 runs, a fresh DO per cell, checked once):** modes "nothing held", turn-scoped client with `sql.end()` in `finally`, and `idle_timeout: 5` were all evicted at every check (20, 45, 100 and 200 s). A held client with postgres.js defaults was still in memory at 20, 45, 100 and 200 s, in both runs.
+  - **Billed window (tail wall time per setup call):** nothing held 0.3–0.6 s; turn-scoped 0.4–0.8 s; `idle_timeout: 5` 5.1–5.2 s; default options 20.8–200.8 s, i.e. until the probe released the client.
+  - **Round trips (probe D, 10 iterations):** `SELECT 1` ~96 ms; a cold parameterized query 192 ms; after a sequential `.describe()` (92 ms) still 183 ms; open-only in parallel with 300 ms then the query: 493 ms total; `.describe()` in parallel: query **95 ms**, 395 ms total.
+  - **Errors:** 1 setup (`idle_timeout: 5` mode) was canceled after 12.3 s (DO CPU 22 ms), and the Worker returned `Network connection lost.` after 19.6 s. The owner's Observability view shows the same single error at 19:27 UTC.
+  - CPU: DO setup ≤ 22 ms, probe ≤ 2 ms; describe probe 57–72 ms (20 connections per call). Outer Worker max 1 ms.
+- Results are on the local `spike/phase0` branch (`spikes/realtime/results/`, never pushed).

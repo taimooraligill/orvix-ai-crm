@@ -36,8 +36,9 @@
 ## One turn
 
 1. Middleware runs: rate limit, Turnstile (session start), turn cap of 12, input cap of 600 characters, budget.
+   - The Worker then forwards to `ChatAgentDO`. On a DO error it retries once with a fresh stub, only when `e.retryable` is set, `e.overloaded` isn't, and no response has started streaming (R1, ADR-0010).
 2. In `ChatAgentDO` (ADR-0010, 0.9), in parallel: load history, and embed the user message then run hybrid retrieval over the inherited scope.
-   - Retrieval uses a **turn-scoped** postgres client (0.10 U3, ADR-0010): `max: 1`; `.describe()` the hybrid statement in parallel with the bge-m3 call, so the query itself is one round trip of about 88 ms to Neon; `sql.end()` in a `finally` block, with `idle_timeout: 5` as a backstop. No socket or timer outlives the turn, so the DO can sleep and isn't billed for duration.
+   - Retrieval uses a **turn-scoped** postgres client (0.10 U3, ADR-0010): `max: 1`; `.describe()` the hybrid statement in parallel with the bge-m3 call, so the query itself is one round trip of about 88–95 ms to Neon (0.10: 395 ms vs 493 ms for a turn-shaped probe). Start the describe no later than the embedding call: it keeps the connection busy for 2 round trips although it resolves after 1. `sql.end()` runs in a `finally` block, with `idle_timeout: 5` as a backstop. No socket or timer outlives the turn, so the DO is evicted when idle and isn't billed for duration (0.10: 0.4–0.8 s billed per call).
    - 0.9 measured retrieval at p50 435 ms in the DO vs 827 ms in a PK-colo Worker.
 3. **Hybrid SQL (RRF):**
    - Take the top 20 by cosine distance and the top 20 by `ts_rank_cd(tsv, websearch_to_tsquery(...))`.

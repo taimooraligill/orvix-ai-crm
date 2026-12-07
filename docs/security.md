@@ -13,7 +13,7 @@
 
 | Threat | Control |
 |---|---|
-| Quota drain (bot traffic) | Rate Limiting binding (per session on `/api/chat`, IP-hash backstop; per location, approximate, 10/60 s periods only), an hourly new-session cap (mechanism chosen in 3.8), Turnstile on session start, 12-turn and 600-character caps, daily budget breaker → replay mode |
+| Quota drain (bot traffic) | Rate Limiting binding (per session on `/api/chat`, IP-hash backstop; per location, approximate, 10/60 s periods only; 0.10 saw exactly one call over the limit), an hourly new-session cap (mechanism chosen in 3.8), Turnstile on session start, 12-turn and 600-character caps, daily budget breaker → replay mode |
 | Cross-site WebSocket hijacking (session cookies ride on WebSocket upgrades; CORS doesn't apply) | The Worker requires `Upgrade: websocket` (else 426) and an `Origin` equal to the app origin (else 403; a missing `Origin` is rejected in production) before forwarding to TenantHub; tenant from the session only (ADR-0011) |
 | Prompt injection (user turn) | System instruction hierarchy, no outbound-fetch tools, session-derived authorization, approval-gated writes |
 | Prompt injection (poisoned doc / upload) | Context delimiters marking data as untrusted, guest uploads isolated to their sandbox, eval cases |

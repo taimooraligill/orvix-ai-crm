@@ -464,7 +464,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     3. Raw `env.AI.run` for embeddings, not `createAI`.
     - Also: `/api/warm` warms the HNSW index (2.1 s cold → 21 ms warm), and JSON payloads are bound as `::text::jsonb` or with `sql.json()`.
 
-- [ ] **0.10 Spike E: SQLite Durable Object (WebSocket Hibernation), idle eviction, and Rate Limiting** (scope widened, owner-approved 2026-12-08)
+- [x] **0.10 Spike E: SQLite Durable Object (WebSocket Hibernation), idle eviction, and Rate Limiting** (done 2026-12-08: PASS, apart from probe D's sequential sub-claim, which was explained; no billing prompt; ADR-0010, ADR-0011)
   - **Already shown in 0.8:** a SQLite DO deploys and runs on Free with no card prompt; SQLite writes persist; DO CPU per invocation reached 282 ms with no Error 1102. 0.10 still covers WebSocket Hibernation and the Rate Limiting binding.
   - **Goal:**
     - A **SQLite-backed** DO (`new_sqlite_classes` migration) with WebSocket Hibernation broadcasts to 2 clients.
@@ -511,6 +511,19 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Billing:** the owner checks the dashboard after the deploy: no billing or card prompt.
   - **Verify:** two Node `WebSocket` clients both receive the broadcast, and the rate-limit script shows a block (plus the probes above).
   - **Done when:** results are in the ledger, ADR-0010 and ADR-0011. **If either asks for billing**, log it as `BLOCKER` and switch to the fallback (DO → 10-second polling; rate limiter → Postgres token bucket), and update this plan with the owner's approval.
+  - **Result** (Worker `orvix-spike-realtime`, versions `45ea1d58` and `0c8ff186`; deleted at the end of 0.10):
+    - **No billing or card prompt** for Durable Objects, Hyperdrive or Rate Limiting (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU).
+    - **H0:** 16 of 16 broadcasts reached both clients. After each 25 s idle the hub was a new instance (boots 2 → 3 → 4), with sockets still open and attachments restored. Broadcast → receipt p50 **200 ms**, max **335 ms** (cold p50 250 ms).
+    - **H0b:** 12 auto-response pongs and one wake in 6.5 minutes (the final state call), so heartbeats don't wake the hub. A **silent client was never dropped** in 390 s with no data; no edge idle timeout was seen.
+    - **H1/H2:** a hub holding a default-options DB client stayed the same instance after 30 s and 90 s idle, and hibernated within 25 s once released. With `idle_timeout: 5` it hibernated within 30 s.
+    - **E (2 runs):** nothing held, turn-scoped `sql.end()` and `idle_timeout: 5` were evicted at every check from 20 s; default options was still in memory at 20, 45, 100 and 200 s. DO wall time per call (the duration-billed window, from tail): turn-scoped 0.4–0.8 s, `idle_timeout: 5` about 5.2 s, default options until released. One setup failed (`Network connection lost.`, canceled after 12.3 s; 1 in about 75 DB-backed DO calls), and its cell was covered by run 2.
+    - **D:** with `.describe()` in parallel with the 300 ms stand-in, the query took **95 ms (1 round trip)**: a 395 ms turn vs 493 ms open-only. **Sequentially it still took 183 ms (2 round trips).** postgres.js resolves `.describe()` on the statement description and only then sends Sync, so the connection stays busy one more round trip. The saving needs the embedding call to take at least connect + 2 round trips (about 280 ms; bge-m3 is about 316 ms), and it's never slower than open-only.
+    - **RL (3 runs):** 6 of 5 and 21 of 20 allowed, every run (exactly one extra call), reset after the period, a second key unaffected, `limit()` 0 ms. **Sec:** 426 and 403 from the Worker. **Survive:** no client closed across a deploy, and the next broadcast ran the new code. Worker CPU max 1 ms; DO CPU ≤ 22 ms except the describe probe (57–72 ms for 20 connections).
+    - Placement: the unhinted hub landed in HKG (first caller in Pakistan); the `enam` DO in MIA (about 95 ms per round trip to Neon).
+  - **Approved after the results (owner, 2026-12-08):**
+    - **R1:** Worker → DO calls catch errors, make a fresh stub, and retry once with backoff only when `e.retryable` is set and `e.overloaded` isn't, and only for idempotent calls: `publish` always; a chat turn only before its response starts streaming ([DO error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/)). Built in 2.13 and 3.5.
+    - **R2:** the Rate Limiting binding let one call over the limit every time, so 3.8 either sets `limit` to N − 1 where exactness matters or documents the effective limit as N + 1 per location.
+    - **2.13 test note:** the two browser contexts must share one guest session, because sandboxes are isolated.
 
 - [ ] **0.11 Spike F: bundle size** (the R2 check was done in 0.3)
   - **Goal:**
@@ -708,7 +721,9 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.13 Realtime**
   - **Goal:** TenantHub DO (or the polling fallback from 0.10) and board live updates.
-  - **From 0.10 (U1, U2; ADR-0011):** TenantHub is its own broadcast-only class. The booking path calls its `publish` RPC in `ctx.waitUntil` with a thin event (`{type, id}`), and the board refetches the affected TanStack Query data, plus a full refetch on every (re)connect. Heartbeats use `setWebSocketAutoResponse`. The Worker checks `Upgrade` and `Origin` before forwarding.
+  - **From 0.10 (U1, U2; ADR-0011):** TenantHub is its own broadcast-only class. The booking path calls its `publish` RPC in `ctx.waitUntil` with a thin event (`{type, id}`), and the board refetches the affected TanStack Query data, plus a full refetch on every (re)connect. Heartbeats use `setWebSocketAutoResponse`; they detect dead connections, since the edge kept a silent socket open for 6.5 minutes in 0.10. The Worker checks `Upgrade` and `Origin` before forwarding.
+  - **R1 (0.10):** `publish` calls retry once on `e.retryable` (not `e.overloaded`) with a fresh stub.
+  - **Test note (0.10):** the two browser contexts must share one guest session (the same storage state), because sandboxes are isolated and separate guests never see each other's bookings.
   - **Verify:** an e2e test where two browser contexts both see a booking appear.
   - **Done when:** the update arrives within 2 seconds.
 
@@ -743,7 +758,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Goal:** RRF SQL (cosine plus `websearch_to_tsquery`) over the inherited scope, plus a catalog filter query.
   - **From 0.9:**
     - One statement, with the query vector bound directly in `ORDER BY` so HNSW stays usable. The spike's SQL is the starting point (`spikes/embed/src/db.ts` on the local spike branch).
-    - It runs in `ChatAgentDO` with the turn-scoped client (0.10 U3): `.describe()` the hybrid statement while bge-m3 runs, so the query itself is one round trip. Re-verify the `.describe()` saving on the real hybrid query here.
+    - It runs in `ChatAgentDO` with the turn-scoped client (0.10 U3): `.describe()` the hybrid statement while bge-m3 runs, so the query itself is one round trip. `.describe()` keeps the connection busy for 2 round trips although it resolves after 1, so start it no later than the embedding call (0.10 probe D). Re-verify the saving on the real hybrid query here.
     - `/api/warm` also runs one tiny HNSW query, because the first cold traversal after Neon wakes up took 2.1 s.
     - The 0.9 bake-off set saturated (every model 1.0), so make the golden set harder: paraphrases and hard negatives.
   - **Golden set:** 15 questions with expected chunk IDs.
@@ -762,7 +777,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - The approved tool runs *before* the follow-up model call. **Persist its result immediately** and stream it to the client even if the follow-up hop fails, so a completed booking is never discarded. Retry or fail over only the follow-up reply.
     - Run the loop in `ChatAgentDO` with `locationHint: "enam"`, and choose the DO granularity (per conversation, per sandbox tenant, or with TenantHub; ADR-0010).
     - ~~Measure DB round-trip latency from an `enam` DO to Neon in Frankfurt.~~ Done in 0.9: ~88 ms per round trip.
-    - **From 0.9/0.10 (owner guardrail, U3):** use the turn-scoped client, with `sql.end()` in a `finally` block and `idle_timeout: 5` as a backstop, so no socket or timer outlives a turn (including aborted or errored turns) and idle DOs aren't billed for duration (0.10 probe E). Decide DO granularity here.
+    - **From 0.9/0.10 (owner guardrail, U3):** use the turn-scoped client, with `sql.end()` in a `finally` block and `idle_timeout: 5` as a backstop, so no socket or timer outlives a turn (including aborted or errored turns) and idle DOs aren't billed for duration. Verified in 0.10 probe E: turn-scoped DOs were evicted by the 20 s check, with a billed window of 0.4–0.8 s per call (vs about 5.2 s for `idle_timeout: 5` alone). Decide DO granularity here.
+    - **R1 (0.10):** the Worker's forward to `ChatAgentDO` retries once on `e.retryable` (not `e.overloaded`) with a fresh stub, only before the response starts streaming.
   - **Verify:** `pnpm evals --mode=replay --cases=smoke` (after 3.10; until then, the integration test with a mock provider).
   - **Done when:** the stream is correct and events are persisted.
 
@@ -778,7 +794,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.8 Abuse guardrails**
   - **Goal:** Turnstile, rate limits, turn and input caps, budget breaker, IP HMAC with a daily salt.
-  - **From 0.10 (U5):** choose the hourly new-session cap mechanism (C2.5; the binding has no hourly period), and limit `/api/chat` per session with an IP-hash backstop.
+  - **From 0.10 (U5, R2):** choose the hourly new-session cap mechanism (C2.5; the binding has no hourly period), and limit `/api/chat` per session with an IP-hash backstop. The binding allowed one call over the limit every time (6 of 5, 21 of 20), so set `limit` to N − 1 where exactness matters or document N + 1 per location. `limit()` adds no measurable latency.
   - **From 0.9 (ADR-0004):** the budget breaker counts embedding neurons (bge-m3 at 0.358 per 1,000 characters; it reports no `usage`) against the 10,000/day shared with GLM. Worst-case guest uploads (200 sandboxes × 3 × 20 KB) are about 4,300 neurons/day, so decide on a per-day upload-embedding cap (owner).
   - **Verify:** middleware tests plus a manual burst against a preview deploy.
   - **Done when:** each limit returns the documented error contract.

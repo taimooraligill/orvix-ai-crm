@@ -1,8 +1,8 @@
 # ADR-0011: Realtime through a broadcast-only `TenantHub` DO with hibernatable WebSockets
 
-- **Status:** Accepted (pending verification in step 0.10)
+- **Status:** Accepted (verified in step 0.10, 2026-12-08)
 - **Date:** 2026-12-08
-- **Plan step:** 0.10 (spike, owner-approved U1, U2, U4), 2.13 (build), 3.7 (lead broadcast)
+- **Plan step:** 0.10 (spike, owner-approved U1, U2, U4, R1), 2.13 (build), 3.7 (lead broadcast)
 
 ## Context
 - The CRM board must show a new booking or lead within 2 seconds (PLAN 2.13, 3.7). The fallback is 10-second polling (PLAN B2.11).
@@ -28,11 +28,12 @@
    - Server code publishes with the `publish(event)` RPC method, from the booking path and the lead upsert, inside `ctx.waitUntil`.
 3. **Hub rules** (U2):
    - `acceptWebSocket(ws, tags)`; per-socket metadata (user, connected-at) goes in `serializeAttachment`, never in memory only.
-   - Heartbeat: the client sends `ping` about every 30 s, and `setWebSocketAutoResponse` answers `pong` without waking the hub. 0.10 measures the edge idle timeout.
+   - Heartbeat: the client sends `ping` about every 30 s, and `setWebSocketAutoResponse` answers `pong` without waking the hub (verified: 12 pings, no wake). Its job is to detect dead connections: in 0.10 the edge kept a silent socket open for 6.5 minutes, so it isn't needed as a keep-alive.
    - `webSocketClose` replies with `close()` (docs pattern).
    - **Thin events:** `{type, id}` (for example `{type: "lead.upserted", id}`). The board refetches the affected TanStack Query data. On every (re)connect the client does a full refetch, so the hub keeps no event log or replay cursor.
-4. **The Worker validates before touching the DO:** a missing `Upgrade: websocket` header gets 426, and an `Origin` outside the app origin gets 403. In production a missing `Origin` is rejected too, because browsers always send it on a WebSocket handshake.
-5. **Deploys:** production keeps the default `deferred` code-update strategy (up to 300 s), so in-flight chat turns can finish. A hibernated hub adopts new code on its next event without dropping sockets ([code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/); 0.10 probe Survive). The spike itself deploys with `immediate`, so measurements never run stale DO code (U4).
+4. **Retries (R1, owner 2026-12-08):** callers of `publish` catch DO errors, make a fresh stub, and retry once with backoff only when `e.retryable` is set and `e.overloaded` isn't ([DO error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/), modified 2026-11-18). Thin events are idempotent, because the board just refetches.
+5. **The Worker validates before touching the DO:** a missing `Upgrade: websocket` header gets 426, and an `Origin` outside the app origin gets 403. In production a missing `Origin` is rejected too, because browsers always send it on a WebSocket handshake.
+6. **Deploys:** production keeps the default `deferred` code-update strategy (up to 300 s), so in-flight chat turns can finish. A hibernated hub adopts new code on its next event without dropping sockets ([code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/); 0.10 probe Survive). The spike itself deploys with `immediate`, so measurements never run stale DO code (U4).
 
 ## Alternatives considered
 | Option | Why not |
@@ -53,8 +54,16 @@
   - A second DO class and migration.
   - One DO request per published event, plus one per connect.
   - One refetch per reconnect.
-  - Hub placement follows its first caller (it's created without a `locationHint`). That's fine against a 2 s target; 0.10 records where it lands.
-- **To verify (0.10):** broadcast to 2 clients; hibernation with sockets kept and attachments restored; auto-response heartbeats don't wake the hub; a DB client blocks hibernation (H1/H2); the edge idle timeout; broadcast latency; the 426/403 checks; deploy survival.
+  - Hub placement follows its first caller (it's created without a `locationHint`). In 0.10 a hub first reached from Pakistan landed in HKG, and broadcasts still arrived within 335 ms.
+- **Verified in 0.10:** see below. Still to build and test in 2.13: the session → tenant derivation, the production `Origin` rule (absent `Origin` rejected), R1, and a reconnect refetch.
 
 ## Verification
-- **0.10 (pending):** Worker `orvix-spike-realtime`, probes H0, H0b, H1/H2, Sec and Survive (PLAN 0.10). Results go here and in the ledger.
+- **0.10 (2026-12-08), Worker `orvix-spike-realtime`, versions `45ea1d58` (v1) and `0c8ff186` (v2), `HubDO` without a `locationHint` (landed in HKG); compatibility date 2026-12-06; `code_update_strategy: immediate`:**
+  - **No billing or card prompt** (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU).
+  - **H0 (broadcast and hibernation):** 16 of 16 `publish` calls reached both clients. After each 25 s idle the next event ran on a new instance (boots 2 → 3 → 4), with both sockets still open and both attachments restored. Broadcast → receipt p50 **200 ms**, max **335 ms**; cold (after hibernation) p50 250 ms, warm p50 196 ms.
+  - **H0b (heartbeat):** client A sent 12 `ping`s over 6.5 minutes and got 12 `pong`s; `getWebSocketAutoResponseTimestamp` tracked them. The hub's boot count rose by exactly one (the final state call), so auto-responses didn't wake it. Silent client B (no data for 390 s) was **not** dropped by the edge.
+  - **H1/H2 (why the hub holds no DB client):** with a default-options postgres.js client the hub stayed the same instance after 30 s and 90 s idle (in memory and billed); after `release()` it hibernated within 25 s. With `idle_timeout: 5` it hibernated within 30 s.
+  - **Sec:** missing `Upgrade` → 426 and `Origin: https://evil.example` → 403, both from the Worker; the allowed origin → 101.
+  - **Survive:** a deploy (`SPIKE_VERSION` v1 → v2) while the hub was hibernated with 2 heartbeating clients: no client saw a close, and the next `publish` ran v2 on a new instance and reached both.
+  - **CPU (tail):** Worker `/ws` and `/publish` max 1 ms; DO `publish` ≤ 1 ms, upgrade ≤ 7 ms (including a DB connect in H1/H2), close events 0 ms.
+- Results are on the local `spike/phase0` branch (`spikes/realtime/results/`, never pushed).
