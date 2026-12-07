@@ -68,3 +68,12 @@ Step 0.7 spike: connect through Hyperdrive, run an interactive transaction, and 
 **Consequences found:**
 - Each round trip from the Worker to Frankfurt costs roughly 300 ms from the owner's location, so multi-statement flows add up (`/tx` about 3.1 s). Keep request paths to a few statements, batch where possible, and evaluate **Smart Placement** (running the Worker near the database) in Phase 2/3, checking that it's available on Free first.
 - Neon's scale to zero adds a cold start on the first query; mitigated by `/api/warm`.
+
+### Production schema notes for step 2.1 (owner-approved 2026-12-07, from the 0.6 Better Auth DDL review)
+The Better Auth CLI (`auth@1.7.29 generate`, then `drizzle-kit generate`) already creates the indexes on `session(user_id)`, `session(token)` (UNIQUE), `account(user_id)`, `verification(identifier)` and `user(email)` (UNIQUE). Bake these four in from the first production migration, before any production data exists:
+1. **`timestamptz` everywhere.** The generated auth tables use `timestamp` (without time zone). Use Drizzle `{ withTimezone: true }` to match the project's UTC/`tstzrange` convention.
+2. **`user.is_anonymous boolean NOT NULL DEFAULT false`.** The generated column has a default but is nullable.
+3. **An index on `account(provider_id, account_id)`**, the lookup a GitHub OAuth sign-in uses.
+4. **An index on `session(expires_at)`**, for purging expired sessions alongside the sandbox purge cron.
+
+Run the DDL as the owner role. The app role (created in SQL, DML-only) gets `SELECT, INSERT, UPDATE, DELETE` on the auth tables, as in 0.6.

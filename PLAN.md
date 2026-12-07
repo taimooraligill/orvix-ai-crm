@@ -368,11 +368,18 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `gh run list --limit 1` shows success.
   - **Done when:** CI is green on `main`.
 
-- [ ] **0.6 Spike A: auth CPU** (on branch `spike/phase0`; throwaway, **never pushed** to `origin`). **Runs after 0.7** (owner decision 2026-12-07), on top of its Hyperdrive config, Worker and Neon branch, so Better Auth is measured on the real production path (Hyperdrive + postgres.js). Baseline from 0.7: database routes have a CPU p95 of 8 ms.
+- [x] **0.6 Spike A: auth CPU** (done 2026-12-07: **pass at the boundary**, owner-accepted; ADR-0005) (on branch `spike/phase0`; throwaway, **never pushed** to `origin`). **Runs after 0.7** (owner decision 2026-12-07), on top of its Hyperdrive config, Worker and Neon branch, so Better Auth is measured on the real production path (Hyperdrive + postgres.js). Baseline from 0.7: database routes have a CPU p95 of 8 ms.
   - **Goal:** a Better Auth anonymous session plus the Drizzle adapter on Workers Free stays under 10 ms CPU.
   - **Files:** `spikes/auth/*` (deleted in 0.12).
   - **Verify:** 20 requests; read CPU time from `wrangler tail --format json` (or Workers Logs).
   - **Done when:** p95 CPU is under 10 ms. Result in ADR-0005.
+  - **Result (two iterations):**
+    - The isolate-singleton plus `AsyncLocalStorage` pattern gives anonymous sign-in p50 **7 ms**, p95 **10 ms**, max 10 ms.
+    - Uncached session checks are 6/7 ms; cookie-cached checks are 3 ms p50 at 60 ms client latency, versus 1.2 s.
+    - No sign-in was killed, and 5-way concurrent isolation passed.
+    - Email/password (native scrypt, about 100 ms CPU) got **Error 1102**, so we stay passwordless.
+    - Building a fresh `betterAuth()` costs only about 1 ms.
+    - Bundle (`better-auth/minimal`): 310.66 KiB gzipped (vs 417.15 KiB for the full entry).
 
 - [x] **0.7 Spike B: Hyperdrive transactions and the exclusion constraint** (done 2026-12-07; run **before 0.6** by owner decision)
   - **Goal:** `postgres` driver via Hyperdrive on a Neon branch.
@@ -420,7 +427,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **0.12 Phase 0 gate**
   - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0009 (Accepted or Revised), update the ledger, and summarize.
-    - Also tear down the throwaway resources: Worker `orvix-spike-db` (via `wrangler delete`, asking first), Hyperdrive config `orvix-spike-phase0` (owner, dashboard), and Neon branch `spike-phase0` (owner; auto-delete is set for 2026-12-25 anyway).
+    - Also tear down the throwaway resources: Workers `orvix-spike-db` and `orvix-spike-auth` (via `wrangler delete`, asking first), Hyperdrive config `orvix-spike-phase0` (owner, dashboard), and Neon branch `spike-phase0` (owner; auto-delete is set for 2026-12-25 anyway).
   - **Verify:** `pnpm verify`; CI green.
   - **Done when:** all spikes pass (or approved fallbacks are recorded) and the **owner approves the start of Phase 1**.
 
@@ -511,6 +518,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.1 DB plumbing**
   - **Goal:** drizzle config, `postgres` client via Hyperdrive (with a local URL for Node scripts), and Neon branch scripts that create, migrate, and delete a branch through the Neon API.
+  - **From 0.6 (ADR-0002, owner-approved):** use Better Auth tables with `timestamptz`, `user.is_anonymous NOT NULL`, and indexes on `account(provider_id, account_id)` and `session(expires_at)`, from the first migration.
   - **From 0.7 (ADR-0002):**
     - postgres.js 3.4.10, a client per request (`max: 5`, `fetch_types: false`, default `prepare`).
     - Bindings `HYPERDRIVE` (cached) and `HYPERDRIVE_CACHE_DISABLED`, both created by the owner in the dashboard.
@@ -560,6 +568,18 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.9 Auth**
   - **Goal:** Better Auth (anonymous plus GitHub OAuth), memberships, and the session → tenant middleware. The tenant is never taken from the request body.
+  - **From 0.6 (ADR-0005):**
+    - Use `better-auth/minimal` (1.7.29 at the time; re-resolve with `pnpm view`), built **once per isolate**.
+    - Keep per-request `{ sql, db, tasks }` in `AsyncLocalStorage`. The Drizzle adapter gets a proxy `db`.
+    - `backgroundTasks` push to the current request's tasks, and the client closes after `Promise.allSettled(tasks)`.
+    - postgres.js uses `fetch_types: false` and the default `prepare`, on the **cache-disabled** Hyperdrive.
+    - `session.cookieCache` is compact with a 5-minute `maxAge`; sensitive owner operations use `disableCookieCache`.
+    - No email/password.
+    - Secrets and vars: `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (`docs/env.md`).
+  - **Re-measure gate:**
+    - Measure guest sign-in and session checks on the production schema (at least 20 spaced requests, `wrangler tail`).
+    - Session checks need p95 under 10 ms, and guest sign-in must show **no `exceededCpu`**.
+    - Otherwise, use the documented fallback: custom signed-cookie guest sessions, with Better Auth for owner GitHub only (owner approval).
   - **Verify:** `pnpm test` (middleware) plus a manual GitHub login on a preview deploy.
   - **Done when:** guest and owner sessions work under Free CPU.
 

@@ -13,12 +13,14 @@
 | `LLM_CHAIN` | var | provider router (3.1) | 0.3 (decided), 3.1 (code) | ordered `provider:modelId` list, comma-separated. Default: `google:gemini-3.8-flash,google:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,workers-ai:@cf/zai-org/glm-4.7-flash` |
 | `LLM_CHAIN_GEO_RESTRICTED` | var | provider router, for visitors whose `request.cf.country` is in the EEA, CH, or GB (R2) | 0.3 (decided), 3.1 (code) | same format, **no Gemini**. Default: `groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,workers-ai:@cf/zai-org/glm-4.7-flash` |
 | `LLM_TTFT_TIMEOUT_MS` | var | provider router | 3.1 | integer ms; default `4000` |
+| `BETTER_AUTH_SECRET` | secret | Better Auth (cookie signing and encryption) | 0.6 (spike Worker only), 2.9 (production) | at least 32 high-entropy characters, e.g. `openssl rand -base64 32`; the owner uploads it from their own terminal (see the header). Rotation: `BETTER_AUTH_SECRETS` with the `secrets` option (Better Auth docs) |
+| `BETTER_AUTH_URL` | var | Better Auth `baseURL` | 0.6 (spike), 2.9 (production) | the app's public origin, e.g. `https://orvix-ai-crm.taimoorali.workers.dev` |
 
 When every entry in the chain fails, the router serves **Replay** (always labelled; ADR-0006).
 
 **Planned (each is added in its own step, not before):**
 - Hyperdrive and AI bindings (0.4/0.7).
 - Slot-token HMAC secret (2.5).
-- Better Auth and GitHub OAuth secrets (2.9).
+- GitHub OAuth client ID and secret (2.9).
 - Turnstile secret and the daily IP-hash salt (3.8).
 - `NEON_API_KEY` for branch scripts and CI (2.1/2.7). It's a GitHub Actions secret, set by the owner.

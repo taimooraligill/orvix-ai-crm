@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** 0.7 Spike B: Hyperdrive + exclusion constraint (2026-12-07; run before 0.6 by owner decision). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for owner approval to start **0.6 Spike A: auth CPU** (on top of the 0.7 spike resources).
+- **Last completed:** 0.6 Spike A: auth CPU (2026-12-07; **pass at the boundary**, owner-accepted; ADR-0005). 0.7 ran before it. Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for owner approval to start **0.8 Spike C: LLM tool call with approval**.
 
 ## 2. Completed Steps
 
@@ -21,7 +21,8 @@
 | 0.3 Accounts and free-tier verification | 2026-12-06 | `74d6f42` (pushed) | Owner activated Cloudflare, Neon, AI Studio and Groq with **no card** (R2 needs a card, so `BLOCKER`). Test calls: Gemini HTTP 200 on both Flash models; Groq HTTP 200 with 1,000 RPD in the headers. Ledger rule check: 0 `PENDING-OWNER` rows; every row is `VERIFIED`/`BLOCKER`, names a step `→ 0.x`, or is marked final terms text. `pnpm verify` green. | PASS |
 | 0.4 Hello Worker | 2026-12-06 | `ddc0f30` (pushed) | `pnpm verify`: 17 of 17 tasks (incl. `cf-typegen`). Planted type errors caught in the worker and client (`TS2322`). `pnpm --filter @orvix-ai-crm/platform build` OK. Local `vite preview` and **live** checks: `/api/health` 200 JSON `{"ok":true}`; `/` and `/app/pipeline` 200 HTML (SPA); `/api/nope` 404 JSON, even with navigation headers. `pnpm deploy:platform` → version `5b30dabc-fbd9-44ab-a5a2-bec8b5f718ce`, startup 1 ms, upload 61.28 KiB (16.61 KiB gzip). | PASS |
 | 0.5 CI | 2026-12-06 | `8e3c1a7` + `e3a5531` (pushed) | `gh run watch 47693334830` ✓ (job `verify` in 25 s). `gh run list --workflow CI --limit 1` shows `completed success`. CI log: Node v22.23.5, pnpm v10.34.9, Biome 52 files clean, turbo 17 of 17 tasks, `cf-typegen` OK offline, `.turbo` and pnpm-store caches saved. Dependabot run `47693339939` succeeded; the `cooldown` default-days 3 was accepted; 0 update PRs (all actions current). | PASS |
-| 0.7 Spike B: Hyperdrive + exclusion constraint | 2026-12-07 | spike code: `d0c5847`, `79642fb` on the local `spike/phase0` (never pushed); results: the `main` docs commit with `Step: 0.7` | Worker `orvix-spike-db` (version `3de54668`) through Hyperdrive `325df803…` (cache off) to Neon `spike-phase0` as `hyperdrive_user`, with **no compat flags**. For **both** postgres.js 3.4.10 and 4.2.0: `/ok` → `ok`; `/excl` → `23P01`; `/tenant-iso` → both inserted; `/tx` → `tx ok` (commit visible, rollback undone); 10-way race → 1 booked, 9 `23P01`. `wrangler tail`: 42 events, all `ok`, 0 exceptions; CPU p50 3, p95 8, max 14 ms (v3 max 7). `pnpm verify` green (19/19 on the spike branch; 17/17 on main). | PASS |
+| 0.7 Spike B: Hyperdrive + exclusion constraint | 2026-12-07 | spike code: `d0c5847`, `79642fb` on the local `spike/phase0` (never pushed); results: `e06598c` (pushed) | Worker `orvix-spike-db` (version `3de54668`) through Hyperdrive `325df803…` (cache off) to Neon `spike-phase0` as `hyperdrive_user`, with **no compat flags**. For **both** postgres.js 3.4.10 and 4.2.0: `/ok` → `ok`; `/excl` → `23P01`; `/tenant-iso` → both inserted; `/tx` → `tx ok` (commit visible, rollback undone); 10-way race → 1 booked, 9 `23P01`. `wrangler tail`: 42 events, all `ok`, 0 exceptions; CPU p50 3, p95 8, max 14 ms (v3 max 7). `pnpm verify` green (19/19 on the spike branch; 17/17 on main). | PASS |
+| 0.6 Spike A: auth CPU | 2026-12-07 | spike code: `c00d244` (iteration 1), `66d9dbc` (iteration 2) on the local `spike/phase0` (never pushed); results: the `main` docs commit with `Step: 0.6` | Worker `orvix-spike-auth` (`better-auth/minimal` 1.7.29, Drizzle, postgres.js 3.4.10, Hyperdrive cache off). **Iteration 1** (instance per request): anonymous sign-in p50 8 / p95 **11** / max 13 ms. Session without cache 7/9 ms; with cookie cache 3/7 ms at 60 ms client latency (vs 1.2 s). Email sign-up about 102 ms CPU; email sign-in killed 12/20 with **Error 1102**. **Iteration 2** (isolate singleton + `AsyncLocalStorage`): anonymous sign-in p50 **7** / p95 **10** / max 10 ms; session without cache 6/7 ms; building a fresh `betterAuth()` costs 1/2 ms; cold first request 15–25 ms. 5-way concurrent ALS isolation passed (5/5 IDs, 5 distinct users). No sign-in killed in more than 100 requests. Bundle 310.66 KiB gzip (`/minimal`) vs 417.15 KiB (full). `pnpm verify` 21/21 (spike branch). | PASS (boundary; owner-accepted) |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -75,6 +76,13 @@
     - **Latency finding:** about 300 ms per round trip (PK → Frankfurt), so keep DB round trips per request low and evaluate Smart Placement later.
     - **Spike endpoints** use fresh random UUIDs per test instead of a `/reset` endpoint.
 
+11. **Step 0.6 (2026-12-07; ADR-0005, ADR-0002):**
+    - **Option 1 accepted:** pass at the boundary, with a re-measure gate in 2.9.
+    - **Fallback:** custom signed-cookie guest sessions if `exceededCpu` ever appears.
+    - **Pattern for 2.9:** `better-auth/minimal` built once per isolate; per-request `{sql, db, tasks}` in `AsyncLocalStorage` with a proxy `db`; `backgroundTasks` go to the request's tasks, and the client closes after `allSettled`; `fetch_types: false`; cache-disabled Hyperdrive; cookie cache compact for 5 minutes.
+    - **Stay passwordless** (scrypt about 100 ms gets Error 1102).
+    - **Step 2.1 schema notes:** `timestamptz`, `user.is_anonymous NOT NULL`, and indexes on `account(provider_id, account_id)` and `session(expires_at)`.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -98,12 +106,20 @@
 - drizzle-kit 0.31.11 pulls in deprecated sub-dependencies (`@esbuild-kit/*`). Recheck at step 2.1.
 - The local git identity is configured globally. Commits use it as-is.
 - **CI vs local Node:** CI resolves `.nvmrc` `22` to the newest patch (v22.23.5 on 2026-12-06); local is v22.14.0. Both satisfy `engines >=22.14`.
-- **Throwaway spike resources (alive until 0.6 is done; torn down in 0.12):**
-  - Worker `orvix-spike-db` (https://orvix-spike-db.taimoorali.workers.dev);
+- **Throwaway spike resources (torn down in 0.12):**
+  - Workers `orvix-spike-db` (https://orvix-spike-db.taimoorali.workers.dev) and `orvix-spike-auth` (https://orvix-spike-auth.taimoorali.workers.dev, which has the spike-only `BETTER_AUTH_SECRET`);
   - Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`, cache off);
-  - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`;
+  - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`, plus Better Auth tables (`user`, `session`, `account`, `verification`) holding spike rows;
   - git branch `spike/phase0` (local only, **never push**).
-- **Shell gotcha:** `pkill -f "<pattern>"` killed its own shell, because the shell's command line contained the pattern. Stop background processes by PID instead.
+- **Shell gotchas (learned the hard way):**
+  - `pkill -f "<pattern>"` kills its own shell when the shell's command line contains the pattern. Stop background processes by PID.
+  - Killing the `pnpm exec wrangler tail` wrapper PID leaves its `wrangler` node children running. Check with `pgrep -af wrangler` and stop them by PID.
+  - A bare `wait` also waits on a background `wrangler tail` (it hangs). Wait on explicit PIDs (`wait "${pids[@]}"`).
+  - In bash, `local a=$1 b=$a` expands `$a` before assigning it. Declare locals separately.
+  - Chain commits with `&&` after `pnpm verify` (a `;` once committed past a failed verify, on the spike branch).
+  - `wrangler tail` samples fast bursts. Space requests about 0.6–0.8 s apart for full capture.
+  - `pnpm` in a folder with no `package.json` falls back to pnpm 12 via corepack (broken). Use `npm view` there.
+  - The secret-guard hook blocks any Bash command containing the literal secret-upload phrase, even inside doc text. Write docs with the Write tool, or rephrase.
 - **pnpm/action-setup v6.1.1 warning in CI:** `Detected a pnpm v10 installation layout at PNPM_HOME… pnpm v11 expects bins in PNPM_HOME/bin`. It's harmless, since pnpm v10.34.9 ran correctly. Revisit if we move to pnpm ≥ 11.
 
 **Verified in 0.3 (2026-12-06), details in `docs/free-tier-ledger.md`:**
@@ -127,16 +143,16 @@
 
 ## 4. Exact Next Step
 
-**Pending owner action first:** confirm pushing the step 0.7 docs commit on `main` to `origin/main`. (`spike/phase0` is never pushed.)
+**Pending owner action first:** confirm pushing the step 0.6 docs commit on `main` to `origin/main`. (`spike/phase0` is never pushed.)
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**0.6 Spike A: auth CPU** (`PLAN.md` Phase 0; on `spike/phase0`, **never pushed**; reuses the 0.7 Hyperdrive config, Worker or Neon branch):
-1. Before starting, research current Better Auth:
-   - the anonymous plugin and the Drizzle adapter (pg provider with postgres.js);
-   - Hono/Workers integration and per-request instance creation;
-   - any password-free CPU guidance.
-   Raise any "Recommended Upgrade". The owner runs any needed DDL for Better Auth's tables on `spike-phase0` and grants DML to `hyperdrive_user`.
-2. **Goal:** a Better Auth anonymous session plus the Drizzle adapter on Workers Free stays under 10 ms CPU. Measure p95 over at least 20 requests with `wrangler tail --format json`, separating sign-in from session reads.
-3. **Files:** `spikes/auth/*` (or an `/auth` route in `spikes/db`), on the spike branch only. Redeploys ask the owner first.
-4. **Done when:** p95 CPU is under 10 ms, with the result in ADR-0005 and the ledger. Record on `main`, commit, ask before pushing, and **stop**.
+**0.8 Spike C: LLM tool call with approval** (`PLAN.md` Phase 0; on `spike/phase0`, **never pushed**):
+1. Before starting, research the current Vercel AI SDK:
+   - the `streamText` tool-approval API on Workers;
+   - the `@ai-sdk/google` provider (Interactions vs `generateContent`, and the low-thinking parameter for `gemini-3.8-flash`);
+   - `@ai-sdk/groq` and `workers-ai-provider`.
+   Resolve versions with `pnpm view` (2-day rule). Raise any "Recommended Upgrade".
+2. **Goal:** one tool needing approval, streamed over SSE through the ADR-0009 chain: `gemini-3.5-flash-lite` vs `gemini-3.8-flash` (pick the primary), Groq `gpt-oss-120b`/`gpt-oss-20b`, and Workers AI `@cf/zai-org/glm-4.7-flash`.
+3. **Secrets:** the owner sets `GEMINI_API_KEY` and `GROQ_API_KEY` on the spike Worker from their own terminal. Claude never handles values. Watch the Gemini free quota: `gemini-3.8-flash` has only 20 RPD.
+4. **Verify:** a curl stream shows the tool-approval part, then the result after approval. **Done when:** working model IDs and SDK API names are in the ledger and ADR-0001 (and ADR-0009 for the primary choice). Record on `main`, commit, ask before pushing, and **stop**.

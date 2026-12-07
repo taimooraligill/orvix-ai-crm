@@ -22,7 +22,7 @@ Account: an existing free account with no payment method attached; no card was a
 |---|---|---|---|---|
 | Worker requests | 100,000/day, resetting at 00:00 UTC; over the limit returns Error 1027 | VERIFIED (dashboard shows `0 / 100,000`) | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) | 2026-12-06 |
 | Observability events | 200,000/day | VERIFIED (dashboard shows `0 / 200,000`) | owner dashboard | 2026-12-06 |
-| Worker CPU | 10 ms per HTTP request and per Cron Trigger (Free); network and DB waits don't count | DOC-REPORTED (→ 0.6 measures CPU) | Workers limits; [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) | 2026-12-06 |
+| Worker CPU | 10 ms per HTTP request and per Cron Trigger (Free); network and DB waits don't count | VERIFIED (0.6: enforced; bursts over 10 ms were tolerated at first, then killed with Error 1102 `exceededCpu`) | Workers limits; [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) | 2026-12-06 |
 | Worker size | **64 MiB uncompressed. "There is no compressed size limit."** Startup time limit is 1 s. Our own budget: **3 MiB compressed** (R3, measured in 0.11). **Observed in 0.4:** Worker upload 61.28 KiB (16.61 KiB gzip), Wrangler-reported startup time 1 ms | DOC-REPORTED (→ 0.11) | Workers limits (updated 2026-11-25) | 2026-12-06 |
 | Node.js compatibility | Compatibility dates on or after 2026-08-04 enable `nodejs_compat` (+ v2) **by default**; no flag needed. postgres.js uses its `workerd` export (`cloudflare:sockets`) | VERIFIED (0.7 spike, no flags) | [Node.js compatibility](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) | 2026-12-07 |
 | DB-route CPU (0.7 baseline) | postgres.js over Hyperdrive: p50 3 ms, p95 8 ms, max 14 ms (42 requests; v3 max 7 ms) | VERIFIED (`wrangler tail`) | ADR-0002 | 2026-12-07 |
@@ -107,7 +107,8 @@ AI Studio project has no billing attached.
 | GitHub repo | `taimooraligill/orvix-ai-crm`, public; already pushed | VERIFIED | — | 2026-12-06 |
 | GitHub Actions | standard GitHub-hosted runners are **free in public repositories**; larger runners are billed. The first CI run (`47693334830`, `ubuntu-latest`) passed in 25 s with no billing | VERIFIED (0.5) | [Actions billing](https://docs.github.com/en/billing/managing-billing-for-your-products/managing-billing-for-github-actions/about-billing-for-github-actions); run 47693334830 | 2026-12-06 |
 | Dependabot | free (version updates for `github-actions`); `cooldown.default-days: 3` accepted (job definition shows it; "Initializing cooldown filter") | VERIFIED (0.5) | Actions billing; Dependabot run 47693339939 | 2026-12-06 |
-| Better Auth anonymous session CPU on Workers Free | p95 under 10 ms? | UNVERIFIED (0.6) | — | — |
+| Better Auth anonymous session CPU on Workers Free | `better-auth/minimal` 1.7.29, isolate singleton: anonymous sign-in p50 7 / p95 **10** / max 10 ms. Session check without cache p50 6 / p95 7 ms; with cookie cache p50 3 / p95 7 ms. Cold first request 15–25 ms. No `exceededCpu` on sign-in in more than 100 requests | VERIFIED (0.6; boundary pass; re-measure gate in 2.9) | ADR-0005 | 2026-12-07 |
+| Password hashing on Workers Free | native `node:crypto` scrypt (N=16384, r=16): about 100 ms CPU per hash. 20 sign-ups and 8 sign-ins succeeded, then **12 sign-ins were killed (Error 1102)**. No passwords (ADR-0005) | VERIFIED (0.6) | ADR-0005 | 2026-12-07 |
 | Vercel Hobby | personal, non-commercial use only → **rejected** (ADR-0007) | n/a: rejected (ADR-0007); recheck the terms only if revisited | — | — |
 
 ## Activation log (no-card checks)
