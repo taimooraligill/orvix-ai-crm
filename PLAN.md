@@ -425,11 +425,27 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **U4:** owner override (option 3). Flash-Lite is primary and 3.8 Flash second (ADR-0009).
     - **Router fixes:** an `abort` chunk before commit triggers fail-over, and both TTFT guards are required.
 
-- [ ] **0.9 Spike D: embeddings**
-  - **Goal:** a Workers AI `@cf/baai/bge-m3` embedding round trip.
-  - **Files:** `spikes/embed/*`.
-  - **Verify:** the output dimension is 1024; latency and neuron cost are logged.
-  - **Done when:** results are in ADR-0004 and the ledger.
+- [ ] **0.9 Spike D: embeddings and vector retrieval** (scope widened, owner-approved 2026-12-07)
+  - **Goal:** pick the embedding model by a pre-set bake-off, and prove tenant-scoped vector and hybrid retrieval through Hyperdrive on Neon pgvector 0.8.7 within the Workers Free CPU budget.
+  - **Approved upgrades (owner, 2026-12-07):**
+    - **U1:** a bake-off of `@cf/google/embeddinggemma-2` (768-d, 154 neurons/M, the default), `@cf/baai/bge-m3` and `@cf/qwen/qwen3-embedding-0.6b` (both 1,075 neurons/M), with exact search on a synthetic real-estate set (about 40 chunks, 12 queries). **Rule, set in advance:** choose the cheapest model whose recall@5 is within 0.05 of the best. qwen3 gets its `instruction` field via raw `env.AI.run`, and EmbeddingGemma 2 gets its query/document prefixes, so the comparison is fair.
+    - **U2:** store embeddings as `halfvec(N)` with HNSW `halfvec_cosine_ops`. The spike checks halfvec ranking against exact float32 ranking.
+    - **U3:** iterative scans through a role-level default (`ALTER ROLE hyperdrive_user SET hnsw.iterative_scan = relaxed_order`) plus a `MATERIALIZED` CTE re-sort. Verify `SHOW hnsw.iterative_scan` through Hyperdrive; if pooling loses it, fall back to `set_config(…, true)` in a transaction.
+    - **U4:** one single-statement RRF hybrid query (cosine + `websearch_to_tsquery`), for latency and correctness only. Recall tuning stays in 3.3.
+    - **U5:** measure the query path in the stateless Worker **and** in a SQLite DO with `locationHint: "enam"` (DB round trip from ORD to Neon in Frankfurt, an ADR-0010 open item).
+    - **U6:** compare `createAI` `embedMany` (`collectLog: false`) with raw `env.AI.run`: CPU and bundle size.
+    - **U7:** a scale test on SQL-generated synthetic vectors (10k rows, many tenants, 0 neurons). Real embeddings only for the bake-off set.
+    - **U8:** no Gemini embedding calls (EEA/CH/UK terms, caller location, free-tier data use). Recorded as rejected in ADR-0004.
+  - **Setup:** a throwaway Worker `orvix-spike-embed` (bindings `AI`, `HYPERDRIVE` = existing cache-off config `orvix-spike-phase0`, DO `EmbedProbeDO`), with routes under a path token (as in 0.8). The owner runs `spikes/embed/sql/001.sql` as the owner role on Neon branch `spike-phase0`. Spike tables are dropped at the end of 0.9.
+  - **Files:** `spikes/embed/*` (on `spike/phase0` only).
+  - **Verify:**
+    - the chosen model's output dimension, recall@5/MRR per model, latency p50/p95 at batch 1 and 16, and tokens → neurons (cross-checked in the dashboard) are logged;
+    - iterative scans: `off` returns fewer than k rows where `relaxed_order` returns k, and `EXPLAIN` shows the HNSW index is used;
+    - 0 rows from other tenants;
+    - CPU from `wrangler tail`/Workers Logs for the Worker and DO paths;
+    - total spike spend under 200 neurons.
+  - **Pass bar (set in advance):** the model is chosen by the U1 rule; iterative scans fix the starvation; isolation holds. If Worker `/search` CPU p95 is not under 10 ms, query-time retrieval is pinned to the DO.
+  - **Done when:** results are in ADR-0004 (and ADR-0010 for DO latency) and the ledger. If the model or vector type changes, PLAN (A, B1, C2.1, 3.2), `docs/data-model.md` and the `CLAUDE.md` stack line are updated with the owner's approval.
 
 - [ ] **0.10 Spike E: SQLite Durable Object and Rate Limiting**
   - **Already shown in 0.8:** a SQLite DO deploys and runs on Free with no card prompt; SQLite writes persist; DO CPU per invocation reached 282 ms with no Error 1102. 0.10 still covers WebSocket Hibernation and the Rate Limiting binding.
