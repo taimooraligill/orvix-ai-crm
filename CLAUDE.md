@@ -89,7 +89,7 @@ pnpm e2e:journeys      # end-to-end user journeys
 pnpm evals --mode=replay|live [--k=3] [--cases=smoke]
 pnpm seed --vertical <key> [--reset] [--embed]
 pnpm white-label new <key> --from <key>
-pnpm check:bundle      # Worker: own budget 3 MiB compressed + platform 64 MiB/1 s startup; landing JS budget
+pnpm check:bundle      # Worker: own 3 MiB gzip + 400 ms startup; platform 64 MiB/1 s; landing JS (1.15)
 ```
 
 ## Skills

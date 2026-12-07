@@ -16,6 +16,18 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
   - **Signing prevents forgery and tampering, not replay.** Mutating production tools must be idempotent: keyed by tool-call ID, with single-use slot tokens (owner note for 3.5).
 - **Workers AI adapter:** `createAI` from `agents/models/ai-sdk` replaces the deprecated `workers-ai-provider` (owner decision; it routes `@cf/` models through AI Gateway `default` with `collectLog: false`; ledger).
 
+### Revision 2026-12-08 (step 0.11, owner-approved before the spike runs)
+- **Budgets:**
+  - Own budgets: **3 MiB gzip** (R3) and **400 ms startup** on the local profile. 400 ms is an initial gate, adjusted after Spike F's local vs Cloudflare ratio and the first CI run.
+  - Platform limits: **64 MiB** uncompressed and **1 s** startup.
+- **Enforcement:**
+  - `pnpm check:bundle` (`apps/platform/scripts/check-bundle-size.ts`, `turbo run check:bundle`) runs in CI and before every `wrangler deploy` (U8, U9).
+  - It measures the exact upload produced by `wrangler deploy --dry-run --outfile`, and startup from `wrangler check startup` profiles (U2, U3).
+- **Production build finding:** the Vite plugin builds the Worker as an unminified `ssr` environment. Earlier spike sizes came from Wrangler's esbuild, which is a different bundler, so Spike F rebuilds through the production pipeline (U1).
+- **Decisions by pre-set rules (results below):**
+  - **Minify (U4):** adopt it if it reduces gzip size or Cloudflare startup and stack traces still map to `.ts` sources.
+  - **Lazy-load the agent stack in `ChatAgentDO` (U5):** adopt it only for at least a 25% startup cut.
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
@@ -49,4 +61,4 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
   - **Persistence gap found (for 3.5):** after an approval, the approved tool runs **before** the follow-up model call. If that model hop then fails, the tool result was buffered and discarded, and a fail-over re-runs the tool. 3.5 must persist approved tool results immediately and fail over only the follow-up reply.
   - **CPU (tail):** the tool loop in the stateless Worker used 18–284 ms per request (over the 10 ms Free cap), so it runs in a SQLite DO. The outer Worker stays at 0–1 ms (ADR-0010).
   - **Size and startup** (`orvix-spike-ai`): upload 2,135–2,138 KiB / gzip 383–384 KiB unminified (minified 1,160.93 / 285.63 KiB); Wrangler-reported startup 52–100 ms. Platform limits: 64 MiB uncompressed and 1 s startup, with no compressed limit; 3 MiB compressed stays our own budget (R3).
-- 0.11: bundle size measured.
+- 0.11: bundle size and startup measured (pending).

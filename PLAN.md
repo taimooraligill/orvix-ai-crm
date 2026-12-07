@@ -123,7 +123,7 @@
     - Vite and Vitest compile the packages on use, and `typecheck` is `tsc -b` with `noEmit` (set in `tsconfig.base.json`). If `tsc -b` ever conflicts with `noEmit`, fall back to `tsc --noEmit` per package; don't emit declarations.
     - The pure packages (`core`, `contracts`) and the runtime packages (`ai`, `ui`) set `"types": []`, so Node globals fail type-checking there. Only `db`, `config`, and `evals` get `@types/node`.
   - **Standalone Node scripts** (`scripts/`, `packages/evals` runners) run through `tsx`, so Node 22.14 can import the `.ts` internal packages directly.
-- **Why not Next.js/OpenNext or TanStack Start:** bundle size and startup time (platform limits: 64 MiB uncompressed and 1 s startup; our own budget: 3 MiB compressed), and SSR CPU against the 10 ms budget. See ADR-0001.
+- **Why not Next.js/OpenNext or TanStack Start:** bundle size and startup time (platform limits: 64 MiB uncompressed and 1 s startup; our own budgets: 3 MiB compressed and 400 ms startup, enforced by `pnpm check:bundle` from 0.11), and SSR CPU against the 10 ms budget. See ADR-0001.
 
 **Versions:** none are pinned in this plan. Look up actual versions at install time with `pnpm view <pkg> version` and record them in `package.json`. Never invent a version.
 
@@ -136,7 +136,8 @@ orvix-ai-crm/
 │  ├─ wrangler.jsonc              # HYPERDRIVE, AI, RATE_LIMITER, TENANT_HUB (SQLite DO), ASSETS, crons
 │  ├─ src/worker/                 # Hono: routes/, middleware/{auth,tenant,ratelimit,turnstile,budget}, do/TenantHub.ts, scheduled.ts
 │  ├─ src/client/                 # SPA routes: landing, app/{pipeline,catalog,knowledge,calendar,insights}, __preview
-│  └─ src/widget/                 # embeddable web component (Phase 4)
+│  ├─ src/widget/                 # embeddable web component (Phase 4)
+│  └─ scripts/check-bundle-size.ts  # `pnpm check:bundle` gate, co-located with the Worker it measures (owner, 0.11 U9)
 ├─ packages/
 │  ├─ core/       # PURE domain (no IO): slots, date resolver, slot tokens, lead scoring
 │  ├─ contracts/  # Zod schemas: every API payload + every tool input/output
@@ -148,7 +149,7 @@ orvix-ai-crm/
 ├─ verticals/{real-estate,clinic,salon}/
 │  # brand.ts copy.ts terminology.ts services.ts booking-rules.ts qualification.ts
 │  # prompts/system.md  seed/{docs/*.md, catalog.json, leads.json, bookings.json}  evals/cases.yaml
-├─ scripts/   # seed.ts, neon-branch.ts, white-label-new.ts, record-replays.ts, check-bundle-size.ts, free-tier-check.ts
+├─ scripts/   # seed.ts, neon-branch.ts, white-label-new.ts, record-replays.ts, free-tier-check.ts
 ├─ e2e/       # Playwright: visual.spec.ts, journeys/*.spec.ts
 ├─ docs/      # specs + free-tier-ledger.md + adr/
 ├─ .claude/   # settings.json, hooks/, skills/
@@ -525,14 +526,48 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **R2:** the Rate Limiting binding let one call over the limit every time, so 3.8 either sets `limit` to N − 1 where exactness matters or documents the effective limit as N + 1 per location.
     - **2.13 test note:** the two browser contexts must share one guest session, because sandboxes are isolated.
 
-- [ ] **0.11 Spike F: bundle size** (the R2 check was done in 0.3)
+- [ ] **0.11 Spike F: bundle size and startup** (the R2 check was done in 0.3)
   - **Goal:**
-    - `scripts/check-bundle-size.ts` asserts the Worker bundle meets **both** limits:
-      - our own performance budget of **3 MiB compressed** (owner decision R3, 2026-12-06);
-      - the platform limits of **64 MiB uncompressed** and **1 s startup**. The Workers limits page now says there is no compressed limit.
+    - `pnpm check:bundle` (`apps/platform/scripts/check-bundle-size.ts`, run through `turbo run check:bundle`) asserts the Worker upload meets:
+      - our own budgets: **3 MiB compressed** (owner decision R3, 2026-12-06) and **400 ms startup** on the local profile (owner, 2026-12-08; an initial gate, tightened or adjusted once Spike F gives the local vs Cloudflare ratio and CI has run on `ubuntu-latest`);
+      - the platform limits: **64 MiB uncompressed** and **1 s startup**. The Workers limits page says there is no compressed limit.
+    - Spike F measures a production-shaped, full-stack bundle and decides two optimizations (minify, lazy-loading the agent stack) by rules set in advance.
     - R2 was already checked in 0.3: "Add R2 subscription" requires a payment method, so it's a `BLOCKER` and dropped (ledger). Nothing left to check.
-  - **Verify:** `pnpm check:bundle`
-  - **Done when:** the compressed size, uncompressed size, and startup time are recorded in the ledger.
+  - **Research findings (2026-12-08; ledger):**
+    - **Startup** means parsing and executing the global scope within 1 s; over that, the upload fails with error 10021. Cloudflare's own number is `startup_time_ms`, printed by `wrangler deploy` and `wrangler versions upload`. The docs don't say whether startup counts toward the 10 ms request CPU (0.6: Wrangler reported 102 ms startup while the cold first request used 15–25 ms CPU).
+    - **Wrangler 4.171.0 "Total Upload"** is the gzip of all modules concatenated; source maps and static assets aren't counted (source).
+    - **`wrangler check startup`** profiles an upload **locally** in workerd (`--worker <file>` takes the output of `wrangler deploy --dry-run --outfile`) and writes a `.cpuprofile`; "Active" is sampled time minus idle time. Local CPU differs from Cloudflare's, a very short profile can have 0 samples, and it can pass an upload that is missing a module ([workers-sdk #16674](https://github.com/cloudflare/workers-sdk/issues/16674)).
+    - **Production's Worker isn't minified.** `@cloudflare/vite-plugin` 1.72.1 builds it with Vite 8 (Rolldown) as an `ssr` environment and doesn't set `minify` (the 0.4 build kept its comments: 62.7 KB, 2,024 lines). Source maps are generated and uploaded because `observability.enabled` is on. The 0.6, 0.8 and 0.9 sizes came from Wrangler's esbuild, so they aren't directly comparable.
+    - `createAI` (`agents/models/ai-sdk`) pulls about 170 KB of input, not the whole Agents SDK.
+  - **Approved upgrades (owner, 2026-12-08):**
+    - **U1:** Spike F builds through Vite and the plugin with the same config as `apps/platform`, not Wrangler's esbuild. A local esbuild build of V1 converts the earlier spike numbers.
+    - **U2:** the gate measures the exact upload (`wrangler deploy --dry-run --outfile`), parsed with Node's built-in multipart parser, sized with Wrangler's algorithm, and checked against Wrangler's printed "Total Upload" line (±0.01 KiB). Startup comes from the `.cpuprofile` JSON (median and max over the runs), not from scraped text.
+    - **U3:** startup is measured two ways. The local profile is the gate (400 ms own budget, 1 s platform limit). Cloudflare's `startup_time_ms` is recorded on spike uploads and on every real deploy, and Spike F records the local/Cloudflare ratio.
+    - **U4:** minify the Worker environment and keep source maps, adopted by the rule below.
+    - **U5:** A/B test lazy `import()` of the agent stack inside `ChatAgentDO` (V3), adopted by the rule below.
+    - **U6:** a per-package output-byte table and a duplicate-version check, decoded from the uploaded source map (no new dependencies).
+    - **U7:** a cold-request CPU probe (the first request on a new version vs warm requests).
+    - **U8:** a CI step runs `pnpm check:bundle` (offline, no secrets, `WRANGLER_SEND_METRICS=false`); the startup repeat count may drop from 5 to 3 in CI if the loop is slow on `ubuntu-latest`. `deploy:platform` runs the check before `wrangler deploy`.
+    - **U9:** the script lives at `apps/platform/scripts/check-bundle-size.ts` (type-checked by `tsconfig.node.json`), and the root `check:bundle` is `turbo run check:bundle` (cached on `build`). Runner: **tsx 4.23.15** (ADR-0008). Node's native `.ts` execution was rejected because Node 22.14 needs `--experimental-strip-types` and prints a warning, while CI's 22.23 runs it unflagged.
+    - Landing JS gzip is reported now and enforced in 1.15 (250 KB) by the same script.
+  - **Setup:**
+    - `spikes/bundle/*` on `spike/phase0` (`main` is merged into the local spike branch first, so the gate is present). The Vite config mirrors `apps/platform`.
+    - **Bundle contents**, taken from the 0.6, 0.8, 0.9 and 0.10 spike code so tree-shaking sees real call sites:
+      - a Hono API;
+      - `better-auth/minimal` (anonymous + GitHub), built once per isolate, with the Drizzle adapter and postgres.js 3.4.10 per request;
+      - zod 4 contracts and the Rate Limiting binding;
+      - `ChatAgentDO` (SQLite, `enam`): the AI SDK 7 router (`createProviderRegistry` with `google`, `groq` and `createAI`), `streamText` with `toolApproval`, raw `env.AI.run` for bge-m3, and the turn-scoped postgres.js client;
+      - `TenantHub` (Hibernation API).
+    - **Variants:** V0 (`main` today), V1 (full stack as is), V2 (V1 + minify), V3 (V2 + lazy-loaded agent stack). Plus V1 built by Wrangler's esbuild (local only).
+    - **Throwaway Worker `orvix-spike-bundle`:** routes under a path token, `code_update_strategy: immediate`; at most 8 deploys, under 200 requests, 0 neurons, 0 LLM calls, 0 DB queries, no secrets. Ask before the first deploy and again before deleting it at the end of 0.11.
+  - **Measured per variant:** raw and gzip upload size, module count, top packages, duplicate versions; local startup median and max (5 runs); Cloudflare `startup_time_ms` (2 uploads each for V1–V3).
+  - **Pass bars and rules (set in advance):**
+    - Every variant fits 64 MiB, 3 MiB gzip and 1 s on Cloudflare. Otherwise stop and pitch (lazy loading, or a second Worker for the DOs).
+    - **Minify (U4)** goes to production if V2 reduces gzip size or Cloudflare startup against V1, **and** a deliberately thrown error's stack trace in `wrangler tail` points at `.ts` sources.
+    - **Lazy loading (U5)** is adopted only if V3 cuts Cloudflare startup (median) by at least 25% against V2. Otherwise static imports stay.
+    - The cold-request probe (U7) is recorded as a finding for 2.9 and 3.5.
+  - **Verify:** `pnpm check:bundle` exits 0 on `main`, and its sizes match Wrangler's "Total Upload" line to 0.01 KiB; a planted over-budget run exits non-zero; `pnpm verify` is green; CI is green with the new step.
+  - **Done when:** the compressed size, uncompressed size and startup time (local and Cloudflare) are recorded in the ledger and ADR-0001, and the minify and lazy-loading decisions are recorded.
 
 - [ ] **0.12 Phase 0 gate**
   - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0010 (Accepted or Revised), update the ledger, and summarize.
@@ -616,6 +651,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **1.15 Performance budget**
   - **Targets:** landing Lighthouse mobile ≥95 (Performance, Accessibility, Best Practices, SEO); landing JS under 250 KB gzipped.
   - **Verify:** `pnpm lighthouse:landing && pnpm check:bundle`
+  - **Note (0.11):** `check:bundle` already reports client JS gzip; this step turns the landing JS line into a failing budget (250 KB gzip) in `apps/platform/scripts/check-bundle-size.ts`.
   - **Done when:** both budgets pass and are recorded.
 
 - [ ] **1.16 DESIGN GATE (G1)**

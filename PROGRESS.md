@@ -7,7 +7,7 @@
 
 - **Phase:** 0 — Foundations & risk spikes
 - **Last completed:** **0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, and Rate Limiting** (2026-12-08; PASS, apart from probe D's sequential sub-claim, which was explained; no billing prompt; ADR-0010, new ADR-0011). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. 0.10 is closed: `orvix-spike-realtime` deleted (URL 404, production `/api/health` OK), and `main` pushed (owner-approved). Waiting for the owner's go-ahead to start **0.11 Spike F: bundle size**.
+- **Active step:** **0.11 Spike F: bundle size and startup** (started 2026-12-08, owner-approved U1–U9). Pre-use docs committed; next: the `pnpm check:bundle` gate on `main`, then Spike F (V0–V3) on `spike/phase0`. Ask before the first `orvix-spike-bundle` deploy.
 
 ## 2. Completed Steps
 
@@ -151,6 +151,20 @@
     - **`.describe()` nuance recorded:** it occupies the connection for 2 round trips but resolves after 1, so it only pays off when started no later than the embedding call (PLAN 3.3, ADR-0010).
     - **Teardown and push (owner-approved together):** `orvix-spike-realtime` deleted (URL 404; production `/api/health` 200). Wrangler gave the same harmless Container-apps warning as in 0.9. `main` pushed: `157564e` + `1a13bca` + the 0.10 results commit. The Worker was deleted just before the results commit so this log could record it.
 
+16. **Step 0.11 (owner, 2026-12-08; PLAN 0.11, ADR-0001):**
+    - **Upgrades U1–U9 approved:**
+      - U1: measure through the production pipeline (Vite + plugin), not Wrangler's esbuild.
+      - U2: size the exact upload (`wrangler deploy --dry-run --outfile`) with Wrangler's algorithm and cross-check its "Total Upload" line; startup from the `.cpuprofile` JSON.
+      - U3: startup measured two ways (local profile as the gate; Cloudflare `startup_time_ms` on spike uploads and real deploys).
+      - U4: minify, by a pre-set rule. U5: lazy-load the agent stack (V3), only for at least a 25% startup cut.
+      - U6: per-package bytes and duplicate versions from the source map. U7: cold-request CPU probe.
+      - U8: CI step and a pre-deploy check. Owner note: watch the CI wall time of the 5× startup loop; drop to 3× or suggest a sharper setup if it's slow.
+      - U9: the script lives at `apps/platform/scripts/check-bundle-size.ts`, run through `turbo run check:bundle`; tsx 4.23.15 (ADR-0008). Native Node `.ts` was allowed if caveat-free, but Node 22.14 needs a flag and warns, so tsx.
+    - **Own startup budget 400 ms** (local/CI gate), adjusted after the Spike F ratio and the first CI run.
+    - **`orvix-spike-bundle` approved in principle:** 0 neurons, 0 DB queries, no secrets; ask before the first deploy and before deleting it at the end of 0.11.
+    - **Flexibility:** improvise within $0 on the minify config, the parser and the V3 lazy-load boundary, or pause and pitch before deploying.
+    - **Versions (2-day rule, 2026-12-08):** wrangler stays 4.171.0 (4.171.1 is from 2026-12-07); better-auth stays 1.7.29 (1.7.30 is from 2026-12-07); all other stack versions are unchanged. The only new dependency is tsx 4.23.15 (2026-09-20).
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -237,10 +251,14 @@
 
 **0.10 closed (2026-12-08).** Results are in PLAN 0.10, ADR-0010, ADR-0011 (Accepted) and the ledger. `orvix-spike-realtime` is deleted, and `main` is pushed (owner-approved).
 
-**Next step: 0.11 Spike F: bundle size** (`PLAN.md` Phase 0). Start only with the owner's go-ahead:
-1. Research first: current Workers size and startup limits, how `wrangler deploy --dry-run --outdir` and the `Worker Startup Time` line report sizes, and whether `scripts/check-bundle-size.ts` should read Wrangler's output or measure the bundle itself. Resolve versions with `pnpm view` (2-day rule) and raise any Recommended Upgrade.
-2. `pnpm check:bundle` must assert our 3 MiB compressed budget and the platform's 64 MiB uncompressed and 1 s startup limits; record the numbers in the ledger.
-3. Reference points: production 0.4 bundle 16.61 KiB gzip with 1 ms startup; the 0.8 AI spike 285.63 KiB gzip minified with 52–100 ms startup; the 0.10 spike 25.96 KiB gzip with 7–17 ms startup.
+**Active: 0.11 Spike F: bundle size and startup** (`PLAN.md` 0.11; owner-approved 2026-12-08). Order:
+1. ~~Pre-use docs commit (PLAN 0.11, ledger rows, ADR-0001 revision).~~
+2. The gate on `main`: `apps/platform/scripts/check-bundle-size.ts`, `turbo run check:bundle`, a CI step, and the pre-deploy check. Verify on the hello Worker (sizes match Wrangler's line; a planted over-budget run fails).
+3. Spike F on `spike/phase0` (merge `main` locally first): V0–V3 plus a local esbuild V1; local measurements first.
+4. **Ask** before the first `orvix-spike-bundle` deploy; Cloudflare `startup_time_ms` ×2 per variant, the minify stack-trace probe and the cold-request probe.
+5. Results docs, then **ask** before deleting the Worker and before pushing.
+
+Reference points: production 0.4 bundle 16.61 KiB gzip with 1 ms startup; the 0.8 AI spike 285.63 KiB gzip minified (esbuild) with 52–100 ms startup; the 0.10 spike 25.96 KiB gzip with 7–17 ms startup.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
