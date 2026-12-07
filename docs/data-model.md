@@ -5,7 +5,9 @@
 
 ## Extensions
 
-- `vector` (pgvector): `vector(1024)` embeddings with an HNSW cosine index.
+- `vector` (pgvector 0.8.7): `halfvec(1024)` bge-m3 embeddings with an HNSW `halfvec_cosine_ops` index (ADR-0004).
+  - Tenant-filtered search relies on `hnsw.iterative_scan = relaxed_order`, set as a **role-level default** on the app role in the migration (a session `SET` doesn't work through Hyperdrive), plus a `MATERIALIZED` CTE re-sort.
+  - Verified in 0.9: iterative scan `off` returned 0 of 20 rows for a 1% tenant; `relaxed_order` returned 20/20.
 - `btree_gist`: lets a GiST exclusion constraint combine `uuid =` with `tstzrange &&`.
 
 ## Multi-tenancy

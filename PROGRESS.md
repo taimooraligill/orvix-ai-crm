@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** **0.8 Spike C: LLM tool call with approval** (2026-12-07; PASS with owner decisions: agent loop in a SQLite DO (ADR-0010), U4 override (ADR-0009)). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** **0.9 Spike D: embeddings and vector retrieval** (owner go-ahead 2026-12-07, upgrades U1–U8 approved). Pre-use docs are committed on `main`; spike code is being built on `spike/phase0`. Next owner actions: run `spikes/embed/sql/001.sql`, then approve deploying `orvix-spike-embed`.
+- **Last completed:** **0.9 Spike D: embeddings and vector retrieval** (2026-12-07; PASS; **bge-m3 chosen** by owner option A over the pre-set rule's pick; ADR-0004, ADR-0010). Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner on: pushing `main` (`e34350a` + the 0.9 results commit), `wrangler delete orvix-spike-embed`, then approval to start **0.10 Spike E: SQLite DO (WebSocket Hibernation) and Rate Limiting**.
 
 ## 2. Completed Steps
 
@@ -24,6 +24,7 @@
 | 0.7 Spike B: Hyperdrive + exclusion constraint | 2026-12-07 | spike code: `d0c5847`, `79642fb` on the local `spike/phase0` (never pushed); results: `e06598c` (pushed) | Worker `orvix-spike-db` (version `3de54668`) through Hyperdrive `325df803…` (cache off) to Neon `spike-phase0` as `hyperdrive_user`, with **no compat flags**. For **both** postgres.js 3.4.10 and 4.2.0: `/ok` → `ok`; `/excl` → `23P01`; `/tenant-iso` → both inserted; `/tx` → `tx ok` (commit visible, rollback undone); 10-way race → 1 booked, 9 `23P01`. `wrangler tail`: 42 events, all `ok`, 0 exceptions; CPU p50 3, p95 8, max 14 ms (v3 max 7). `pnpm verify` green (19/19 on the spike branch; 17/17 on main). | PASS |
 | 0.6 Spike A: auth CPU | 2026-12-07 | spike code: `c00d244` (iteration 1), `66d9dbc` (iteration 2) on the local `spike/phase0` (never pushed); results: the `main` docs commit with `Step: 0.6` | Worker `orvix-spike-auth` (`better-auth/minimal` 1.7.29, Drizzle, postgres.js 3.4.10, Hyperdrive cache off). **Iteration 1** (instance per request): anonymous sign-in p50 8 / p95 **11** / max 13 ms. Session without cache 7/9 ms; with cookie cache 3/7 ms at 60 ms client latency (vs 1.2 s). Email sign-up about 102 ms CPU; email sign-in killed 12/20 with **Error 1102**. **Iteration 2** (isolate singleton + `AsyncLocalStorage`): anonymous sign-in p50 **7** / p95 **10** / max 10 ms; session without cache 6/7 ms; building a fresh `betterAuth()` costs 1/2 ms; cold first request 15–25 ms. 5-way concurrent ALS isolation passed (5/5 IDs, 5 distinct users). No sign-in killed in more than 100 requests. Bundle 310.66 KiB gzip (`/minimal`) vs 417.15 KiB (full). `pnpm verify` 21/21 (spike branch). | PASS (boundary; owner-accepted) |
 | 0.8 Spike C: LLM tool call with approval | 2026-12-07 | spike code: `f3c7822` … `df968da` on the local `spike/phase0` (never pushed); docs: `3e37a18` (pre-use) + the `main` results commit with `Step: 0.8` | Worker `orvix-spike-ai` (AI SDK 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0 `createAI`). **Approval stream:** `tool-approval-request` (signed), then `tool-output-available` after approval. Deny 2/2, tamper 2/2 (`AI_InvalidToolApprovalSignatureError`, terminal), fake or forged slot tokens rejected, idempotent per `toolCallId`. **CPU:** in the Worker 18–284 ms per request; in a SQLite DO (`/chat-do`) outer Worker 0–1 ms, DO p50 34 / p95 194 / max 282 ms, all events `ok`, 0 exceptions, no Error 1102. SQLite row count increased per turn. **Gemini placement:** unhinted DO in HKG gave 400 location errors; `enam` (ORD) and `weur` (LHR) work. **Models (request-1 tool behaviour):** Flash-Lite 14/15 (13/15 full; TTFT p50 834 ms), Groq 120b 10/10, 20b 10/10, GLM `low` 8/10, `gemini-3.8-flash` 4/4 × 503. **Probes:** 429 / stalled TTFT / all-fail Replay / geo DE and GB all correct; Groq → Flash-Lite hand-off 2/2. `pnpm verify` 23/23 (spike branch). | PASS (owner decisions: DO, U4 option 3) |
+| 0.9 Spike D: embeddings and vector retrieval | 2026-12-07 | spike code: `5674b2b`, `d33cbfe` on the local `spike/phase0` (never pushed); docs: `e34350a` (pre-use) + the `main` results commit with `Step: 0.9` | Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`; Hyperdrive `orvix-spike-phase0`; DO `EmbedProbeDO` `enam` → EWR). **Bake-off** (38 chunks / 3 tenants / 12 queries incl. es+ur, exact search): recall@5 1.0 for bge-m3, qwen3 and EmbeddingGemma 2 (hit@1 1.0 / 1.0 / 0.917); dims 1024 / 1024 / 768; all unit-length. **halfvec** top-5 = float32 on 12/12; 36 MB vs 79 MB at 10k rows. **Isolation** 0 other-tenant rows. **Iterative scan** `off` 0 of 20 rows, `relaxed_order` 20/20 recall 1.0; role default on every pooled connection; session `SET` lost. **Latency** single query from the DO: bge-m3 p50 316 / max 456 ms; EmbeddingGemma 2 p50 1,017 / max 2,333 ms + 2 × `3040`; qwen3 p50 300 / max 1,686 ms. **Round trips** DO ~88 ms, Worker ~280 ms; retrieval p50 435 vs 827 ms; DO-held client ~106 vs ~210 ms. **CPU** Worker `/search` p95 5–6 ms; 455 tail events all `ok`, 0 exceptions. **Neurons** +39.67 on the dashboard (logged `usage` × rate exact for gemma, ±3% for qwen; bge-m3 calibrated at 0.358/1k characters). Teardown SQL run by the owner. `pnpm verify` 25/25 (spike branch). | PASS (owner option A: bge-m3) |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -112,6 +113,15 @@
     - Budget: $0 and under 200 neurons for the whole spike. Owner allows improvising inside that budget, or pausing to pitch a better approach before deploying.
     - **Research findings:** `embeddinggemma-300m` is deprecated (11/20/2026); `createAI` 0.35.0 embedding sends only `{text}` (or `{input}` for `embeddinggemma-2`), up to 3,000 values per call, with no `dimensions` or instruction pass-through.
     - Versions (2-day rule, 2026-12-07): wrangler 4.171.0 (4.171.1 too new), `agents` 0.35.0, `ai` 7.1.1, postgres.js 3.4.10, so no new dependencies.
+    - **Result and owner decisions (2026-12-07):**
+      - **Option A: `@cf/baai/bge-m3`** (1024-d `halfvec`). The pre-set rule picked EmbeddingGemma 2 (all models recall@5 1.0), but the owner overrode it: EmbeddingGemma 2 had about 1 s p50 / 2.3 s max query latency and about 2% `3040` capacity errors, and embeddings can't fail over. Re-evaluate EmbeddingGemma 2 later via `embedding_model` (ADR-0004).
+      - **Approved design findings:**
+        1. Query-time retrieval runs in the `enam` DO.
+        2. A DO-held postgres.js client, **with `idle_timeout` 5–10 s and reconnect handling** (owner guardrail: don't pin idle DOs awake against 13,000 GB-s/day; revisit with DO granularity in 3.5).
+        3. Raw `env.AI.run` for embeddings.
+      - Also recorded: `/api/warm` warms the HNSW index (2.1 s cold → 21 ms warm); bind JSON as `::text::jsonb` or with `sql.json()`.
+      - **Budget:** bge-m3 returns no `usage`. Calibrated at **0.358 neurons per 1,000 characters** from the dashboard (23.45 for 65,438 characters). Worst-case guest uploads are about 4,300 neurons/day, so a 3.8 budget-breaker / upload-cap decision is pending (owner).
+      - Teardown: the owner ran `099_teardown.sql`; `orvix-spike-embed` is deleted after the push (asked together).
 
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
@@ -141,7 +151,7 @@
   - Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`, cache off);
   - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`, plus Better Auth tables (`user`, `session`, `account`, `verification`) holding spike rows;
   - ~~Worker `orvix-spike-ai`~~ **deleted by the owner after the 0.8 push (U5 closed, 2026-12-07):** the old URL returns 404; the Worker, its 3 secrets and its DOs are gone; AI Gateway `default` is untouched;
-  - Worker `orvix-spike-embed` (0.9, not yet deployed): bindings `AI`, `HYPERDRIVE` (config `orvix-spike-phase0`), DO `EmbedProbeDO`; Neon spike tables from `spikes/embed/sql/001.sql`, dropped at the end of 0.9;
+  - Worker `orvix-spike-embed` (https://orvix-spike-embed.taimoorali.workers.dev; DO `EmbedProbeDO` in EWR; no secrets): **to delete right after the 0.9 push (owner approval pending, asked together)**. Its Neon objects are already gone: `099_teardown.sql` dropped the 0.9 tables and reset `hyperdrive_user`'s role setting (owner verified: `(none)`, 0 tables);
   - AI Gateway `default` (auto-created by `createAI`): **keep**, production uses it;
   - git branch `spike/phase0` (local only, **never push**).
 - **Shell gotchas (learned the hard way):**
@@ -152,6 +162,9 @@
   - A bare `wait` also waits on a background `wrangler tail` (it hangs). Wait on explicit PIDs (`wait "${pids[@]}"`).
   - In bash, `local a=$1 b=$a` expands `$a` before assigning it. Declare locals separately.
   - Chain commits with `&&` after `pnpm verify` (a `;` once committed past a failed verify, on the spike branch).
+  - **(0.9)** Durable Objects kept running the **previous** code for more than 60 s after a deploy (the Worker switched in seconds), so one probe run silently hit old DO code. Check a version-specific response field before measuring DO changes.
+  - **(0.9)** postgres.js JSON-encodes a string bound to a **jsonb-typed** parameter a second time ("cannot call jsonb_to_recordset on a non-array"). Use `::text::jsonb` or `sql.json()`. Compute metrics before any store step, so a DB error can't discard paid-for results.
+  - **(0.9)** `rm -rf` is denied by the permission rules (CLAUDE.md), even for a build `dist/`. Overwrite in place instead.
   - `wrangler tail` samples fast bursts. Space requests about 0.6–0.8 s apart for full capture.
   - `pnpm` in a folder with no `package.json` falls back to pnpm 12 via corepack (broken). Use `npm view` there.
   - The secret-guard hook blocks any Bash command containing the literal secret-upload phrase, even inside doc text. Write docs with the Write tool, or rephrase.
@@ -175,9 +188,10 @@
 - `gemini-3.8-flash` tool calling and 503 rate (0.8 got 4/4 × 503; re-check in 3.1).
 - Whether Gemini accepts calls from EEA data centres (a `weur` DO may land there; 0.8 only tested LHR).
 - DB round-trip latency from an `enam` DO to Neon in Frankfurt (3.3/3.5).
-- Embedding model dimensions, neuron cost and latency (bge-m3, EmbeddingGemma 2, qwen3; 0.9 bake-off).
+- ~~Embedding model dimensions, neuron cost and latency~~ done in 0.9 (ledger, ADR-0004).
+- Whether a DO-held DB socket with `idle_timeout` 5–10 s lets an idle DO be evicted (owner caveat: open sockets may pin a DO for up to 15 minutes against the 13,000 GB-s/day duration allowance; 3.3/3.5).
 - Better Auth anonymous-session CPU time on Workers Free.
-- Workers AI free neuron allowance (10,000/day, doc-reported; 0.9 cross-checks spend in the dashboard).
+- ~~Workers AI neuron accounting~~ verified in 0.9: `usage` × rate matches the dashboard; bge-m3 has no `usage` (0.358 neurons per 1,000 characters).
 - Groq free-tier limits.
 - pnpm 10's end-of-life date. A third-party tracker says about 2027-04-30; pnpm hasn't confirmed it.
 
@@ -185,12 +199,14 @@
 
 ## 4. Exact Next Step
 
-**0.8 owner actions: closed.** `main` was pushed and `orvix-spike-ai` was deleted (U5).
+**Pending owner actions (asked together at the end of 0.9):**
+1. Approve pushing `main` to `origin/main`: `e34350a` (0.9 pre-use docs) + the 0.9 results commit. `spike/phase0` is never pushed.
+2. Approve `wrangler delete orvix-spike-embed` (its Neon tables are already dropped).
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**Active: 0.9 Spike D: embeddings and vector retrieval** (`PLAN.md` Phase 0; code on `spike/phase0`, never pushed):
-1. ~~Pre-use docs on `main`: ledger rows (EmbeddingGemma 2, qwen3, 300m deprecated, Gemini rejected, pgvector storage and filtering), PLAN 0.9 with U1–U8, ADR-0004 under revision.~~ Committed locally (push is ask-first).
-2. Build `spikes/embed` (Worker + `EmbedProbeDO`, bake-off corpus, scripts, `sql/001.sql`); `pnpm verify` + `wrangler deploy --dry-run`.
-3. Owner runs `001.sql` on `spike-phase0` as the owner role; then ask to deploy `orvix-spike-embed`.
-4. Run the bake-off, scale test, and Worker vs DO measurements; record results in ADR-0004/ADR-0010 and the ledger; drop the spike tables.
+**Open owner decision (by 3.8):** a per-day cap on guest-upload embeddings (worst case about 4,300 neurons/day with bge-m3, from the 10,000/day shared with GLM).
+
+**Next step: 0.10 Spike E: SQLite Durable Object (WebSocket Hibernation) and Rate Limiting** (`PLAN.md` Phase 0; on `spike/phase0`, never pushed). Start only with the owner's go-ahead:
+1. Research first: WebSocket Hibernation API, the Rate Limiting binding on Free, and Wrangler ≥ 4.36 config. Resolve versions with `pnpm view` (2-day rule) and raise any Recommended Upgrade.
+2. Consider folding in the 0.9 owner caveat: whether a DO holding an outbound DB socket (with `idle_timeout`) still gets evicted or hibernated when idle, since 0.10 already measures DO hibernation.

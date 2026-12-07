@@ -21,6 +21,7 @@ There is **one Cloudflare Worker** (`apps/platform`):
                             ▼               ▼                   ▼
                     Neon Postgres     Workers AI          Gemini → Groq → (Workers AI)
                     pgvector+gist     bge-m3 embeddings   (provider router)
+                    (halfvec, HNSW)   (raw env.AI.run)
                                       + last-resort LLM
 ```
 
@@ -53,7 +54,7 @@ Lint rules or TypeScript project references enforce this direction (set up in Ph
 | Booking, reschedule, and cancel under concurrency | `docs/data-model.md` → Booking |
 | Guest sandbox lifecycle (lazy create, inherit, reset, purge) | `docs/data-model.md` → Sandboxes |
 | Realtime board update | Booking confirmed → `ctx.waitUntil` → TenantHub DO broadcast → board patches the TanStack Query cache |
-| Warm on intent | Landing page mount → `GET /api/warm` (`SELECT 1` through Hyperdrive) to wake Neon while the visitor reads |
+| Warm on intent | Landing page mount → `GET /api/warm` (`SELECT 1` through Hyperdrive, plus one tiny HNSW query so the vector index pages are cached: cold 2.1 s vs warm 21 ms in 0.9) to wake Neon while the visitor reads |
 
 ## Environments
 

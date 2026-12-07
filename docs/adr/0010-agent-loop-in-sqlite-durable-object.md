@@ -1,8 +1,8 @@
 # ADR-0010: Run the agent loop in a SQLite-backed Durable Object with an explicit `locationHint`
 
-- **Status:** Accepted (verified in step 0.8; granularity decided in 3.5)
+- **Status:** Accepted (verified in step 0.8; retrieval placement and DB latency added in 0.9; granularity decided in 3.5)
 - **Date:** 2026-12-07
-- **Plan step:** 0.8 (spike, owner-approved option 1 and placement), 3.1, 3.5
+- **Plan step:** 0.8 (spike, owner-approved option 1 and placement), 0.9 (retrieval placement), 3.1, 3.3, 3.5
 
 ## Context
 - **Workers Free allows 10 ms of CPU per HTTP request** (ledger). In 0.8 the AI SDK 7 tool loop running **directly in the Worker** measured:
@@ -21,6 +21,9 @@
 1. The chat **agent loop** (router, `streamText`, tools, approvals) runs inside a **SQLite-backed Durable Object** (`ChatAgentDO`). The outer Worker authenticates, rate-limits, then forwards the request to the DO stub and returns the DO's streamed `Response` unchanged.
 2. Every chat DO is created with **`locationHint: "enam"`** by default (owner, 2026-12-07), so Gemini is reachable. The hint is honoured only when an ID is first created, so it must be passed on every `get()`, and changing it needs new DO names.
 3. **Granularity** (per conversation, per sandbox tenant, or alongside TenantHub) is decided in **3.5**. A DO runs one request's CPU at a time, so a per-tenant DO for the public seed tenant could serialize visitors.
+4. **Query-time retrieval runs in the DO too** (owner, 0.9, 2026-12-07): the query embedding and the one-statement hybrid SQL. Measured: bge-m3 retrieval p50 **435 ms** from the `enam` DO vs **827 ms** from the stateless Worker (Lahore colo).
+   - **A DO-held postgres.js client (owner-approved, with a Free-tier guardrail).** postgres.js describes every not-yet-prepared parameterized statement first, which costs one extra round trip on a fresh client. A client held by the DO instance kept its socket and prepared statements across requests, so hybrid SQL took **~106 ms vs ~210 ms**.
+   - **Guardrail (owner):** an open socket may keep an idle DO from being evicted or hibernating, which would burn the 13,000 GB-s/day duration allowance. So the held client must use a short `idle_timeout` (5–10 s) and handle reconnects. Revisit together with DO granularity in 3.5. The idle-eviction behaviour is an owner caveat, not yet measured; verify it in 3.3/3.5.
 
 ## Alternatives considered
 | Option | Why not |
@@ -39,10 +42,11 @@
   - The deploy with the `new_sqlite_classes` migration showed no billing or card prompt.
 - **Negative:**
   - DO free quotas apply: 100,000 requests/day and 13,000 GB-s/day of duration (ledger), and a streaming turn holds the DO for its wall time (1–9 s).
-  - An `enam` DO is about one transatlantic round trip from Neon in Frankfurt, so keep DB round trips per turn low (pre-retrieval in one query). Measure in 3.3/3.5.
+  - An `enam` DO is one transatlantic round trip from Neon in Frankfurt: **~88 ms per round trip measured in 0.9** (EWR), versus ~280 ms from a Pakistan-colo Worker. Keep DB round trips per turn low (pre-retrieval in one statement, the held client).
+  - **Deploys:** after a deploy, the DO kept running the previous code for more than 60 s (0.9), while the Worker switched within seconds. Version-gate DO behaviour changes, and don't assume a deploy is instant.
   - The visitor's `request.cf.country` must be passed from the Worker to the DO explicitly, for the EEA/CH/UK chain (ADR-0009). Inside the DO the request isn't the visitor's.
   - `wrangler tail` drops many DO events (sampling): 0.8 captured 10 of about 29 at first. Use Workers Logs for complete numbers.
-- **To verify:** DB round-trip latency from an `enam` DO (3.3/3.5); concurrency for the chosen granularity (3.5); whether WebSocket Hibernation and TenantHub belong in the same class or a separate one (0.10).
+- **To verify:** ~~DB round-trip latency from an `enam` DO~~ (0.9: ~88 ms); idle eviction with a held DB socket and `idle_timeout` (3.3/3.5); concurrency for the chosen granularity (3.5); whether WebSocket Hibernation and TenantHub belong in the same class or a separate one (0.10).
 
 ## Verification
 - **0.8 (2026-12-07), Worker `orvix-spike-ai`, versions `44835e46`, `b3def993`, `14bd4913`:**
@@ -52,3 +56,9 @@
   - `/where` from the DO (via `1.1.1.1/cdn-cgi/trace`): default and `apac` HKG, `enam` ORD, `weur` LHR.
   - SQLite `turns` row count increased on every turn.
 - Results are on the local `spike/phase0` branch (`spikes/ai/results/`, never pushed).
+- **0.9 (2026-12-07), Worker `orvix-spike-embed`, versions `5371f167` … `aed31116`, DO `EmbedProbeDO` (`locationHint: "enam"`, ran in **EWR**):**
+  - `SELECT 1` round trips to Neon (Frankfurt) through Hyperdrive: DO **~88 ms**; Worker (LHE) **~280 ms**. The first query on a fresh client adds connection setup (DO ~10 ms, Worker up to ~1.2 s cold).
+  - Parameterized statements: 2 round trips the first time on a client, 1 after. A DO-held client stayed at 1 round trip across requests (DO ~94 ms, ~106 ms for the hybrid query).
+  - Retrieval (bge-m3 embedding + hybrid SQL) p50: DO 435 ms / max 620 ms; Worker 827 ms / max 1,403 ms.
+  - CPU: DO `/search` p50 4 / p95 6 ms; outer Worker 0 ms when forwarding; bake-off 36–46 ms and scale test 42 ms in the DO. All 455 events `ok`.
+- Results are on the local `spike/phase0` branch (`spikes/embed/results/`, never pushed).

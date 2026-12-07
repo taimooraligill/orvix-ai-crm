@@ -46,7 +46,7 @@
 | Guest booking visibility | 100% isolated sandboxes. A guest sees seed busy slots plus their own bookings only, never other guests' bookings (not even as anonymous busy blocks), and never contends with other visitors (decided 2026-12-06, ADR-0003) |
 | Repo and naming | `orvix-ai-crm` (renamed from `relay`); public repo `taimooraligill/orvix-ai-crm`; package scope `@orvix-ai-crm/*` |
 | Git workflow | Commit locally after each verified step. `git push` is ask-first: summarize the diff and check results, then ask before pushing to `origin`. Never push throwaway `spike/` branches. Author: "Taimoor Ali" with the GitHub noreply email (confirmed for this public repo) |
-| Embeddings | Workers AI `@cf/baai/bge-m3` (1024-d), kept separate from the chat-LLM quota (ADR-0004) |
+| Embeddings | Workers AI `@cf/baai/bge-m3` (1024-d, stored as `halfvec`), raw `env.AI.run`, kept separate from the chat-LLM quota. Chosen in the 0.9 bake-off for latency and reliability (ADR-0004) |
 | Replay | Recorded real transcripts, always labelled "Replay"; never presented as live (ADR-0006) |
 
 ---
@@ -63,7 +63,7 @@
 | "Neon doesn't pause" | Free compute scales to zero after 5 minutes of idle, and this can't be disabled. A keep-warm cron would use up the CU-hours. | Warm on intent: the landing page calls `GET /api/warm` on load. Never run a keep-warm cron. |
 | Better Auth email/password | JS scrypt hashing can exceed the 10 ms CPU limit per request on Workers Free | No passwords. Anonymous plugin for guests, GitHub OAuth for the owner. |
 | Gemini as the only LLM | Free-tier limits are per project, shown only in AI Studio, and change without notice. **The free tier may not serve users in the EEA, CH or UK** (Gemini terms). | Provider chain (ADR-0009): `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `gpt-oss-120b` → `gpt-oss-20b` → Workers AI `glm-4.7-flash` → Replay. EEA/CH/UK visitors skip Gemini. Model IDs come from env/config only (verified in 0.3; see the ledger). |
-| Gemini embeddings | Share the chat quota; embeddings can't fall back across models | Workers AI bge-m3. Store `embedding_model` per chunk; a model change means a re-index job. |
+| Gemini embeddings | Share the chat quota; embeddings can't fall back across models; the free tier can't serve EEA/CH/UK users | Workers AI bge-m3 (0.9 bake-off; ADR-0004). Store `embedding_model` per chunk; a model change means a re-index job. |
 | "Deterministic tool-calling" | LLMs are not deterministic | A deterministic *tool layer*: Zod arguments, HMAC slot tokens, session-derived authorization, idempotency keys, human approval before writes |
 | Vercel Hobby (owner asked) | Hobby is personal, non-commercial use only; an agency demo is commercial | Stay on Cloudflare. Hono and the AI SDK stay portable to Vercel **Pro** for paying clients (ADR-0007). |
 
@@ -190,9 +190,9 @@ agent_events(id, conversation_id, trace_id, step, kind[llm|tool|retrieval], prov
 documents(id, tenant_id, title, source_type[upload|seed|catalog], catalog_item_id null,
           content_text, checksum, version, status, created_at)
 chunks(id, tenant_id, document_id, catalog_item_id null, ordinal, heading_path, content, token_count,
-       embedding vector(1024), embedding_model,
+       embedding halfvec(1024), embedding_model,
        tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED)
-  HNSW(embedding vector_cosine_ops); GIN(tsv); btree(tenant_id, document_id)
+  HNSW(embedding halfvec_cosine_ops); GIN(tsv); btree(tenant_id, document_id)
 
 tenant_overrides(sandbox_id, entity[document|chunk|catalog_item|service|availability_rule],
                  entity_id, hidden bool, pk(sandbox_id, entity, entity_id))
@@ -202,7 +202,9 @@ eval_results(run_id, case_id, attempt, passed, failures jsonb, latency_ms, token
 usage_counters(day date, provider, requests, tokens, pk(day, provider))
 ```
 
-**HNSW trap.** Tenant filtering after an ANN search can return too few rows. Use pgvector iterative scans (`hnsw.iterative_scan`, if the Neon pgvector version supports it; verify in step 2.1) or over-fetch and then filter. At demo scale this is acceptable either way.
+**HNSW trap (verified in 0.9, ADR-0004).** HNSW filters after the scan, so a tenant filter can return too few rows: forced HNSW with iterative scans `off` returned 0 of 20 rows for a 1% tenant.
+- **Fix:** the migration sets `ALTER ROLE <app role> SET hnsw.iterative_scan = 'relaxed_order'`. A session `SET` doesn't work through Hyperdrive. Queries use the pgvector README's `MATERIALIZED` CTE re-sort (`ORDER BY distance + 0`). Per-query overrides use `set_config(…, true)` inside a transaction.
+- With this, relaxed scans returned 20/20 at recall 1.0. For very selective filters the planner itself picks the btree and an exact sort.
 
 ### C2.2 Booking and concurrency
 
@@ -238,7 +240,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 ```
 POST /api/chat (SSE)
  ├─ middleware: rateLimit(ipHash+session) → turnstile(session start) → turnCap(≤12) → inputCap(≤600 chars) → budgetBreaker
- ├─ parallel: load session+history | embed query (bge-m3) → hybrid SQL: RRF(top-20 cosine, top-20 websearch_to_tsquery) → top-5 chunks (inherited scope)
+ ├─ [in ChatAgentDO, ADR-0010] parallel: load session+history | embed query (bge-m3, raw env.AI.run) → one-statement hybrid SQL: RRF(top-20 cosine, top-20 websearch_to_tsquery) → top-5 chunks (inherited scope)
  ├─ prompt: verticals/<v>/prompts/system.md + now/tenant tz + <context id=…> chunks (data, not instructions) + tool policy
  ├─ [in ChatAgentDO, ADR-0010] router.streamText(tools, stopWhen: isStepCount(4), maxOutputTokens: 600)
  │    tools: search_knowledge_base · search_catalog · check_availability
@@ -425,7 +427,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **U4:** owner override (option 3). Flash-Lite is primary and 3.8 Flash second (ADR-0009).
     - **Router fixes:** an `abort` chunk before commit triggers fail-over, and both TTFT guards are required.
 
-- [ ] **0.9 Spike D: embeddings and vector retrieval** (scope widened, owner-approved 2026-12-07)
+- [x] **0.9 Spike D: embeddings and vector retrieval** (done 2026-12-07: PASS; **bge-m3 chosen** by owner option A over the pre-set rule's pick; ADR-0004, ADR-0010)
   - **Goal:** pick the embedding model by a pre-set bake-off, and prove tenant-scoped vector and hybrid retrieval through Hyperdrive on Neon pgvector 0.8.7 within the Workers Free CPU budget.
   - **Approved upgrades (owner, 2026-12-07):**
     - **U1:** a bake-off of `@cf/google/embeddinggemma-2` (768-d, 154 neurons/M, the default), `@cf/baai/bge-m3` and `@cf/qwen/qwen3-embedding-0.6b` (both 1,075 neurons/M), with exact search on a synthetic real-estate set (about 40 chunks, 12 queries). **Rule, set in advance:** choose the cheapest model whose recall@5 is within 0.05 of the best. qwen3 gets its `instruction` field via raw `env.AI.run`, and EmbeddingGemma 2 gets its query/document prefixes, so the comparison is fair.
@@ -446,6 +448,20 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - total spike spend under 200 neurons.
   - **Pass bar (set in advance):** the model is chosen by the U1 rule; iterative scans fix the starvation; isolation holds. If Worker `/search` CPU p95 is not under 10 ms, query-time retrieval is pinned to the DO.
   - **Done when:** results are in ADR-0004 (and ADR-0010 for DO latency) and the ledger. If the model or vector type changes, PLAN (A, B1, C2.1, 3.2), `docs/data-model.md` and the `CLAUDE.md` stack line are updated with the owner's approval.
+  - **Result:**
+    - **Bake-off:** recall@5 = 1.0 for all three models, so the pre-set rule picked EmbeddingGemma 2 on cost.
+    - **Owner option A: bge-m3.** EmbeddingGemma 2's single-query p50 was about 1 s (max 2.3 s), with about 2% `3040` capacity errors. bge-m3 measured p50 316 ms, max 456 ms from the DO, with 0 errors and hit@1 / MRR 1.0. Embeddings can't fail over. Re-evaluate EmbeddingGemma 2 later via `embedding_model`.
+    - **Dimensions:** bge-m3 1024, EmbeddingGemma 2 768, qwen3 1024; all unit-length.
+    - **halfvec:** top-5 identical to float32 on 12/12 queries; 36 MB vs 79 MB at 10k rows.
+    - **Isolation and filtering:** 0 rows from other tenants. Iterative scan `off` returned 0 of 20 rows, `relaxed_order` 20/20. The role default survives Hyperdrive pooling; a session `SET` doesn't.
+    - **Placement:** round trip from the DO (EWR) ~88 ms vs the Worker (LHE) ~280 ms. Retrieval p50 435 ms (DO) vs 827 ms (Worker). A DO-held client saves one round trip per query (~106 vs ~210 ms).
+    - **CPU:** Worker `/search` p95 5–6 ms; 455 events all `ok`.
+    - **Neurons:** +39.67 on the dashboard (bge-m3 23.45, qwen3 13.56, EmbeddingGemma 2 2.66). bge-m3 reports no `usage`; calibrated at 0.358 neurons per 1,000 characters.
+  - **Approved design findings (owner, 2026-12-07):**
+    1. Query-time retrieval runs in the `enam` DO.
+    2. A DO-held postgres.js client, with a short `idle_timeout` (5–10 s) and reconnect handling so idle DOs aren't kept awake (Free duration GB-s); revisit with DO granularity in 3.5.
+    3. Raw `env.AI.run` for embeddings, not `createAI`.
+    - Also: `/api/warm` warms the HNSW index (2.1 s cold → 21 ms warm), and JSON payloads are bound as `::text::jsonb` or with `sql.json()`.
 
 - [ ] **0.10 Spike E: SQLite Durable Object and Rate Limiting**
   - **Already shown in 0.8:** a SQLite DO deploys and runs on Free with no card prompt; SQLite writes persist; DO CPU per invocation reached 282 ms with no Error 1102. 0.10 still covers WebSocket Hibernation and the Rate Limiting binding.
@@ -564,12 +580,16 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - postgres.js 3.4.10, a client per request (`max: 5`, `fetch_types: false`, default `prepare`).
     - Bindings `HYPERDRIVE` (cached) and `HYPERDRIVE_CACHE_DISABLED`, both created by the owner in the dashboard.
     - An app role created in SQL with DML-only grants; migrations run as the owner role.
+  - **From 0.9 (ADR-0004, ADR-0010):**
+    - Two client shapes: per request in the Worker, and **held by the DO** (`idle_timeout` 5–10 s, reconnect on error) for retrieval.
+    - Bind JSON as `${payload}::text::jsonb` or with `sql.json()`. A string bound to a jsonb-typed parameter is JSON-encoded a second time by postgres.js.
   - **Files:** `packages/db/{drizzle.config.ts,src/client.ts}`, `scripts/neon-branch.ts`.
   - **Verify:** `pnpm db:branch:create && pnpm db:ping && pnpm db:branch:delete`
   - **Done when:** the pgvector version is recorded in the ledger. Already done in 0.3: 0.8.7, and `hnsw.iterative_scan` works.
 
 - [ ] **2.2 Schema and migrations**
   - **Goal:** all tables in C2.1, plus custom SQL for the extensions, the exclusion constraint, the generated `tsv`, HNSW, and GIN.
+  - **From 0.9:** `chunks.embedding halfvec(1024)` with HNSW `halfvec_cosine_ops`, and `ALTER ROLE <app role> SET hnsw.iterative_scan = 'relaxed_order'`. It applies at login, so Hyperdrive's pooled connections pick it up only when they reconnect.
   - **Files:** `packages/db/src/schema/*.ts`, `packages/db/migrations/*`.
   - **Verify:** `pnpm test:db` (fresh branch → migrate → schema assertions → delete).
   - **Done when:** migrations are idempotent on a fresh branch.
@@ -672,10 +692,20 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **3.2 Ingestion**
   - **Goal:** a markdown-aware chunker (heading paths, about 400 tokens with 15% overlap), a catalog item → document renderer, bge-m3 batch embedding (≤16 per request), and seed embeddings.
   - **Verify:** `pnpm --filter @orvix-ai-crm/ai test && pnpm seed --vertical real-estate --embed`
+  - **From 0.9 (ADR-0004):**
+    - Raw `env.AI.run("@cf/baai/bge-m3", { text })`, with the model ID from env.
+    - Bulk insert in one round trip (`jsonb_to_recordset(${json}::text::jsonb)` with `e::halfvec`).
+    - bge-m3 returns no `usage`, so record estimated neurons at **0.358 per 1,000 characters** and re-calibrate against the dashboard after seeding.
+    - Optionally re-measure EmbeddingGemma 2 latency and capacity here.
   - **Done when:** every chunk has a 1024-d vector and `embedding_model` set.
 
 - [ ] **3.3 Hybrid retrieval**
   - **Goal:** RRF SQL (cosine plus `websearch_to_tsquery`) over the inherited scope, plus a catalog filter query.
+  - **From 0.9:**
+    - One statement, with the query vector bound directly in `ORDER BY` so HNSW stays usable. The spike's SQL is the starting point (`spikes/embed/src/db.ts` on the local spike branch).
+    - It runs in `ChatAgentDO` with the held client.
+    - `/api/warm` also runs one tiny HNSW query, because the first cold traversal after Neon wakes up took 2.1 s.
+    - The 0.9 bake-off set saturated (every model 1.0), so make the golden set harder: paraphrases and hard negatives.
   - **Golden set:** 15 questions with expected chunk IDs.
   - **Verify:** `pnpm test:retrieval`
   - **Done when:** recall@5 ≥ 0.9 on the golden set.
@@ -691,7 +721,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Also from 0.8 (owner):**
     - The approved tool runs *before* the follow-up model call. **Persist its result immediately** and stream it to the client even if the follow-up hop fails, so a completed booking is never discarded. Retry or fail over only the follow-up reply.
     - Run the loop in `ChatAgentDO` with `locationHint: "enam"`, and choose the DO granularity (per conversation, per sandbox tenant, or with TenantHub; ADR-0010).
-    - Measure DB round-trip latency from an `enam` DO to Neon in Frankfurt.
+    - ~~Measure DB round-trip latency from an `enam` DO to Neon in Frankfurt.~~ Done in 0.9: ~88 ms per round trip.
+    - **From 0.9 (owner guardrail):** confirm the DO-held postgres client (`idle_timeout` 5–10 s) lets idle DOs be evicted, so it doesn't burn the 13,000 GB-s/day duration allowance. Decide this together with DO granularity.
   - **Verify:** `pnpm evals --mode=replay --cases=smoke` (after 3.10; until then, the integration test with a mock provider).
   - **Done when:** the stream is correct and events are persisted.
 
@@ -707,6 +738,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.8 Abuse guardrails**
   - **Goal:** Turnstile, rate limits, turn and input caps, budget breaker, IP HMAC with a daily salt.
+  - **From 0.9 (ADR-0004):** the budget breaker counts embedding neurons (bge-m3 at 0.358 per 1,000 characters; it reports no `usage`) against the 10,000/day shared with GLM. Worst-case guest uploads (200 sandboxes × 3 × 20 KB) are about 4,300 neurons/day, so decide on a per-day upload-embedding cap (owner).
   - **Verify:** middleware tests plus a manual burst against a preview deploy.
   - **Done when:** each limit returns the documented error contract.
 

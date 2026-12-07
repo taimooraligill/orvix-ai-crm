@@ -29,12 +29,16 @@
 - **Budget:** `usage_counters` is checked before each call.
   - At ≥80% of a provider's configured daily budget, skip to the next provider.
   - At ≥95% of the global budget, switch to replay mode.
-- **Embeddings** are never routed. They always use Workers AI `@cf/baai/bge-m3`, because vectors from different models aren't comparable.
+- **Embeddings** are never routed. They always use Workers AI `@cf/baai/bge-m3`, because vectors from different models aren't comparable (ADR-0004; chosen in the 0.9 bake-off for latency and reliability).
+  - They're called with the raw `env.AI.run` binding, not `createAI`: no extra CPU, no gateway hop, and nothing the AI SDK adds for embeddings.
+  - bge-m3 returns no `usage`, so the budget counts estimated neurons (0.358 per 1,000 characters, calibrated in 0.9).
 
 ## One turn
 
 1. Middleware runs: rate limit, Turnstile (session start), turn cap of 12, input cap of 600 characters, budget.
-2. In parallel: load history, embed the user message, and run hybrid retrieval over the inherited scope.
+2. In `ChatAgentDO` (ADR-0010, 0.9), in parallel: load history, and embed the user message then run hybrid retrieval over the inherited scope.
+   - Retrieval uses the DO-held postgres client, which keeps prepared statements, so it's one round trip of about 88–106 ms to Neon.
+   - 0.9 measured retrieval at p50 435 ms in the DO vs 827 ms in a PK-colo Worker.
 3. **Hybrid SQL (RRF):**
    - Take the top 20 by cosine distance and the top 20 by `ts_rank_cd(tsv, websearch_to_tsquery(...))`.
    - Score each chunk as `Σ 1/(60 + rank)`.
