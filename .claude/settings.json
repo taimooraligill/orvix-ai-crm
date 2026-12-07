@@ -29,14 +29,12 @@
       "Bash(pnpm evals --mode=live:*)",
       "Bash(pnpm db:branch:*)",
       "Bash(pnpm seed:*)",
-      "Bash(wrangler delete:*)",
-      "Bash(pnpm wrangler delete:*)",
-      "Bash(npx wrangler delete:*)",
-      "Bash(wrangler hyperdrive delete:*)",
-      "Bash(pnpm wrangler hyperdrive delete:*)",
-      "Bash(npx wrangler hyperdrive delete:*)",
-      "Bash(git branch -D:*)",
-      "Bash(git clean:*)"
+      "Bash(*wrangler delete *)",
+      "Bash(*wrangler * delete *)",
+      "Bash(*git branch -D *)",
+      "Bash(*git -C * branch -D *)",
+      "Bash(*git clean *)",
+      "Bash(*git -C * clean *)"
     ],
     "deny": [
       "Read(./.dev.vars)",

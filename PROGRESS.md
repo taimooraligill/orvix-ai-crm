@@ -5,9 +5,9 @@
 
 ## 1. Current Phase & Step
 
-- **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** **0.11 Spike F: bundle size and startup** (2026-12-08; PASS; V2k minify with keepNames adopted, lazy loading rejected; `pnpm check:bundle` gate in CI; ADR-0001). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** **0.12 Phase 0 gate** (started 2026-12-08). The audit was approved with U1–U4. The docs commit is done; steps 1–4 (docs, archive bundle, both spike Workers, Hyperdrive config) are batch-approved. The owner runs step 5 (Neon branch) and step 6 (dashboard sweep) before steps 7–9 are approved.
+- **Phase:** 0 — Foundations & risk spikes: **complete** (gate 0.12 passed 2026-12-08). Next: Phase 1 — Design system, contracts, and the visual preview gate.
+- **Last completed:** **0.12 Phase 0 gate** (2026-12-08; PASS): every spike resource torn down, ADRs 0001–0011 Accepted, ledger finalized, production redeployed from `main` (version `0349abf8`, Cloudflare startup 1 ms). Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner to review the Phase 0 summary (section 3) and approve the start of **Phase 1, step 1.1 Design direction**.
 
 ## 2. Completed Steps
 
@@ -27,8 +27,23 @@
 | 0.9 Spike D: embeddings and vector retrieval | 2026-12-07 | spike code: `5674b2b`, `d33cbfe` on the local `spike/phase0` (never pushed); docs: `e34350a` (pre-use) + the `main` results commit with `Step: 0.9` | Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`; Hyperdrive `orvix-spike-phase0`; DO `EmbedProbeDO` `enam` → EWR). **Bake-off** (38 chunks / 3 tenants / 12 queries incl. es+ur, exact search): recall@5 1.0 for bge-m3, qwen3 and EmbeddingGemma 2 (hit@1 1.0 / 1.0 / 0.917); dims 1024 / 1024 / 768; all unit-length. **halfvec** top-5 = float32 on 12/12; 36 MB vs 79 MB at 10k rows. **Isolation** 0 other-tenant rows. **Iterative scan** `off` 0 of 20 rows, `relaxed_order` 20/20 recall 1.0; role default on every pooled connection; session `SET` lost. **Latency** single query from the DO: bge-m3 p50 316 / max 456 ms; EmbeddingGemma 2 p50 1,017 / max 2,333 ms + 2 × `3040`; qwen3 p50 300 / max 1,686 ms. **Round trips** DO ~88 ms, Worker ~280 ms; retrieval p50 435 vs 827 ms; DO-held client ~106 vs ~210 ms. **CPU** Worker `/search` p95 5–6 ms; 455 tail events all `ok`, 0 exceptions. **Neurons** +39.67 on the dashboard (logged `usage` × rate exact for gemma, ±3% for qwen; bge-m3 calibrated at 0.358/1k characters). Teardown SQL run by the owner. `pnpm verify` 25/25 (spike branch). | PASS (owner option A: bge-m3) |
 | 0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, Rate Limiting | 2026-12-08 | spike code: `388d2f3`, results `0b4a176`, `100f256` on the local `spike/phase0` (never pushed); docs: `1a13bca` (pre-use) + the `main` results commit with `Step: 0.10` | Worker `orvix-spike-realtime` (versions `45ea1d58`, `0c8ff186`; `HubDO` landed in HKG, `EvictProbeDO` `enam` in MIA). **No billing or card prompt** (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU; Observability 382 success / 1 error). **H0:** 16/16 broadcasts to both clients; hibernated after 25 s idle with sockets open and attachments restored; p50 200 / max 335 ms. **H0b:** 12 pongs without waking the hub; a silent socket wasn't dropped in 390 s. **H1/H2:** a default-options DB client blocked hibernation until released; `idle_timeout: 5` hibernated. **E (2 runs):** nothing held / turn-scoped / idle5 evicted from 20 s; defaults resident at 200 s; billed window turn-scoped 0.4–0.8 s vs idle5 ~5.2 s. **D:** describe in parallel → query 95 ms (1 round trip), turn 395 vs 493 ms; sequential describe → still 183 ms (explained). **RL:** 6/5 and 21/20 allowed every run; reset OK; key independence OK; `limit()` 0 ms. **Sec:** 426/403 in the Worker. **Survive:** no close across a deploy; new code on the next event. Worker CPU max 1 ms. 1 transient `Network connection lost.` (1 of ~75 DB-backed DO calls). `pnpm verify` 27/27 (spike branch), 17/17 (`main`). | PASS (owner-approved R1, R2) |
 | 0.11 Spike F: bundle size and startup | 2026-12-08 | gate `69244a3`, minify `cad3bab`, docs `ae614ac` (pre-use), `e485fa1` (results) + the closing commit with `Step: 0.11` (all pushed); spike: `6a608d2` (merge), `fba94bc`, `6419d84` on the local `spike/phase0` | `pnpm check:bundle` matched Wrangler's "Total Upload" in all 11 runs; planted over-budget runs exit 1, a missing build exits 2. Worker `orvix-spike-bundle` (7 uploads, full stack through Vite): unminified 2,706 / 617.5 KiB, startup 114/192 ms; minified 1,315 / 360.8 KiB, 85/82 ms; + lazy agent stack 1,314 / 360.2 KiB, 102/68 ms; **minified keepNames 1,461 / 379.9 KiB, 71 ms (adopted)**. Cold request CPU 2–6 ms, warm 0 ms (startup not charged). Lazy chunk resolves live in `ChatAgentDO` (24 ms first load). Tail stacks map to `.ts`; keepNames fixes shifted names. `main` hello Worker 21.83 / 8.34 KiB, local startup 15.3 ms. `pnpm verify` 17/17 (`main`), 29/29 (spike branch). **CI `47927279721` green:** job 44 s, `check:bundle` 11 s (5 runs, `ubuntu-latest` median 12.0 ms). Worker deleted (URL 404). | PASS (owner: V2k, static imports, 400 ms kept) |
+| 0.12 Phase 0 gate | 2026-12-08 | docs `3bca8fd` + the closing commit with `Step: 0.12` | Audit (read-only) → docs sign-off (all 11 ADRs Accepted; ledger: 0 rows point at a Phase 0 step, 0 open rows without a step). U1 bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify` complete, head `6419d84`; test clone 124 files). `orvix-spike-db` / `orvix-spike-auth` deleted (10007; 404 / 1042; `BETTER_AUTH_SECRET` gone); Hyperdrive `325df803…` deleted (`hyperdrive list` empty). Owner: Neon `spike-phase0` deleted (1 branch left, roles only `neondb_owner`); dashboard sweep clean (only `orvix-ai-crm`, 0 DO namespaces, 0 Hyperdrive configs, AI Gateway `default` intact). Local: branch deleted, `spikes/` trashed, lockfile up to date. U4: `pnpm deploy:platform` gate PASS, version `0349abf8`, startup 1 ms, live checks 200/200/200/404. `pnpm verify --force` 17/17 (0 cached); `pnpm check:bundle` PASS (21.83 / 8.34 KiB). CI: on the push. | PASS |
+
+> Spike-branch SHAs in this table (and the `spikes/*` paths in PLAN 0.6–0.11) resolve only in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`; `spike/phase0` was deleted in 0.12.
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
+
+**Phase 0 summary (0.12 gate, 2026-12-08).** All 6 spikes (0.6–0.11) passed. 0.6 passed at the 10 ms boundary (owner-accepted); 0.8 (Flash-Lite primary) and 0.9 (bge-m3) used owner overrides of their pre-set rules; 0.10 passed apart from one explained sub-claim (probe D, sequential `.describe()`). Each is recorded in its ADR. No service asked for a card (R2, which needs one, was dropped in 0.3).
+- **Hosting (ADR-0001, 0007):** one Worker (SPA + Hono) on `workers.dev`. The Worker build is minified with keepNames. `pnpm check:bundle` gates every deploy and CI run (64 MiB / 1 s platform; 3 MiB gzip / 400 ms own). The full stack measured 1,461 / 380 KiB with 71 ms startup; production today is 21.83 / 8.34 KiB with 1 ms.
+- **Data (ADR-0002, 0003):** Neon (Frankfurt) through Hyperdrive with postgres.js 3.4.10 and no compat flag. The exclusion constraint returns `23P01` under a 10-way race; per-tenant scope verified. Two Hyperdrive configs and a DML-only app role are planned for 2.1. Round trip ~280 ms from a PK-colo Worker, ~88–95 ms from an `enam` DO.
+- **Auth (ADR-0005):** `better-auth/minimal` anonymous sessions pass at the 10 ms boundary (p95 10 ms) with an isolate singleton + `AsyncLocalStorage`. No passwords (scrypt → Error 1102). Re-measure gate in 2.9; signed-cookie fallback documented.
+- **AI (ADR-0009, 0010):** the AI SDK 7 tool loop costs 18–284 ms CPU, so it runs in a SQLite `ChatAgentDO` with `locationHint: "enam"` (HKG blocks Gemini). Chain: Flash-Lite → 3.8 Flash → Groq 120b/20b → GLM → Replay; EEA/CH/UK skip Gemini. Signed approvals, idempotent writes, fail-over only on 429/5xx/network/TTFT/abort.
+- **Retrieval (ADR-0004):** bge-m3 1024-d as `halfvec`, raw `env.AI.run`, chosen for latency and reliability. Role-level `relaxed_order` iterative scans; one-statement RRF hybrid SQL (in `docs/ai-orchestration.md`); retrieval in the DO with a turn-scoped client.
+- **Realtime (ADR-0011):** a broadcast-only `TenantHub` with hibernatable WebSockets. 16/16 broadcasts, p50 200 ms, 0 GB-s while idle; the Worker rejects a missing `Upgrade` (426) or a foreign `Origin` (403).
+- **Abuse:** the Rate Limiting binding works on Free (periods 10/60 s only, one call over the limit). The hourly new-session cap mechanism is chosen in 3.8.
+- **Toolchain (ADR-0008):** Node 22, pnpm 10.34.9 with supply-chain settings, Biome 2.6.10, Turborepo, TypeScript 7.0.2, JIT packages, tsx; CI with SHA-pinned actions.
+- **Carried into Phase 1+:** the Groq re-check on or after 2026-12-14 (ledger, ADR-0009); owner decisions for 3.8 (upload-embedding cap, new-session cap); `gemini-3.8-flash` re-check in 3.1; package-boundary check at 1.2/1.3; Smart Placement evaluation (ADR-0002, Phase 2/3).
+- **Teardown state:** only production `orvix-ai-crm`, AI Gateway `default` and Neon `production` remain. The spike branch is in the local bundle, and `spikes/` is in the Trash (it holds raw tail captures with request headers; empty the Trash when ready).
 
 **Owner decisions, finalized 2026-12-06:**
 1. **Name and repo.** The project is renamed from `relay` to `orvix-ai-crm`. The workspace is `~/Desktop/orvix-ai-crm`, and the public GitHub remote `origin` is `https://github.com/taimooraligill/orvix-ai-crm.git`. The package scope is `@orvix-ai-crm/*`.
@@ -190,6 +205,8 @@
     - **Part E question 4:** the agency brand is **Orvix Systems**, with a minimal SVG monogram/wordmark placeholder logo in 1.1.
     - **Cleanup method:** `gio trash spikes` (recoverable), never `rm -rf`. Hyperdrive is deleted by Claude with `wrangler hyperdrive delete` right after both spike Workers.
     - **Batch approval:** steps 1–4 run in sequence. Then pause for the owner's Neon delete and dashboard sweep (steps 5–6) before steps 7–9.
+    - **Owner, steps 5–6 (2026-12-08):** Neon `spike-phase0` deleted (no child branches); the project shows `Branches: 1` (`production`, default) and its roles list only `neondb_owner`. Cloudflare: Workers & Pages lists only `orvix-ai-crm`; Durable Objects 0 namespaces; Hyperdrive 0 configurations (the UTC-day counter showed 1,742 / 100,000 queries, from the spike runs earlier that day); AI Gateway `default` intact ($0.00, 0 errors).
+    - **Owner, steps 7–9:** approved, plus U3 hardening: the ask rules became wildcard-prefix patterns, so absolute-path binaries prompt too. The push was approved once all exit checks are green.
 
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
@@ -210,15 +227,16 @@
 - The local git identity is configured globally. Commits use it as-is.
 - **CI vs local Node:** CI resolves `.nvmrc` `22` to the newest patch (v22.23.5 on 2026-12-06); local is v22.14.0. Both satisfy `engines >=22.14`.
 - **Throwaway spike resources (torn down in 0.12):**
-  - Workers `orvix-spike-db` (https://orvix-spike-db.taimoorali.workers.dev) and `orvix-spike-auth` (https://orvix-spike-auth.taimoorali.workers.dev, which has the spike-only `BETTER_AUTH_SECRET`);
-  - Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`, cache off);
-  - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`, plus Better Auth tables (`user`, `session`, `account`, `verification`) holding spike rows;
+  - ~~Workers `orvix-spike-db` and `orvix-spike-auth`~~ **deleted 2026-12-08 in 0.12** (`wrangler delete`, explicit names, from the scratchpad, after `--dry-run`; Wrangler auto-confirmed in the non-interactive shell). Checks: `wrangler deployments list` → 10007 for both; both URLs 404 with error 1042; `wrangler secret list --name orvix-spike-auth` → "Worker not found", so `BETTER_AUTH_SECRET` went with the Worker; production `/api/health` 200, still 1 deployment (`5b30dabc`, 2026-12-06);
+  - ~~Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`, cache off)~~ **deleted 2026-12-08 in 0.12**, right after both Workers bound to it (`wrangler hyperdrive delete` → "Deleted"; `wrangler hyperdrive list` is now empty);
+  - ~~Neon branch `spike-phase0` with role `hyperdrive_user` and the spike Better Auth tables~~ **deleted by the owner 2026-12-08 in 0.12** (no child branches; 1 branch left, `production`; its roles list only `neondb_owner`);
   - ~~Worker `orvix-spike-ai`~~ **deleted by the owner after the 0.8 push (U5 closed, 2026-12-07):** the old URL returns 404; the Worker, its 3 secrets and its DOs are gone; AI Gateway `default` is untouched;
   - ~~Worker `orvix-spike-embed`~~ **deleted 2026-12-07** after the 0.9 push (owner-approved; its DO went with it; URL returns 404). Wrangler warned it couldn't check for Container apps (`Unauthorized`), which doesn't apply: the spike deployed none. Its Neon objects are already gone: `099_teardown.sql` dropped the 0.9 tables and reset `hyperdrive_user`'s role setting (owner verified: `(none)`, 0 tables);
   - ~~Worker `orvix-spike-realtime`~~ **deleted 2026-12-08** at the end of 0.10 (owner-approved; its `HubDO`/`EvictProbeDO` objects and the spike-only rate-limit namespaces `10010`/`10020` went with it; URL returns 404). It only ran `SELECT`s, so no Neon cleanup is needed;
   - ~~Worker `orvix-spike-bundle`~~ **deleted 2026-12-08** at the end of 0.11 (owner-approved; its 7 versions, DO classes with the one probe DO object, and the spike-only rate-limit namespace `10030` went with it; URL returns 404). It made 0 DB queries, so no Neon cleanup is needed. Raw tail captures (with request headers) stay uncommitted under the untracked `spikes/bundle/results/` on `main`'s working tree;
   - AI Gateway `default` (auto-created by `createAI`): **keep**, production uses it;
-  - git branch `spike/phase0` (local only, **never push**).
+  - ~~git branch `spike/phase0`~~ **archived (U1) and deleted 2026-12-08 in 0.12**: bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify` → complete history, head `6419d84`; a test clone listed all 124 `spikes/` files); `git branch -D` → "was 6419d84". It was never pushed (`origin` has only `main`);
+  - ~~untracked `spikes/` on `main`~~ **moved to the Trash 2026-12-08** (`gio trash spikes`; about 35 MB of build output, `.wrangler` state and 12 raw tail captures with request headers). Recoverable until the Trash is emptied.
 - **Shell gotchas (learned the hard way):**
   - `pkill -f "<pattern>"` kills its own shell when the shell's command line contains the pattern. Stop background processes by PID.
   - Killing the `pnpm exec wrangler tail` wrapper PID leaves its `wrangler` node children running. Check with `pgrep -af wrangler` and stop them by PID. Running `./node_modules/.bin/wrangler tail` with `exec` avoids the wrapper.
@@ -242,7 +260,9 @@
   - **(0.11)** `ps`/`pgrep` patterns like `wrangler.*tail` also match the Bash tool's own shell. Match `wrangler-dist/cli.js tail` instead.
   - **(0.11)** A custom `vite build --mode` changes `process.env.NODE_ENV` through the Cloudflare plugin (`NODE_ENV || mode`). Use an env var for build switches.
   - **(0.11)** Hono catches errors thrown in handlers (500 + `console.error`). A truly uncaught exception needs a throw outside `app.fetch`.
-  - **(0.11)** After switching between `main` and `spike/phase0`, run `pnpm install --frozen-lockfile`: the lockfiles differ (spike packages).
+  - **(0.11)** After switching between `main` and `spike/phase0`, run `pnpm install --frozen-lockfile`: the lockfiles differ (spike packages). (Obsolete since 0.12: the branch is gone.)
+  - **(0.12)** `wrangler delete` answers its own "Are you sure?" with "yes" in a non-interactive shell (`Using fallback value in non-interactive context`), and `--dry-run` doesn't echo the target. The `.claude/settings.json` ask rules are the only guard, and a rule matches the command as written: use real paths, never a `$W`-style alias, for destructive commands.
+  - **(0.12)** `wrangler secret list --name <deleted Worker>` says "Worker not found"; `wrangler deployments list --name <deleted Worker>` gives code 10007.
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -277,18 +297,13 @@
 
 ## 4. Exact Next Step
 
-**0.12 Phase 0 gate in progress (2026-12-08).** The order is in PLAN 0.12 → "Teardown order":
-1. ✅ Docs commit (ADRs, ledger, PLAN, env, architecture, orchestration SQL, `CLAUDE.md`, U3 ask rules).
-2. U1 archive bundle + `git bundle verify`.
-3. Delete `orvix-spike-db` and `orvix-spike-auth` (`--dry-run` first, explicit names, from the scratchpad). Verify 10007 / 404, `BETTER_AUTH_SECRET` gone, production `/api/health` 200.
-4. `wrangler hyperdrive delete 325df80376d34ee29e5c19120ac18023`; `wrangler hyperdrive list` empty.
-5. **Owner:** delete Neon branch `spike-phase0` (check for child branches first) and confirm the production branch has no `hyperdrive_user` role.
-6. **Owner:** dashboard sweep (Workers list only `orvix-ai-crm`; no DO namespaces; AI Gateway `default` kept).
-7. Local: `git branch -D spike/phase0`, `gio trash spikes`, `pnpm install --frozen-lockfile`, `git status` clean.
-8. U4: `pnpm deploy:platform` (ask right before).
-9. Exit checks (`pnpm verify` once with the cache bypassed, `check:bundle`, CI green), the closing commit, then push (ask). Done when the owner approves the start of Phase 1.
+**Phase 0 is closed (0.12, 2026-12-08).** `3bca8fd` and the closing commit are pushed with the owner's approval; the CI run for that push is reported in chat and recorded in Phase 1's first PROGRESS update.
 
-Steps 1–4 are batch-approved; pause after 4. Steps 7–9 need the owner's approval after 5–6.
+**Next step: Phase 1, step 1.1 Design direction** (`PLAN.md` Phase 1). Start only with the owner's go-ahead, after `/clear` and the Startup Protocol:
+1. Research first (current design-system, OKLCH token and accessibility practice) and raise any Recommended Upgrade.
+2. Propose 2 visual directions (type scale, OKLCH palette, spacing, radius, motion, voice) for the **Orvix Systems** agency brand, with a minimal SVG monogram/wordmark placeholder logo. Previews go in a private artifact.
+3. Verify: the owner picks a direction; record the choice and tokens in `docs/design-system.md`.
+4. Gate G1 still applies: no backend wiring before the 1.16 design sign-off.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 

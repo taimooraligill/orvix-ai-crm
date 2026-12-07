@@ -590,13 +590,13 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Approved after the results (owner, 2026-12-08):** V2k adopted on `main`; static imports kept; the 400 ms local budget kept. Deleting `orvix-spike-bundle` and pushing `main` are asked for together, so the first CI run's `check:bundle` wall time can be checked (5 → 3 runs if slow).
   - **Closed (owner-approved, 2026-12-08):** `orvix-spike-bundle` deleted (URL 404, production `/api/health` 200); `main` pushed. CI run `47927279721` green: job 44 s (was 25 s), `check:bundle` step **11 s** with 5 startup runs on `ubuntu-latest` (local profile median 12.0 ms; sizes 21.83 / 8.34 KiB, matching Wrangler), so no repeat-count tuning.
 
-- [ ] **0.12 Phase 0 gate**
+- [x] **0.12 Phase 0 gate** (done 2026-12-08: every spike torn down, ADRs and ledger finalized, production redeployed; waiting for the owner's Phase 1 approval)
   - **Goal:** finalize ADRs 0001–0011 (Accepted or Revised) and the ledger, capture anything that lives only on `spike/phase0`, tear down every throwaway resource, and summarize Phase 0.
   - **Audit (2026-12-08, read-only):** no ADR is Proposed or under revision, and every Phase 0 verification is done. Stale text was fixed in PLAN (B1 chain order, C2 bindings, `generateObject`), ADRs 0001–0005, 0007, 0008, 0010, 0011, the ledger, `docs/env.md`, `docs/architecture.md`, `docs/ai-orchestration.md` and `CLAUDE.md`. Already gone: `orvix-spike-ai`, `-embed`, `-realtime` and `-bundle` (`wrangler deployments list` → 10007 "This Worker does not exist").
   - **Approved (owner, 2026-12-08):**
     - **U1:** archive the branch as a local git bundle outside the repo, `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify`), before `git branch -D`. The ADRs' "results" pointers now name the bundle. The hybrid RRF SQL that 3.3 starts from is copied into `docs/ai-orchestration.md`.
     - **U2:** lead extraction uses `generateText` with `output: Output.object(…)`, because `generateObject` is `@deprecated` in the pinned `ai` 7.1.1 (B2.6, C2.4, 3.7, `docs/ai-orchestration.md`).
-    - **U3:** `ask` rules in `.claude/settings.json` for `wrangler delete`, `wrangler hyperdrive delete`, `git branch -D` and `git clean`. They match command prefixes (bare, `pnpm`, `npx`), like the existing deploy rules.
+    - **U3:** `ask` rules in `.claude/settings.json` for `wrangler delete`, `wrangler hyperdrive delete`, `git branch -D` and `git clean`. The first version matched command prefixes (bare, `pnpm`, `npx`), like the existing deploy rules; hardened to wildcard-prefix patterns in the closing commit (see Result).
     - **U4:** one production redeploy through `pnpm deploy:platform` after the teardown (asking right before it), so production runs `main`'s minified build and its pre-deploy `check:bundle`, and Cloudflare's `startup_time_ms` is recorded (0.11 U3). Production still runs the 0.4 build from 2026-12-06.
     - **Part E question 4 (owner):** the agency brand is **Orvix Systems**; 1.1 uses a minimal SVG monogram/wordmark placeholder logo.
     - `verify` as a required status check on `main` stays optional (owner). The Groq re-check (on or after 2026-12-14) carries into Phase 1.
@@ -609,6 +609,15 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     6. U4 redeploy, then the closing commit and push (asking first).
   - **Verify:** `pnpm verify` (once with the Turborepo cache bypassed); `pnpm check:bundle`; CI green; no `→ 0.x` left in the ledger; the cloud inventory above.
   - **Done when:** all spikes pass (or approved fallbacks are recorded) and the **owner approves the start of Phase 1**.
+  - **Result (2026-12-08):**
+    - **Docs:** commit `3bca8fd` (ADRs, ledger, PLAN, env, architecture, orchestration SQL, `CLAUDE.md`, U3 rules). All 11 ADRs are Accepted; the ledger has 0 rows pointing at a Phase 0 step and 0 open rows without a step.
+    - **Archive (U1):** `~/orvix-archive/spike-phase0-2026-12-08.bundle`: `git bundle verify` → complete history, head `6419d84`; a test clone listed all 124 `spikes/` files. The spike SHAs and `spikes/*` paths in 0.6–0.11 resolve only in this bundle now.
+    - **Cloudflare:** `orvix-spike-db` and `orvix-spike-auth` deleted (10007; URLs 404 / error 1042; `BETTER_AUTH_SECRET` gone with the Worker), then Hyperdrive `325df803…` (`hyperdrive list` empty). Owner sweep: Workers lists only `orvix-ai-crm`, 0 Durable Object namespaces, 0 Hyperdrive configs, AI Gateway `default` intact ($0.00, 0 errors).
+    - **Neon (owner):** `spike-phase0` deleted (no child branches). The project has 1 branch (`production`, default); its roles list only `neondb_owner`.
+    - **Local:** `spike/phase0` deleted (was `6419d84`); `spikes/` moved to the Trash with `gio trash` (recoverable until the Trash is emptied; it holds the raw tail captures); `pnpm install --frozen-lockfile` up to date; `git status` clean apart from this step's files.
+    - **U3 hardened (owner):** the ask rules are wildcard-prefix patterns (`*wrangler delete *`, `*wrangler * delete *`, `*git branch -D *`, `*git -C * branch -D *`, `*git clean *`, `*git -C * clean *`), because a rule only matches the command as written, and the first version missed absolute-path binaries ([permissions docs](https://code.claude.com/docs/en/permissions)). Wrangler auto-confirms its own delete prompt in a non-interactive shell, so these rules are the guard.
+    - **U4:** `pnpm deploy:platform` → gate PASS, version `0349abf8-d56c-4741-805c-7e304326d6b4`, Cloudflare startup **1 ms**; live `/api/health` 200, SPA routes 200, `/api/nope` 404 JSON; 2 deployments, the new one at 100%.
+    - **Exit checks:** `pnpm verify --force` 17/17 (0 cached; Biome 53 files); `pnpm check:bundle` PASS (21.83 / 8.34 KiB, matches Wrangler). CI runs on the push of `3bca8fd` + the closing commit.
 
 ### Phase 1 — Design system, contracts, and the visual preview gate
 
