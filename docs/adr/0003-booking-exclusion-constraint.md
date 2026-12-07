@@ -25,7 +25,11 @@ Double-booking must be impossible under concurrent requests from multiple visito
 The guarantee holds for every write path (agent, admin, future integrations) without relying on app logic.
 
 ## Verification
-- Step 0.7: `23P01` observed.
+- **Step 0.7 (2026-12-07): PASS.** Through Hyperdrive to Neon (PG 18.7, btree_gist 1.8), with `EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, during WITH &&) WHERE (status = 'confirmed')`, for both postgres.js 3.4.10 and 4.2.0:
+  - two concurrent inserts gave 1 success and 1 **`23P01`**;
+  - the same resource and slot under two tenants gave both successes (the per-tenant scope works);
+  - 10 concurrent requests for one slot gave **1 booked and 9 `23P01`**.
+  - Details are in ADR-0002.
 - Step 2.7: 50 concurrent creates give exactly 1 success, 49 `SLOT_TAKEN`, and 0 overlaps.
 
 ## Revision 2026-12-06: per-tenant scope for guest isolation (owner decision, step 2.10)

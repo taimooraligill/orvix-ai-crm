@@ -5,7 +5,8 @@
   // Required for SPA + API (Cloudflare Vite plugin v1 tutorial).
   "main": "./src/worker/index.ts",
   "compatibility_date": "2026-12-06",
-  // nodejs_compat (for the Postgres driver) is decided and verified in step 0.7.
+  // No compatibility_flags needed: dates >= 2026-08-04 enable nodejs_compat (+ v2) by default.
+  // Verified in step 0.7 with postgres.js over Hyperdrive (ADR-0002).
   "assets": {
     // Unknown non-API paths serve index.html (client-side routing).
     "not_found_handling": "single-page-application",
