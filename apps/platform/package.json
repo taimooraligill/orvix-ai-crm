@@ -11,7 +11,8 @@
     "cf-typegen": "wrangler types --env-interface CloudflareBindings",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "deploy": "vite build && wrangler deploy"
+    "check:bundle": "tsx scripts/check-bundle-size.ts",
+    "deploy": "vite build && tsx scripts/check-bundle-size.ts && wrangler deploy"
   },
   "dependencies": {
     "hono": "4.13.23",
@@ -24,6 +25,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "tsx": "4.23.15",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

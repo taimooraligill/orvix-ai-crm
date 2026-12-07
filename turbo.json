@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**"]
+      "outputs": ["dist/**", ".wrangler/deploy/config.json"]
     },
     "typecheck": {
       "dependsOn": ["^typecheck", "cf-typegen"],
@@ -13,6 +13,11 @@
     "test": {
       "dependsOn": ["^typecheck"],
       "outputs": []
+    },
+    "check:bundle": {
+      "dependsOn": ["build"],
+      "cache": false,
+      "passThroughEnv": ["CHECK_BUNDLE_RUNS"]
     },
     "cf-typegen": {
       "inputs": ["wrangler.jsonc", "package.json"],

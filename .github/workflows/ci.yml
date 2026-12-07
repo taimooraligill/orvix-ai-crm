@@ -39,3 +39,8 @@ jobs:
           restore-keys: ${{ runner.os }}-turbo-
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify # Biome + turbo cf-typegen/typecheck/test
+      # Worker size + startup gate (PLAN 0.11): vite build, a dry-run upload and local
+      # `wrangler check startup` profiles. Offline, no secrets; tune the repeat count here.
+      - run: pnpm check:bundle
+        env:
+          CHECK_BUNDLE_RUNS: "5"
