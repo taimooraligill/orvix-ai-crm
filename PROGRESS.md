@@ -7,7 +7,7 @@
 
 - **Phase:** 0 — Foundations & risk spikes
 - **Last completed:** **0.9 Spike D: embeddings and vector retrieval** (2026-12-07; PASS; **bge-m3 chosen** by owner option A over the pre-set rule's pick; ADR-0004, ADR-0010). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for the owner on: pushing `main` (`e34350a` + the 0.9 results commit), `wrangler delete orvix-spike-embed`, then approval to start **0.10 Spike E: SQLite DO (WebSocket Hibernation) and Rate Limiting**.
+- **Active step:** none. 0.9 is closed: `main` was pushed (`e34350a`, `e3e18e1`) and `orvix-spike-embed` deleted (2026-12-07). Waiting for the owner's go-ahead to start **0.10 Spike E: SQLite DO (WebSocket Hibernation) and Rate Limiting**.
 
 ## 2. Completed Steps
 
@@ -151,7 +151,7 @@
   - Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`, cache off);
   - Neon branch `spike-phase0` (auto-deletes 2026-12-25) with role `hyperdrive_user`, plus Better Auth tables (`user`, `session`, `account`, `verification`) holding spike rows;
   - ~~Worker `orvix-spike-ai`~~ **deleted by the owner after the 0.8 push (U5 closed, 2026-12-07):** the old URL returns 404; the Worker, its 3 secrets and its DOs are gone; AI Gateway `default` is untouched;
-  - Worker `orvix-spike-embed` (https://orvix-spike-embed.taimoorali.workers.dev; DO `EmbedProbeDO` in EWR; no secrets): **to delete right after the 0.9 push (owner approval pending, asked together)**. Its Neon objects are already gone: `099_teardown.sql` dropped the 0.9 tables and reset `hyperdrive_user`'s role setting (owner verified: `(none)`, 0 tables);
+  - ~~Worker `orvix-spike-embed`~~ **deleted 2026-12-07** after the 0.9 push (owner-approved; its DO went with it; URL returns 404). Wrangler warned it couldn't check for Container apps (`Unauthorized`), which doesn't apply: the spike deployed none. Its Neon objects are already gone: `099_teardown.sql` dropped the 0.9 tables and reset `hyperdrive_user`'s role setting (owner verified: `(none)`, 0 tables);
   - AI Gateway `default` (auto-created by `createAI`): **keep**, production uses it;
   - git branch `spike/phase0` (local only, **never push**).
 - **Shell gotchas (learned the hard way):**
@@ -199,9 +199,9 @@
 
 ## 4. Exact Next Step
 
-**Pending owner actions (asked together at the end of 0.9):**
-1. Approve pushing `main` to `origin/main`: `e34350a` (0.9 pre-use docs) + the 0.9 results commit. `spike/phase0` is never pushed.
-2. Approve `wrangler delete orvix-spike-embed` (its Neon tables are already dropped).
+**0.9 owner actions: closed (2026-12-07).** `e34350a` and `e3e18e1` were pushed to `origin/main`. `wrangler delete orvix-spike-embed` succeeded: the URL returns 404, and production `/api/health` still returns `{"ok":true}`. This bookkeeping commit is local and goes up with the next push.
+
+**Owner-approved for 3.2:** the env var name **`EMBEDDING_MODEL`** (value `@cf/baai/bge-m3`) for the embedding model ID. Add it to `docs/env.md` before first use (CLAUDE.md: model IDs only from env/config).
 
 **Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 

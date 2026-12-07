@@ -693,7 +693,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Goal:** a markdown-aware chunker (heading paths, about 400 tokens with 15% overlap), a catalog item → document renderer, bge-m3 batch embedding (≤16 per request), and seed embeddings.
   - **Verify:** `pnpm --filter @orvix-ai-crm/ai test && pnpm seed --vertical real-estate --embed`
   - **From 0.9 (ADR-0004):**
-    - Raw `env.AI.run("@cf/baai/bge-m3", { text })`, with the model ID from env.
+    - Raw `env.AI.run(EMBEDDING_MODEL, { text })`. The env var name **`EMBEDDING_MODEL`** (value `@cf/baai/bge-m3`) is owner-approved (2026-12-07); add it to `docs/env.md` before first use.
     - Bulk insert in one round trip (`jsonb_to_recordset(${json}::text::jsonb)` with `e::halfvec`).
     - bge-m3 returns no `usage`, so record estimated neurons at **0.358 per 1,000 characters** and re-calibrate against the dashboard after seeding.
     - Optionally re-measure EmbeddingGemma 2 latency and capacity here.
