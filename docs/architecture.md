@@ -14,7 +14,7 @@ There is **one Cloudflare Worker** (`apps/platform`):
    └──────────────► │   routes: chat(SSE) · bookings · pipeline · catalog · knowledge · calendar     │
                     │ ChatAgentDO (SQLite DO, locationHint "enam") — agent loop + provider router    │
                     │   (ADR-0010; /api/chat forwards here and streams the response back)            │
-                    │ TenantHub Durable Object (SQLite-backed, WS hibernation) — realtime fan-out    │
+                    │ TenantHub DO (own SQLite class, broadcast only, WS hibernation; ADR-0011)      │
                     │ scheduled(): sandbox purge                                                     │
                     └───────┬───────────────┬───────────────────┬────────────────────────────────────┘
                             │ Hyperdrive    │ AI binding        │ fetch
@@ -53,7 +53,7 @@ Lint rules or TypeScript project references enforce this direction (set up in Ph
 | Chat turn (pre-retrieval → stream → tools → approval → persist) | `docs/ai-orchestration.md` |
 | Booking, reschedule, and cancel under concurrency | `docs/data-model.md` → Booking |
 | Guest sandbox lifecycle (lazy create, inherit, reset, purge) | `docs/data-model.md` → Sandboxes |
-| Realtime board update | Booking confirmed → `ctx.waitUntil` → TenantHub DO broadcast → board patches the TanStack Query cache |
+| Realtime board update | Booking confirmed → `ctx.waitUntil` → TenantHub `publish` RPC → thin event `{type, id}` to the tenant's sockets → board refetches the affected TanStack Query data (and refetches everything on reconnect). The Worker checks `Upgrade` and `Origin` before forwarding a socket (ADR-0011) |
 | Warm on intent | Landing page mount → `GET /api/warm` (`SELECT 1` through Hyperdrive, plus one tiny HNSW query so the vector index pages are cached: cold 2.1 s vs warm 21 ms in 0.9) to wake Neon while the visitor reads |
 
 ## Environments

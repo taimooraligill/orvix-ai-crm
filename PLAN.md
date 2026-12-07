@@ -79,7 +79,7 @@
 8. **Guest sandbox with zero-copy inheritance** (see C2.3).
 9. **Honest replay mode.** Scenario chips plus the automatic fallback when the daily budget breaker trips, always labelled.
 10. **Time zones.** Store UTC `tstzrange`; each tenant has an IANA timezone. A deterministic date resolver handles phrases like "next Tue afternoon", and fast-check property tests cover DST.
-11. **Realtime CRM.** One SQLite-backed Durable Object per tenant acts as a WebSocket hub using the Hibernation API. The fallback is 10-second polling.
+11. **Realtime CRM.** One SQLite-backed `TenantHub` Durable Object per tenant acts as a WebSocket hub using the Hibernation API. It's its own DO class and broadcast only (no DB client or timers, so it can always hibernate), with thin events and an `Origin` check (ADR-0011, 0.10). The fallback is 10-second polling.
 12. **Embeddable `widget.js`.** A Shadow-DOM web component (Phase 4).
 13. **`catalog_items`.** Structured listings (properties, treatments, packages) with exact SQL filtering, synced into RAG.
 
@@ -256,7 +256,8 @@ POST /api/chat (SSE)
 
 ### C2.5 Abuse and rate limiting
 
-1. **Edge:** the Rate Limiting binding allows 20 requests a minute per IP-hash on `/api/chat` and 5 new sessions per hour per IP-hash.
+1. **Edge:** the Rate Limiting binding allows 20 requests a minute **per session** on `/api/chat`, with a looser IP-hash backstop (owner, 0.10 U5; the binding docs advise against IP keys). The binding counts per Cloudflare location, approximately, with periods of **10 or 60 s only** (verified in 0.10).
+   - **5 new sessions per hour per IP-hash can't use the binding** (there's no hourly period). The mechanism is chosen in 3.8: a strict per-IP-hash DO counter (what the binding docs recommend for strict limits), a Postgres count when a session is created, or 5 per 60 s plus Turnstile.
 2. **Session:** an invisible Turnstile challenge is required before a live conversation. Each conversation is capped at 12 turns and 600 characters of input.
 3. **Global:** `usage_counters` is checked before each LLM call.
    - At 80% of a provider's configured daily budget, traffic moves to the fallback.
@@ -459,19 +460,57 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Neurons:** +39.67 on the dashboard (bge-m3 23.45, qwen3 13.56, EmbeddingGemma 2 2.66). bge-m3 reports no `usage`; calibrated at 0.358 neurons per 1,000 characters.
   - **Approved design findings (owner, 2026-12-07):**
     1. Query-time retrieval runs in the `enam` DO.
-    2. A DO-held postgres.js client, with a short `idle_timeout` (5–10 s) and reconnect handling so idle DOs aren't kept awake (Free duration GB-s); revisit with DO granularity in 3.5.
+    2. A DO-held postgres.js client, with a short `idle_timeout` (5–10 s) and reconnect handling so idle DOs aren't kept awake (Free duration GB-s); revisit with DO granularity in 3.5. → **Replaced in 0.10 (U3, owner 2026-12-08)** by a turn-scoped client (`.describe()` in parallel with the embedding call, `sql.end()` in `finally`).
     3. Raw `env.AI.run` for embeddings, not `createAI`.
     - Also: `/api/warm` warms the HNSW index (2.1 s cold → 21 ms warm), and JSON payloads are bound as `::text::jsonb` or with `sql.json()`.
 
-- [ ] **0.10 Spike E: SQLite Durable Object and Rate Limiting**
+- [ ] **0.10 Spike E: SQLite Durable Object (WebSocket Hibernation), idle eviction, and Rate Limiting** (scope widened, owner-approved 2026-12-08)
   - **Already shown in 0.8:** a SQLite DO deploys and runs on Free with no card prompt; SQLite writes persist; DO CPU per invocation reached 282 ms with no Error 1102. 0.10 still covers WebSocket Hibernation and the Rate Limiting binding.
   - **Goal:**
     - A **SQLite-backed** DO (`new_sqlite_classes` migration) with WebSocket Hibernation broadcasts to 2 clients.
     - The Rate Limiting binding returns `success:false` past the limit.
     - Confirm that neither triggers a billing prompt.
-  - **Files:** `spikes/realtime/*`.
-  - **Verify:** two `websocat` (or node ws) clients both receive the broadcast, and the rate-limit script shows a block.
-  - **Done when:** results are in the ledger. **If either asks for billing**, log it as `BLOCKER` and switch to the fallback (DO → 10-second polling; rate limiter → Postgres token bucket), and update this plan with the owner's approval.
+    - **Folded in from 0.9 (owner caveat):** whether a DO that holds a postgres.js client still hibernates or gets evicted when idle.
+  - **Research findings (2026-12-07; ledger):**
+    - **DO lifecycle.** Hibernation needs all of: no pending `setTimeout`/`setInterval`, no unfinished I/O or `waitUntil`, **no open outbound connection**, no standard WebSocket API, and no request in progress. It then happens after about 10 s idle. Otherwise the DO is evicted after 70–140 s idle, but each pending operation (TCP socket, timer, fetch, RPC, `waitUntil`) blocks eviction for up to 15 minutes from its start, and the DO is billed throughout (compatibility dates ≥ 2026-10-01). A DO stops being billed for duration once it's eligible for hibernation.
+    - **postgres.js 3.4.10 (source).** Every connection arms a `max_lifetime` `setTimeout` (random 30–60 min by default) next to its socket. `idle_timeout` closes the socket and cancels all its timers. An unprepared parameterized statement always costs 2 round trips (describe first, even with `prepare: false`), and `.describe()` caches the statement on that connection.
+    - **Code updates.** DOs defer a code update by up to 300 s by default, which explains the 0.9 stale-code finding.
+    - **Rate Limiting binding.** Per Cloudflare location and approximate, with periods of **10 or 60 s only** (Wrangler 4.171.0 rejects other values). The docs don't say whether Free plans get it.
+  - **Approved upgrades (owner, 2026-12-08):**
+    - **U1:** TenantHub is its own DO class and broadcast only: no DB client, no timers, no outbound sockets, and no storage writes per event. Broadcasts arrive through an RPC method (`publish`); clients connect through `fetch`. `ChatAgentDO` stays separate (ADR-0010, ADR-0011).
+    - **U2:** hub rules (ADR-0011):
+      - `acceptWebSocket` with tags, and per-socket `serializeAttachment` (≤ 16 KiB).
+      - `setWebSocketAutoResponse` answers `ping` with `pong`, so heartbeats don't wake the hub.
+      - `webSocketClose` replies with `close()`.
+      - Thin events (`{type, id}`); the client refetches on (re)connect, so the hub stores no event log.
+      - The Worker rejects a missing `Upgrade` header (426) or a foreign `Origin` (403) before touching the DO.
+    - **U3:** a **turn-scoped** DB client in `ChatAgentDO` replaces the cross-turn held client (ADR-0010):
+      - `max: 1`, and `.describe()` the retrieval statement in parallel with the bge-m3 call.
+      - `sql.end()` in a `finally` block, so aborted or errored turns can't leak sockets or timers.
+      - `idle_timeout: 5` as a backstop.
+    - **U4:** the spike deploys with `code_update_strategy: { mode: "immediate" }` (no stale DO code while measuring), plus one deploy-survival probe. Production keeps the default `deferred`.
+    - **U5:** C2.5 is corrected, because the binding can't express "per hour". The hourly new-session cap mechanism is chosen in 3.8, and `/api/chat` is limited per session with a looser IP-hash backstop.
+    - **Owner choices:** no 17-minute pin probe (U3 removes the pin); the deploy-survival probe is included.
+  - **Setup:**
+    - A throwaway Worker `orvix-spike-realtime` with routes under a path token (as in 0.8/0.9), deleted at the end of 0.10 (asking first).
+    - DOs `HubDO` and `EvictProbeDO` (`locationHint: "enam"`). Each logs a random instance ID and one SQLite row per constructor run, so hibernation and eviction are visible.
+    - `ratelimits`: `RL_BURST` 5 per 10 s and `RL_CHAT` 20 per 60 s.
+    - `HYPERDRIVE` = the existing cache-off config `orvix-spike-phase0`, used for `SELECT` only (no owner SQL).
+    - Clients use Node 22's built-in `WebSocket`; no new dependencies.
+    - Budget: $0, 0 neurons, 0 LLM calls, under 2,000 DO requests and 300 GB-s.
+  - **Files:** `spikes/realtime/*` (on `spike/phase0` only).
+  - **Probes and pass bars (set in advance):**
+    - **H0:** hub with 2 clients, warm and post-hibernation broadcasts. Both clients get every broadcast; the hub hibernated (new instance) while the sockets stayed open and attachments were restored; broadcast → receipt p50 ≤ 500 ms, max ≤ 2 s.
+    - **H0b:** client A sends `ping` every 30 s, client B stays silent for about 6 minutes. Pings don't wake the hub; record when (if) the edge drops B.
+    - **H1/H2:** a hub that also holds a DB client, with default options (H1) or `idle_timeout: 5` (H2). H1 doesn't hibernate until the client is released; H2 hibernates.
+    - **E:** a no-WebSocket `enam` DO in four modes: nothing held, turn-scoped client with `sql.end()` (U3), `idle_timeout: 5`, and default options. A fresh DO per cell, checked once at 20, 45, 100 or 200 s; 2 runs. The first three are evicted by the 200 s check (owner bar, aligned with the documented 70–140 s window), while default options is still in memory at 200 s. Record the earliest check that shows eviction (the docs say about 10 s with nothing pending).
+    - **D:** a fresh client in the `enam` DO. A parameterized query after `.describe()` takes 1 round trip instead of 2. With `.describe()` running in parallel with a 300 ms stand-in for the embedding call, the query adds about one round trip.
+    - **RL:** bursts past 5 per 10 s and 20 per 60 s, a second key, and a wait for the reset. `success:false` past the limit (record the slack); the second key is unaffected; counts reset after the period; Worker CPU p95 under 10 ms.
+    - **Sec:** a missing `Upgrade` header → 426 and a foreign `Origin` → 403, both in the Worker.
+    - **Survive:** a deploy while the hub is hibernated with 2 clients connected. The clients stay connected and the next broadcast runs the new code.
+    - **Billing:** the owner checks the dashboard after the deploy: no billing or card prompt.
+  - **Verify:** two Node `WebSocket` clients both receive the broadcast, and the rate-limit script shows a block (plus the probes above).
+  - **Done when:** results are in the ledger, ADR-0010 and ADR-0011. **If either asks for billing**, log it as `BLOCKER` and switch to the fallback (DO → 10-second polling; rate limiter → Postgres token bucket), and update this plan with the owner's approval.
 
 - [ ] **0.11 Spike F: bundle size** (the R2 check was done in 0.3)
   - **Goal:**
@@ -581,7 +620,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - Bindings `HYPERDRIVE` (cached) and `HYPERDRIVE_CACHE_DISABLED`, both created by the owner in the dashboard.
     - An app role created in SQL with DML-only grants; migrations run as the owner role.
   - **From 0.9 (ADR-0004, ADR-0010):**
-    - Two client shapes: per request in the Worker, and **held by the DO** (`idle_timeout` 5–10 s, reconnect on error) for retrieval.
+    - Two client shapes: per request in the Worker, and **turn-scoped in `ChatAgentDO`** (0.10 U3, ADR-0010): `max: 1`, `.describe()` the retrieval statement in parallel with the embedding call, `sql.end()` in a `finally` block, and `idle_timeout: 5` as a backstop. This replaces the 0.9 cross-turn held client: an open socket or a postgres.js timer (default `max_lifetime` 30–60 min) keeps a DO in memory and billed for up to 15 minutes.
     - Bind JSON as `${payload}::text::jsonb` or with `sql.json()`. A string bound to a jsonb-typed parameter is JSON-encoded a second time by postgres.js.
   - **Files:** `packages/db/{drizzle.config.ts,src/client.ts}`, `scripts/neon-branch.ts`.
   - **Verify:** `pnpm db:branch:create && pnpm db:ping && pnpm db:branch:delete`
@@ -669,6 +708,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.13 Realtime**
   - **Goal:** TenantHub DO (or the polling fallback from 0.10) and board live updates.
+  - **From 0.10 (U1, U2; ADR-0011):** TenantHub is its own broadcast-only class. The booking path calls its `publish` RPC in `ctx.waitUntil` with a thin event (`{type, id}`), and the board refetches the affected TanStack Query data, plus a full refetch on every (re)connect. Heartbeats use `setWebSocketAutoResponse`. The Worker checks `Upgrade` and `Origin` before forwarding.
   - **Verify:** an e2e test where two browser contexts both see a booking appear.
   - **Done when:** the update arrives within 2 seconds.
 
@@ -703,7 +743,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Goal:** RRF SQL (cosine plus `websearch_to_tsquery`) over the inherited scope, plus a catalog filter query.
   - **From 0.9:**
     - One statement, with the query vector bound directly in `ORDER BY` so HNSW stays usable. The spike's SQL is the starting point (`spikes/embed/src/db.ts` on the local spike branch).
-    - It runs in `ChatAgentDO` with the held client.
+    - It runs in `ChatAgentDO` with the turn-scoped client (0.10 U3): `.describe()` the hybrid statement while bge-m3 runs, so the query itself is one round trip. Re-verify the `.describe()` saving on the real hybrid query here.
     - `/api/warm` also runs one tiny HNSW query, because the first cold traversal after Neon wakes up took 2.1 s.
     - The 0.9 bake-off set saturated (every model 1.0), so make the golden set harder: paraphrases and hard negatives.
   - **Golden set:** 15 questions with expected chunk IDs.
@@ -722,7 +762,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - The approved tool runs *before* the follow-up model call. **Persist its result immediately** and stream it to the client even if the follow-up hop fails, so a completed booking is never discarded. Retry or fail over only the follow-up reply.
     - Run the loop in `ChatAgentDO` with `locationHint: "enam"`, and choose the DO granularity (per conversation, per sandbox tenant, or with TenantHub; ADR-0010).
     - ~~Measure DB round-trip latency from an `enam` DO to Neon in Frankfurt.~~ Done in 0.9: ~88 ms per round trip.
-    - **From 0.9 (owner guardrail):** confirm the DO-held postgres client (`idle_timeout` 5–10 s) lets idle DOs be evicted, so it doesn't burn the 13,000 GB-s/day duration allowance. Decide this together with DO granularity.
+    - **From 0.9/0.10 (owner guardrail, U3):** use the turn-scoped client, with `sql.end()` in a `finally` block and `idle_timeout: 5` as a backstop, so no socket or timer outlives a turn (including aborted or errored turns) and idle DOs aren't billed for duration (0.10 probe E). Decide DO granularity here.
   - **Verify:** `pnpm evals --mode=replay --cases=smoke` (after 3.10; until then, the integration test with a mock provider).
   - **Done when:** the stream is correct and events are persisted.
 
@@ -738,6 +778,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.8 Abuse guardrails**
   - **Goal:** Turnstile, rate limits, turn and input caps, budget breaker, IP HMAC with a daily salt.
+  - **From 0.10 (U5):** choose the hourly new-session cap mechanism (C2.5; the binding has no hourly period), and limit `/api/chat` per session with an IP-hash backstop.
   - **From 0.9 (ADR-0004):** the budget breaker counts embedding neurons (bge-m3 at 0.358 per 1,000 characters; it reports no `usage`) against the 10,000/day shared with GLM. Worst-case guest uploads (200 sandboxes × 3 × 20 KB) are about 4,300 neurons/day, so decide on a per-day upload-embedding cap (owner).
   - **Verify:** middleware tests plus a manual burst against a preview deploy.
   - **Done when:** each limit returns the documented error contract.

@@ -7,7 +7,7 @@
 
 - **Phase:** 0 — Foundations & risk spikes
 - **Last completed:** **0.9 Spike D: embeddings and vector retrieval** (2026-12-07; PASS; **bge-m3 chosen** by owner option A over the pre-set rule's pick; ADR-0004, ADR-0010). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. 0.9 is closed: `main` was pushed (`e34350a`, `e3e18e1`) and `orvix-spike-embed` deleted (2026-12-07). Waiting for the owner's go-ahead to start **0.10 Spike E: SQLite DO (WebSocket Hibernation) and Rate Limiting**.
+- **Active step:** **0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, and Rate Limiting** (started 2026-12-08). Owner approved U1–U5. The pre-use docs commit is on `main` (local, not pushed). The spike is being built on `spike/phase0`; the deploy of `orvix-spike-realtime` waits for the owner's OK.
 
 ## 2. Completed Steps
 
@@ -123,6 +123,25 @@
       - **Budget:** bge-m3 returns no `usage`. Calibrated at **0.358 neurons per 1,000 characters** from the dashboard (23.45 for 65,438 characters). Worst-case guest uploads are about 4,300 neurons/day, so a 3.8 budget-breaker / upload-cap decision is pending (owner).
       - Teardown: the owner ran `099_teardown.sql`; `orvix-spike-embed` is deleted after the push (asked together).
 
+14. **Step 0.10 (owner, 2026-12-08; PLAN 0.10, ADR-0010, new ADR-0011):**
+    - **Upgrades U1–U5 approved:**
+      - U1: `TenantHub` is its own broadcast-only DO class (`publish` over RPC).
+      - U2: hub rules: tags, attachments, auto-response heartbeat, `close()` in `webSocketClose`, thin events plus a refetch on reconnect, and the Worker's `Upgrade` (426) and `Origin` (403) checks.
+      - U3: a **turn-scoped** DB client in `ChatAgentDO` replaces the 0.9 cross-turn held client: `max: 1`, `.describe()` in parallel with the embedding call, **`sql.end()` in a `finally` block** (owner: aborted or errored turns must never leak sockets or timers), `idle_timeout: 5` as a backstop.
+      - U4: the spike deploys with `code_update_strategy: immediate`; production keeps the default `deferred`.
+      - U5: C2.5 corrected (the binding has periods of 10/60 s only). The hourly new-session cap mechanism is chosen in 3.8; `/api/chat` is limited per session with an IP-hash backstop.
+    - **Probes:** the 17-minute pin probe is skipped (U3 removes the pin). The deploy-survival probe is included.
+    - **ADRs:** realtime goes in a **new ADR-0011**; ADR-0010 is updated for U1 and U3.
+    - **Probe E pass bar (owner tweak):** the nothing-held, turn-scoped and `idle_timeout: 5` modes must be evicted by the 200 s check, while default options is still in memory at 200 s. The docs say a DO with nothing pending leaves memory after about 10 s, and the 70–140 s window applies only to non-hibernateable DOs; the spike records the earliest check that shows eviction.
+    - **Research (2026-12-07; ledger rows added before use):**
+      - DO lifecycle: an open outbound connection or a pending timer blocks hibernation, and each blocks eviction for up to 15 minutes, billed.
+      - postgres.js arms a `max_lifetime` timer (30–60 min) per connection.
+      - DO code updates are deferred by up to 300 s by default (the 0.9 stale-code finding).
+      - Hibernation API limits and message billing.
+      - Rate Limiting is per location, approximate, 10/60 s periods only; Free availability is undocumented.
+    - **Flexibility (owner):** improvise within $0 and 0 neurons, or pause and pitch if the Hibernation API, the Rate Limiting binding or `.describe()` surprises us.
+    - **Push plan:** `157564e`, this pre-use commit and the results commit are pushed together at the end of 0.10 (asking first).
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -183,13 +202,14 @@
 
 **Unverified items** (verify in the named step or spike, don't assume):
 - Groq's Dec 14 cut (third-party reports: 10 RPM / 100 RPD per model). No console banner as of 2026-12-06. Re-check the headers **on or after 2026-12-14**.
-- ~~Whether SQLite Durable Objects activate on Free with no card~~ done in 0.8 (no prompt). Still open: WebSocket Hibernation and the Rate Limiting binding (0.10). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
+- ~~Whether SQLite Durable Objects activate on Free with no card~~ done in 0.8 (no prompt). Still open: WebSocket Hibernation and the Rate Limiting binding (0.10, in progress). Hyperdrive opens with no card prompt; binding use is tested in 0.7.
 - ~~Tool calling on GLM and the Groq models, plus the Gemini low-thinking parameter~~ done in 0.8.
 - `gemini-3.8-flash` tool calling and 503 rate (0.8 got 4/4 × 503; re-check in 3.1).
 - Whether Gemini accepts calls from EEA data centres (a `weur` DO may land there; 0.8 only tested LHR).
 - DB round-trip latency from an `enam` DO to Neon in Frankfurt (3.3/3.5).
 - ~~Embedding model dimensions, neuron cost and latency~~ done in 0.9 (ledger, ADR-0004).
-- Whether a DO-held DB socket with `idle_timeout` 5–10 s lets an idle DO be evicted (owner caveat: open sockets may pin a DO for up to 15 minutes against the 13,000 GB-s/day duration allowance; 3.3/3.5).
+- Whether a DO-held DB socket with `idle_timeout` 5–10 s lets an idle DO be evicted (owner caveat). Docs now say an open socket or pending timer blocks eviction for up to 15 minutes; **folded into 0.10 (probe E)**, and U3 replaces the held client with a turn-scoped one.
+- The edge idle timeout for WebSockets (community: about 100 s; 0.10 probe H0b).
 - Better Auth anonymous-session CPU time on Workers Free.
 - ~~Workers AI neuron accounting~~ verified in 0.9: `usage` × rate matches the dashboard; bge-m3 has no `usage` (0.358 neurons per 1,000 characters).
 - Groq free-tier limits.
@@ -199,14 +219,17 @@
 
 ## 4. Exact Next Step
 
-**0.9 owner actions: closed (2026-12-07).** `e34350a` and `e3e18e1` were pushed to `origin/main`. `wrangler delete orvix-spike-embed` succeeded: the URL returns 404, and production `/api/health` still returns `{"ok":true}`. This bookkeeping commit is local and goes up with the next push.
+**0.10 in progress (2026-12-08).** Done: research, owner decisions (decision 14), and the pre-use docs commit on `main` (local; PLAN 0.10, C2.5, B2.11, 2.1, 2.13, 3.3, 3.5, 3.8; ADR-0010 revised; new ADR-0011; ledger rows; architecture, orchestration and security docs).
 
-**Owner-approved for 3.2:** the env var name **`EMBEDDING_MODEL`** (value `@cf/baai/bge-m3`) for the embedding model ID. Add it to `docs/env.md` before first use (CLAUDE.md: model IDs only from env/config).
+Next:
+1. Build `spikes/realtime/*` on `spike/phase0` (never pushed): Worker `orvix-spike-realtime`, `HubDO`, `EvictProbeDO` (`enam`), `RL_BURST`/`RL_CHAT`, the existing Hyperdrive config `orvix-spike-phase0`, and Node probe scripts.
+2. Run `pnpm verify` and `wrangler deploy --dry-run`.
+3. **Ask the owner before deploying** (a second deploy is needed mid-run for the Survive probe). The owner checks the dashboard for any billing prompt.
+4. Run probes H0, H0b, H1/H2, E, D, RL, Sec and Survive. Then the results commit (ledger, ADR-0010, ADR-0011, PLAN tick, PROGRESS).
+5. Ask before `wrangler delete orvix-spike-realtime`, then push `157564e` plus the 0.10 commits together (ask).
 
-**Scheduled re-check:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
+**Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**Open owner decision (by 3.8):** a per-day cap on guest-upload embeddings (worst case about 4,300 neurons/day with bge-m3, from the 10,000/day shared with GLM).
+**Open owner decisions:** a per-day cap on guest-upload embeddings (by 3.8; worst case about 4,300 neurons/day with bge-m3), and the hourly new-session cap mechanism (3.8, U5).
 
-**Next step: 0.10 Spike E: SQLite Durable Object (WebSocket Hibernation) and Rate Limiting** (`PLAN.md` Phase 0; on `spike/phase0`, never pushed). Start only with the owner's go-ahead:
-1. Research first: WebSocket Hibernation API, the Rate Limiting binding on Free, and Wrangler ≥ 4.36 config. Resolve versions with `pnpm view` (2-day rule) and raise any Recommended Upgrade.
-2. Consider folding in the 0.9 owner caveat: whether a DO holding an outbound DB socket (with `idle_timeout`) still gets evicted or hibernated when idle, since 0.10 already measures DO hibernation.
+**Owner-approved for 3.2:** the env var name **`EMBEDDING_MODEL`** (value `@cf/baai/bge-m3`). Add it to `docs/env.md` before first use.

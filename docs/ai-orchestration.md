@@ -37,7 +37,7 @@
 
 1. Middleware runs: rate limit, Turnstile (session start), turn cap of 12, input cap of 600 characters, budget.
 2. In `ChatAgentDO` (ADR-0010, 0.9), in parallel: load history, and embed the user message then run hybrid retrieval over the inherited scope.
-   - Retrieval uses the DO-held postgres client, which keeps prepared statements, so it's one round trip of about 88–106 ms to Neon.
+   - Retrieval uses a **turn-scoped** postgres client (0.10 U3, ADR-0010): `max: 1`; `.describe()` the hybrid statement in parallel with the bge-m3 call, so the query itself is one round trip of about 88 ms to Neon; `sql.end()` in a `finally` block, with `idle_timeout: 5` as a backstop. No socket or timer outlives the turn, so the DO can sleep and isn't billed for duration.
    - 0.9 measured retrieval at p50 435 ms in the DO vs 827 ms in a PK-colo Worker.
 3. **Hybrid SQL (RRF):**
    - Take the top 20 by cosine distance and the top 20 by `ts_rank_cd(tsv, websearch_to_tsquery(...))`.
