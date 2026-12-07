@@ -526,7 +526,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **R2:** the Rate Limiting binding let one call over the limit every time, so 3.8 either sets `limit` to N − 1 where exactness matters or documents the effective limit as N + 1 per location.
     - **2.13 test note:** the two browser contexts must share one guest session, because sandboxes are isolated.
 
-- [ ] **0.11 Spike F: bundle size and startup** (results recorded 2026-12-08: PASS; V2k minify adopted, lazy loading rejected. Ticked once CI is green with the new step) (the R2 check was done in 0.3)
+- [x] **0.11 Spike F: bundle size and startup** (done 2026-12-08: PASS; V2k minify adopted, lazy loading rejected; CI run `47927279721` green with `check:bundle` in 11 s) (the R2 check was done in 0.3)
   - **Goal:**
     - `pnpm check:bundle` (`apps/platform/scripts/check-bundle-size.ts`, run through `turbo run check:bundle`) asserts the Worker upload meets:
       - our own budgets: **3 MiB compressed** (owner decision R3, 2026-12-06) and **400 ms startup** on the local profile (owner, 2026-12-08; an initial gate, tightened or adjusted once Spike F gives the local vs Cloudflare ratio and CI has run on `ubuntu-latest`);
@@ -588,6 +588,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Gate (U2, U8, U9):** `pnpm check:bundle` matched Wrangler's line exactly in all 11 runs (3 on the hello Worker, 7 spike builds, 1 after minify); planted over-budget runs exit 1, a missing build exits 2; about 16 s locally for 5 startup runs.
     - **For later steps:** runtime `Error.stack` is never remapped (only tail and Workers Logs exceptions are), so code that stores errors (for example `agent_events.error_code` in 3.5) keeps `err.message` plus a code and relies on the platform for stacks.
   - **Approved after the results (owner, 2026-12-08):** V2k adopted on `main`; static imports kept; the 400 ms local budget kept. Deleting `orvix-spike-bundle` and pushing `main` are asked for together, so the first CI run's `check:bundle` wall time can be checked (5 → 3 runs if slow).
+  - **Closed (owner-approved, 2026-12-08):** `orvix-spike-bundle` deleted (URL 404, production `/api/health` 200); `main` pushed. CI run `47927279721` green: job 44 s (was 25 s), `check:bundle` step **11 s** with 5 startup runs on `ubuntu-latest` (local profile median 12.0 ms; sizes 21.83 / 8.34 KiB, matching Wrangler), so no repeat-count tuning.
 
 - [ ] **0.12 Phase 0 gate**
   - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0010 (Accepted or Revised), update the ledger, and summarize.
