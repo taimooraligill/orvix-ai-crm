@@ -66,4 +66,4 @@
   - **Sec:** missing `Upgrade` → 426 and `Origin: https://evil.example` → 403, both from the Worker; the allowed origin → 101.
   - **Survive:** a deploy (`SPIKE_VERSION` v1 → v2) while the hub was hibernated with 2 heartbeating clients: no client saw a close, and the next `publish` ran v2 on a new instance and reached both.
   - **CPU (tail):** Worker `/ws` and `/publish` max 1 ms; DO `publish` ≤ 1 ms, upgrade ≤ 7 ms (including a DB connect in H1/H2), close events 0 ms.
-- Results are on the local `spike/phase0` branch (`spikes/realtime/results/`, never pushed).
+- Results (`spikes/realtime/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed).

@@ -14,7 +14,7 @@ Use the Neon Free plan, reached from the Worker through **Cloudflare Hyperdrive*
 | Option | Why not |
 |---|---|
 | Neon `neon-http` | No interactive transactions |
-| Neon `neon-serverless` (WebSocket Pool) | Works, but needs a pool per request with careful cleanup. **Fallback** if Hyperdrive fails the no-card check |
+| Neon `neon-serverless` (WebSocket Pool) | Works, but needs a pool per request with careful cleanup. It was the fallback if Hyperdrive failed the no-card check; not needed, because Hyperdrive activated with no card (0.7) |
 | Supabase Free | Pauses after inactivity (owner's explicit exclusion) |
 | Cloudflare D1 | No pgvector or exclusion constraints; weaker portfolio story for client work |
 
@@ -31,11 +31,11 @@ Step 0.7 spike: connect through Hyperdrive, run an interactive transaction, and 
 
 ### Step 0.7 result (2026-12-07): PASS
 
-**Setup** (throwaway; deleted after 0.6):
+**Setup** (throwaway; it served 0.6, 0.9 and 0.10 too, and was deleted in the 0.12 teardown):
 - Worker `orvix-spike-db`, version `3de54668-243c-4d76-bb68-855d01fe49a7`, compatibility date 2026-12-06 with **no compatibility flags**.
 - Hyperdrive config `orvix-spike-phase0` (`325df80376d34ee29e5c19120ac18023`), caching disabled, created in the dashboard. No card was asked for.
 - It connects to Neon branch `spike-phase0` (`aws-eu-central-1`, PG 18.7) as role `hyperdrive_user` over the direct connection with `sslmode=require`.
-- The spike code lives only on the local, never-pushed `spike/phase0` git branch.
+- The spike code lived only on the local, never-pushed `spike/phase0` git branch. In 0.12 it was archived to the local git bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` and the branch was deleted.
 
 | Check (same for `postgres` 3.4.10 and 4.2.0) | Result |
 |---|---|

@@ -1,6 +1,6 @@
 # ADR-0007: Host on Cloudflare Workers (`*.workers.dev`), not Vercel Hobby
 
-- **Status:** Accepted
+- **Status:** Accepted (verified in steps 0.3 and 0.4)
 - **Date:** 2026-12-06
 - **Plan step:** 0.0
 
@@ -25,3 +25,5 @@ Host on Cloudflare Workers Free at `*.workers.dev` with a **public** GitHub repo
 
 ## Verification
 Step 0.4: deploy to workers.dev. Step 0.3: confirm the Cloudflare account was created without a payment method.
+- **0.3 (2026-12-06): PASS.** The existing Cloudflare account has no payment method, and Workers, Workers AI, Hyperdrive and Turnstile opened with no card prompt (ledger, activation log).
+- **0.4 (2026-12-06): PASS.** The Worker is live at `https://orvix-ai-crm.taimoorali.workers.dev` with no billing prompt (ADR-0001). Phase 0 later ran Durable Objects, Hyperdrive, the Rate Limiting binding and AI Gateway on the same free account, also with no card.

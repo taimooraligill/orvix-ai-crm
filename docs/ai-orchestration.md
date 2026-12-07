@@ -54,6 +54,58 @@
 6. **Stream parts:** text, citation markers, tool results rendered as UI parts (property cards, slot picker), and approval requests.
 7. **`ctx.waitUntil`:** validate and strip citations, persist messages and `agent_events`, bump `usage_counters`, and run milestone hooks.
 
+## Hybrid SQL reference (from the 0.9 spike)
+
+Copied verbatim in 0.12 from `hybridSearch` in `spikes/embed/src/db.ts` (now in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`). It's a postgres.js tagged template. 0.9 measured it at about 106 ms for one round trip from the `enam` DO (ADR-0004, ADR-0010). Step 3.3 starts from it.
+
+```ts
+// One-statement hybrid retrieval: top-20 cosine and top-20 full-text, fused with
+// Reciprocal Rank Fusion (k = 60). The query vector is a bound parameter directly in
+// ORDER BY, so the HNSW index stays usable.
+q<Hit[]>`
+  WITH vec AS MATERIALIZED (
+    SELECT pk, row_number() OVER (ORDER BY d) AS r
+    FROM (
+      SELECT pk, embedding <=> ${vec}::halfvec AS d
+      FROM ${q(table)}
+      WHERE model = ${model}
+        AND tenant_id = ANY(string_to_array(${scopeCsv}, ',')::uuid[])
+      ORDER BY d
+      LIMIT 20
+    ) s
+  ),
+  fts AS MATERIALIZED (
+    SELECT pk, row_number() OVER (ORDER BY rank DESC) AS r
+    FROM (
+      SELECT pk, ts_rank_cd(tsv, query) AS rank
+      FROM ${q(table)}, websearch_to_tsquery('english', ${text}) AS query
+      WHERE model = ${model}
+        AND tenant_id = ANY(string_to_array(${scopeCsv}, ',')::uuid[])
+        AND tsv @@ query
+      ORDER BY rank DESC
+      LIMIT 20
+    ) s
+  ),
+  fused AS (
+    SELECT coalesce(vec.pk, fts.pk) AS pk,
+           coalesce(1.0 / (60 + vec.r), 0) + coalesce(1.0 / (60 + fts.r), 0) AS score,
+           vec.r AS vec_rank,
+           fts.r AS fts_rank
+    FROM vec FULL OUTER JOIN fts ON vec.pk = fts.pk
+  )
+  SELECT c.doc_id, c.tenant_id::text AS tenant_id, f.score::float8 AS score,
+         f.vec_rank::int AS vec_rank, f.fts_rank::int AS fts_rank
+  FROM fused f JOIN ${q(table)} c ON c.pk = f.pk
+  ORDER BY f.score DESC
+  LIMIT ${k}`;
+```
+
+Notes for 3.3:
+- **Spike names:** table `spike_chunks_1024` (C2.1: `chunks`), `pk` (`id`), `model` (`embedding_model`), `doc_id` (`document_id`). `scopeCsv` is the sandbox and parent tenant IDs. The vector and the tenant list are sent as text with explicit casts (`::halfvec`, `::uuid[]`).
+- **Not in the spike:** the `tenant_overrides` hidden-row exclusion of the inherited scope (`docs/data-model.md`, read rule). Add it to both CTEs, and re-check that HNSW is still used (`EXPLAIN`).
+- **Prerequisites (0.9, ADR-0004):** the role-level `hnsw.iterative_scan = relaxed_order` default on the app role. A pure vector search uses the pgvector README's `MATERIALIZED` CTE re-sort (`ORDER BY distance + 0`).
+- **Turn shape (0.10):** `.describe()` this statement in parallel with the bge-m3 call on the turn-scoped client, so the query itself is one round trip.
+
 ## Tools (I/O schemas live in `packages/contracts`)
 
 | Tool | Writes? | Notes |
@@ -74,7 +126,7 @@
 ## Lead extraction
 
 - **Always on, at no LLM cost:** regex for email and phone.
-- **At milestones** (booking confirmed, or 3 minutes idle): one `generateObject` call with the vertical's `qualification` Zod schema, routed to the fallback provider to save primary quota.
+- **At milestones** (booking confirmed, or 3 minutes idle): one `generateText` call with `output: Output.object({ schema })` (the vertical's `qualification` Zod schema; read `result.output`), routed to the fallback provider to save primary quota. `generateObject` is `@deprecated` in AI SDK 7 (0.12, U2).
 - Then upsert the lead (stage, score) and broadcast through TenantHub.
 
 ## Replay mode

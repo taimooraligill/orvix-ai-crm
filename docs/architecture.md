@@ -44,7 +44,7 @@ packages/core ─► (nothing — pure TypeScript, no IO)
 packages/contracts ─► zod only
 ```
 
-Lint rules or TypeScript project references enforce this direction (set up in Phase 0, step 0.2).
+This direction isn't enforced yet: as of 0.12 no internal package depends on another, and the packages have no project references. A check (a lint rule or a test over the packages' `dependencies`) is proposed to the owner when the first cross-package import lands (PLAN 1.2/1.3).
 
 ## Key flows
 

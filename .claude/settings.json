@@ -28,7 +28,15 @@
       "Bash(gh pr merge:*)",
       "Bash(pnpm evals --mode=live:*)",
       "Bash(pnpm db:branch:*)",
-      "Bash(pnpm seed:*)"
+      "Bash(pnpm seed:*)",
+      "Bash(wrangler delete:*)",
+      "Bash(pnpm wrangler delete:*)",
+      "Bash(npx wrangler delete:*)",
+      "Bash(wrangler hyperdrive delete:*)",
+      "Bash(pnpm wrangler hyperdrive delete:*)",
+      "Bash(npx wrangler hyperdrive delete:*)",
+      "Bash(git branch -D:*)",
+      "Bash(git clean:*)"
     ],
     "deny": [
       "Read(./.dev.vars)",

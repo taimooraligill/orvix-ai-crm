@@ -31,7 +31,7 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
 ## Alternatives considered
 | Option | Why not |
 |---|---|
-| Next.js via OpenNext | Bundle often exceeds the Free size limit; SSR CPU per request; heavier framework coupling |
+| Next.js via OpenNext | Much larger bundle and slower startup against our own 3 MiB gzip / 400 ms budgets (the platform has had no compressed limit since 2026-09-04, only 64 MiB and 1 s); SSR CPU per request; heavier framework coupling |
 | TanStack Start | SSR on every request eats the 10 ms budget; thinner Workers track record. Revisit for v2 |
 | Cloudflare Pages + Functions | Legacy path; Workers + Static Assets is the current recommendation |
 
@@ -69,4 +69,4 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
   - **Cold requests:** 2–6 ms CPU on the first request of a new version, 0 ms warm, with 68–192 ms startup, so startup isn't charged to the 10 ms request CPU.
   - **Bundle make-up:** no duplicate versions; largest are `@ai-sdk/google`, `ai`, `better-auth` (+ core), zod, `@ai-sdk/provider-utils` and `@ai-sdk/gateway` (135 KiB unminified, pulled in by `ai` although we don't use it).
   - **Runtime `Error.stack` isn't remapped;** only tail and Workers Logs exceptions are. Stored errors keep `err.message` plus a code.
-  - **Gate:** `pnpm check:bundle` (U2, U3, U6, U8, U9) matched Wrangler's sizes in all 11 runs and runs in CI and before every deploy. First CI run (`47927279721`, `ubuntu-latest`): green, `check:bundle` 11 s, hello Worker 21.83 / 8.34 KiB, local startup median 12.0 ms. `orvix-spike-bundle` was deleted after the results. Results are on the local `spike/phase0` branch (`spikes/bundle/results/`, never pushed).
+  - **Gate:** `pnpm check:bundle` (U2, U3, U6, U8, U9) matched Wrangler's sizes in all 11 runs and runs in CI and before every deploy. First CI run (`47927279721`, `ubuntu-latest`): green, `check:bundle` 11 s, hello Worker 21.83 / 8.34 KiB, local startup median 12.0 ms. `orvix-spike-bundle` was deleted after the results. Results (`spikes/bundle/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed). The raw tail captures were never committed and were discarded in 0.12.

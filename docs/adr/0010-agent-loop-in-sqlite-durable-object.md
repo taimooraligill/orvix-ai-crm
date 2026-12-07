@@ -48,7 +48,7 @@
 | Cut Worker CPU (hide reasoning, cache schemas, one step per HTTP request, non-streaming tool steps) | Fixed cost alone is about 15–18 ms per two-step turn; fragile at best |
 | Workers Paid ($5/month, 5 min CPU) | Breaks the $0 rule. It's the documented escape for paid client deployments, not for the demo |
 | DO without a `locationHint` | Placement follows the first caller; HKG blocks Gemini |
-| `locationHint: "weur"` (near Neon in Frankfurt) | Gemini worked from LHR, but a `weur` hint can also land in an EEA data centre, which 0.8 didn't test. Revisit when DB latency is measured |
+| `locationHint: "weur"` (near Neon in Frankfurt) | Gemini worked from LHR, but a `weur` hint can also land in an EEA data centre, which 0.8 didn't test. DB latency from `enam` is now measured (~88–95 ms per round trip, 0.9/0.10), and the turn-scoped client keeps a turn to about one query round trip. Revisit in 3.5 only if that becomes a bottleneck, and test Gemini from an EEA landing first |
 | Cross-turn held DB client with `idle_timeout` 5–10 s (0.9 design) | It pins the DO while the socket is open, and with defaults up to 15 minutes per idle period. A short idle timeout loses the prepared statements before the next turn anyway. Replaced by the turn-scoped client (0.10 U3) |
 | `createAI` built-in `fallback` | Would route Gemini and Groq through AI Gateway (a new service in the path); our router already fails over before the first chunk |
 
@@ -59,7 +59,7 @@
   - The deploy with the `new_sqlite_classes` migration showed no billing or card prompt.
 - **Negative:**
   - DO free quotas apply: 100,000 requests/day and 13,000 GB-s/day of duration (ledger), and a streaming turn holds the DO for its wall time (1–9 s).
-  - An `enam` DO is one transatlantic round trip from Neon in Frankfurt: **~88 ms per round trip measured in 0.9** (EWR), versus ~280 ms from a Pakistan-colo Worker. Keep DB round trips per turn low (pre-retrieval in one statement, the held client).
+  - An `enam` DO is one transatlantic round trip from Neon in Frankfurt: **~88 ms per round trip measured in 0.9** (EWR), versus ~280 ms from a Pakistan-colo Worker. Keep DB round trips per turn low (pre-retrieval in one statement; the turn-scoped client with `.describe()` running in parallel with the embedding call, 0.10 U3).
   - **Deploys:** after a deploy, the DO kept running the previous code for more than 60 s (0.9), while the Worker switched within seconds. This is the documented default: DO code updates are `deferred` by up to 300 s ([code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/)). Production keeps `deferred` so in-flight turns finish; spikes deploy with `immediate` (0.10 U4). Version-gate DO behaviour changes.
   - The visitor's `request.cf.country` must be passed from the Worker to the DO explicitly, for the EEA/CH/UK chain (ADR-0009). Inside the DO the request isn't the visitor's.
   - `wrangler tail` drops many DO events (sampling): 0.8 captured 10 of about 29 at first. Use Workers Logs for complete numbers.
@@ -73,17 +73,17 @@
   - All captured events `ok`, 0 exceptions, no Error 1102.
   - `/where` from the DO (via `1.1.1.1/cdn-cgi/trace`): default and `apac` HKG, `enam` ORD, `weur` LHR.
   - SQLite `turns` row count increased on every turn.
-- Results are on the local `spike/phase0` branch (`spikes/ai/results/`, never pushed).
+- Results (`spikes/ai/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed).
 - **0.9 (2026-12-07), Worker `orvix-spike-embed`, versions `5371f167` … `aed31116`, DO `EmbedProbeDO` (`locationHint: "enam"`, ran in **EWR**):**
   - `SELECT 1` round trips to Neon (Frankfurt) through Hyperdrive: DO **~88 ms**; Worker (LHE) **~280 ms**. The first query on a fresh client adds connection setup (DO ~10 ms, Worker up to ~1.2 s cold).
   - Parameterized statements: 2 round trips the first time on a client, 1 after. A DO-held client stayed at 1 round trip across requests (DO ~94 ms, ~106 ms for the hybrid query).
   - Retrieval (bge-m3 embedding + hybrid SQL) p50: DO 435 ms / max 620 ms; Worker 827 ms / max 1,403 ms.
   - CPU: DO `/search` p50 4 / p95 6 ms; outer Worker 0 ms when forwarding; bake-off 36–46 ms and scale test 42 ms in the DO. All 455 events `ok`.
-- Results are on the local `spike/phase0` branch (`spikes/embed/results/`, never pushed).
+- Results (`spikes/embed/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed).
 - **0.10 (2026-12-08), Worker `orvix-spike-realtime`, versions `45ea1d58` and `0c8ff186`, DO `EvictProbeDO` (`locationHint: "enam"`, ran in **MIA**):**
   - **Eviction (probe E, 2 runs, a fresh DO per cell, checked once):** modes "nothing held", turn-scoped client with `sql.end()` in `finally`, and `idle_timeout: 5` were all evicted at every check (20, 45, 100 and 200 s). A held client with postgres.js defaults was still in memory at 20, 45, 100 and 200 s, in both runs.
   - **Billed window (tail wall time per setup call):** nothing held 0.3–0.6 s; turn-scoped 0.4–0.8 s; `idle_timeout: 5` 5.1–5.2 s; default options 20.8–200.8 s, i.e. until the probe released the client.
   - **Round trips (probe D, 10 iterations):** `SELECT 1` ~96 ms; a cold parameterized query 192 ms; after a sequential `.describe()` (92 ms) still 183 ms; open-only in parallel with 300 ms then the query: 493 ms total; `.describe()` in parallel: query **95 ms**, 395 ms total.
   - **Errors:** 1 setup (`idle_timeout: 5` mode) was canceled after 12.3 s (DO CPU 22 ms), and the Worker returned `Network connection lost.` after 19.6 s. The owner's Observability view shows the same single error at 19:27 UTC.
   - CPU: DO setup ≤ 22 ms, probe ≤ 2 ms; describe probe 57–72 ms (20 connections per call). Outer Worker max 1 ms.
-- Results are on the local `spike/phase0` branch (`spikes/realtime/results/`, never pushed).
+- Results (`spikes/realtime/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed).

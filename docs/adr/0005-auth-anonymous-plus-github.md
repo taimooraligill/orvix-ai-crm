@@ -32,7 +32,7 @@ Step 0.6: p95 CPU time for creating and reading an anonymous session is under 10
 
 ### Step 0.6 result (2026-12-07): PASS at the boundary (owner-accepted)
 
-**Setup** (throwaway; on the local, never-pushed `spike/phase0` git branch):
+**Setup** (throwaway; the code was on the local, never-pushed `spike/phase0` git branch, archived in 0.12 to the local bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`):
 - Worker `orvix-spike-auth`: iteration 1 was version `7a2f6485`, iteration 2 `d00b886f`.
 - `better-auth` **1.7.29**, imported from `better-auth/minimal`, with `drizzle-orm` 0.45.4 and `postgres` 3.4.10.
 - Hyperdrive `325df803…` (cache off) to Neon `spike-phase0`, as least-privilege `hyperdrive_user`, with **no compatibility flags**.

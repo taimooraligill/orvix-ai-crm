@@ -77,7 +77,7 @@ The agent qualifies leads and books slots with grounded, cited answers. Double-b
   - Never push throwaway `spike/` branches.
 - Never force-push. Never `rm -rf`.
 
-## Commands (created during Phase 0; if one is missing, stop and report)
+## Commands (each is created by its PLAN step; if a step needs one that's missing, stop and report)
 ```
 pnpm verify            # biome check + tsc -b + vitest (the default gate)
 pnpm verify:fast       # typecheck + affected unit tests (Stop hook)

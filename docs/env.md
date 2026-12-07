@@ -19,9 +19,13 @@
 
 When every entry in the chain fails, the router serves **Replay** (always labelled; ADR-0006).
 
-**Planned (each is added in its own step, not before):**
-- Hyperdrive and AI bindings (0.4/0.7).
+**Planned (each is added in its own step, not before).** As of 0.12 the production Worker has no secrets and no bindings beyond static assets; the spike Workers that held spike-only values were deleted.
+- Hyperdrive bindings `HYPERDRIVE` (cached) and `HYPERDRIVE_CACHE_DISABLED` (2.1; ADR-0002). The configs are created by the owner in the dashboard.
+- `NEON_API_KEY` for branch scripts and CI (2.1/2.7). It's a GitHub Actions secret, set by the owner.
 - Slot-token HMAC secret (2.5).
 - GitHub OAuth client ID and secret (2.9).
-- Turnstile secret and the daily IP-hash salt (3.8).
-- `NEON_API_KEY` for branch scripts and CI (2.1/2.7). It's a GitHub Actions secret, set by the owner.
+- The `TenantHub` Durable Object binding (2.13; ADR-0011).
+- The Workers AI binding (3.1 router via `createAI`, 3.2 embeddings) and the `ChatAgentDO` Durable Object binding (3.5; ADR-0010).
+- `EMBEDDING_MODEL` (var, 3.2): the name is owner-approved (2026-12-07), value `@cf/baai/bge-m3` (ADR-0004).
+- Rate Limiting bindings, the Turnstile secret and the daily IP-hash salt (3.8).
+- Binding names not given here are chosen in their steps.

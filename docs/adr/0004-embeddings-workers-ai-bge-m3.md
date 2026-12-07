@@ -51,7 +51,7 @@ New since 2026-12-06 (0.9 research):
 - **Neutral:** `halfvec(1024)` is 2,056 bytes per vector, trivial at demo scale.
 
 ## Verification
-**Step 0.9 (2026-12-07):** Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`), Neon branch `spike-phase0`, pgvector 0.8.7. Results are on the local `spike/phase0` branch (`spikes/embed/results/`, never pushed).
+**Step 0.9 (2026-12-07):** Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`), Neon branch `spike-phase0`, pgvector 0.8.7. Results (`spikes/embed/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed). The query SQL is copied into `docs/ai-orchestration.md` → "Hybrid SQL reference".
 
 - **Bake-off:** synthetic real-estate corpus, 38 chunks over 3 tenants, 12 queries including Spanish and Urdu, exact search.
 

@@ -7,7 +7,7 @@
 
 - **Phase:** 0 — Foundations & risk spikes
 - **Last completed:** **0.11 Spike F: bundle size and startup** (2026-12-08; PASS; V2k minify with keepNames adopted, lazy loading rejected; `pnpm check:bundle` gate in CI; ADR-0001). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. 0.11 is closed: `orvix-spike-bundle` deleted (URL 404, production `/api/health` 200), `main` pushed, CI run `47927279721` green. Waiting for the owner's go-ahead to start **0.12 Phase 0 gate**.
+- **Active step:** **0.12 Phase 0 gate** (started 2026-12-08). The audit was approved with U1–U4. The docs commit is done; steps 1–4 (docs, archive bundle, both spike Workers, Hyperdrive config) are batch-approved. The owner runs step 5 (Neon branch) and step 6 (dashboard sweep) before steps 7–9 are approved.
 
 ## 2. Completed Steps
 
@@ -172,6 +172,25 @@
     - **Findings:** startup isn't charged to request CPU (cold 2–6 ms); the lazy chunk resolves live in `ChatAgentDO`; runtime `Error.stack` is never remapped (store `err.message` + a code, PLAN 3.5); `@ai-sdk/gateway` (135 KiB unminified) comes with `ai` although unused; the local startup profile over-predicts lazy-loading gains.
     - **Closed (owner-approved together):** `orvix-spike-bundle` deleted (URL 404 with error 1042; production `/api/health` 200; the same harmless Container-apps warning as in 0.9/0.10). `main` pushed (`ae614ac`, `69244a3`, `cad3bab`, `e485fa1`). CI run `47927279721` green: job 44 s (was 25 s), `check:bundle` 11 s, so the repeat count stays at 5. The closing commit was pushed with the owner's approval.
 
+18. **Step 0.12 (owner, 2026-12-08; PLAN 0.12):**
+    - **Audit (read-only):** no ADR is Proposed or under revision. Stale text was fixed:
+      - PLAN B1 chain order, the C2 bindings, the 0.12 text, 3.1 (the `core-js-pure` install note) and 3.3 (the SQL pointer);
+      - ADRs 0001–0005, 0007, 0008, 0010 and 0011;
+      - the ledger (`→ 0.7` scale-to-zero pointer, rows without a step, Hyperdrive date and connection limit, activation log);
+      - `docs/env.md` (planned bindings), `docs/architecture.md` (package boundaries aren't enforced yet) and the `CLAUDE.md` Commands heading.
+    - **Inventory before the teardown:**
+      - Workers `orvix-ai-crm` (1 deployment, the 0.4 build; 0 secrets), `orvix-spike-db` (`3de54668`; 0 secrets) and `orvix-spike-auth` (`d00b886f`; `BETTER_AUTH_SECRET`), both bound to Hyperdrive `325df803…`.
+      - `orvix-spike-ai`, `-embed`, `-realtime` and `-bundle` → 10007.
+      - `orvix-spike-phase0` is the account's only Hyperdrive config.
+      - `origin` has only `main`, and `main` has no branch protection (a required `verify` check stays optional, owner).
+    - **U1 (approved):** archive `spike/phase0` to `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify`) before deleting it. The ADR results pointers name the bundle. The hybrid RRF SQL is copied into `docs/ai-orchestration.md` for 3.3.
+    - **U2 (approved):** lead extraction uses `generateText` + `output: Output.object(…)` (`result.output`). `generateObject` is `@deprecated` in the installed `ai` 7.1.1 types.
+    - **U3 (approved):** `ask` rules for `wrangler delete`, `wrangler hyperdrive delete` (bare/`pnpm`/`npx`), `git branch -D` and `git clean`. Prefix rules don't match an absolute-path binary (`…/node_modules/.bin/wrangler`), so this session's teardown relies on the owner's explicit batch approval.
+    - **U4 (approved in principle):** redeploy `orvix-ai-crm` with `pnpm deploy:platform` at step 8, asking right before it.
+    - **Part E question 4:** the agency brand is **Orvix Systems**, with a minimal SVG monogram/wordmark placeholder logo in 1.1.
+    - **Cleanup method:** `gio trash spikes` (recoverable), never `rm -rf`. Hyperdrive is deleted by Claude with `wrangler hyperdrive delete` right after both spike Workers.
+    - **Batch approval:** steps 1–4 run in sequence. Then pause for the owner's Neon delete and dashboard sweep (steps 5–6) before steps 7–9.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -186,12 +205,7 @@
 - Set `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` for non-interactive runs.
 - **Versions pinned at 0.1:** `@biomejs/biome` 2.6.10 and `turbo` 2.11.13. turbo 2.11.14 was published 2026-12-06, which is inside the 2-day `minimumReleaseAge`.
 - **Versions pinned at 0.2 (catalog):** `typescript` 7.0.2, `vitest` 5.1.2, `@types/node` 22.20.7.
-- **Versions tested in the 0.2 compatibility test, not yet installed in the repo:**
-  - vite 8.4.1 and wrangler 4.171.0;
-  - `@cloudflare/vite-plugin` 1.72.0 (1.72.1, published 2026-12-04, was inside the release-age window);
-  - drizzle-kit 0.31.11 and drizzle-orm 0.45.4;
-  - tsx 4.23.15.
-  Re-resolve each with `pnpm view` when its step installs it.
+- **Versions tested in the 0.2 compatibility test:** vite 8.4.1, wrangler 4.171.0 and `@cloudflare/vite-plugin` (1.72.1 installed in 0.4), and tsx 4.23.15 (installed in 0.11) are now in the repo. **Still not installed:** drizzle-kit 0.31.11 and drizzle-orm 0.45.4. Re-resolve them with `pnpm view` when 2.1 installs them.
 - drizzle-kit 0.31.11 pulls in deprecated sub-dependencies (`@esbuild-kit/*`). Recheck at step 2.1.
 - The local git identity is configured globally. Commits use it as-is.
 - **CI vs local Node:** CI resolves `.nvmrc` `22` to the newest patch (v22.23.5 on 2026-12-06); local is v22.14.0. Both satisfy `engines >=22.14`.
@@ -263,13 +277,18 @@
 
 ## 4. Exact Next Step
 
-**0.11 closed (2026-12-08).** Results are in PLAN 0.11, ADR-0001 and the ledger. `orvix-spike-bundle` is deleted, `main` is pushed, and CI run `47927279721` is green with the new `check:bundle` step (11 s).
+**0.12 Phase 0 gate in progress (2026-12-08).** The order is in PLAN 0.12 → "Teardown order":
+1. ✅ Docs commit (ADRs, ledger, PLAN, env, architecture, orchestration SQL, `CLAUDE.md`, U3 ask rules).
+2. U1 archive bundle + `git bundle verify`.
+3. Delete `orvix-spike-db` and `orvix-spike-auth` (`--dry-run` first, explicit names, from the scratchpad). Verify 10007 / 404, `BETTER_AUTH_SECRET` gone, production `/api/health` 200.
+4. `wrangler hyperdrive delete 325df80376d34ee29e5c19120ac18023`; `wrangler hyperdrive list` empty.
+5. **Owner:** delete Neon branch `spike-phase0` (check for child branches first) and confirm the production branch has no `hyperdrive_user` role.
+6. **Owner:** dashboard sweep (Workers list only `orvix-ai-crm`; no DO namespaces; AI Gateway `default` kept).
+7. Local: `git branch -D spike/phase0`, `gio trash spikes`, `pnpm install --frozen-lockfile`, `git status` clean.
+8. U4: `pnpm deploy:platform` (ask right before).
+9. Exit checks (`pnpm verify` once with the cache bypassed, `check:bundle`, CI green), the closing commit, then push (ask). Done when the owner approves the start of Phase 1.
 
-**Next step: 0.12 Phase 0 gate** (`PLAN.md` Phase 0). Start only with the owner's go-ahead:
-1. Research first, and raise any Recommended Upgrade.
-2. Finalize ADRs 0001–0011 (Accepted or Revised) and the ledger; summarize Phase 0.
-3. Teardown, asking first: Workers `orvix-spike-db` and `orvix-spike-auth` (`wrangler delete`, explicit name, from a directory without `wrangler.jsonc`); Hyperdrive config `orvix-spike-phase0` and Neon branch `spike-phase0` (owner, dashboards); keep AI Gateway `default`. Delete the local `spike/phase0` branch, and clean up the untracked `spikes/` leftovers on `main` (build output, `.wrangler`, raw tail captures) without `rm -rf`.
-4. Verify: `pnpm verify`; CI green. Done when the owner approves the start of Phase 1.
+Steps 1–4 are batch-approved; pause after 4. Steps 7–9 need the owner's approval after 5–6.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 

@@ -1,6 +1,6 @@
 # ADR-0003: Prevent double-booking with a Postgres exclusion constraint and HMAC slot tokens
 
-- **Status:** Accepted, revised 2026-12-06 to scope by tenant (pending verification in steps 0.7, 2.7, and 2.10)
+- **Status:** Accepted, revised 2026-12-06 to scope by tenant (verified in step 0.7; pending in steps 2.7 and 2.10)
 - **Date:** 2026-12-06
 - **Plan step:** 2.6, 2.7, 2.10
 

@@ -62,7 +62,7 @@
 | Neon `neon-http` driver | Can't run interactive transactions | Hyperdrive + `postgres` (postgres.js 3.4.10). No compatibility flag is needed with dates on or after 2026-08-04. A cache-disabled Hyperdrive config serves booking, availability and auth reads (verified in 0.7). |
 | "Neon doesn't pause" | Free compute scales to zero after 5 minutes of idle, and this can't be disabled. A keep-warm cron would use up the CU-hours. | Warm on intent: the landing page calls `GET /api/warm` on load. Never run a keep-warm cron. |
 | Better Auth email/password | JS scrypt hashing can exceed the 10 ms CPU limit per request on Workers Free | No passwords. Anonymous plugin for guests, GitHub OAuth for the owner. |
-| Gemini as the only LLM | Free-tier limits are per project, shown only in AI Studio, and change without notice. **The free tier may not serve users in the EEA, CH or UK** (Gemini terms). | Provider chain (ADR-0009): `gemini-3.8-flash` → `gemini-3.5-flash-lite` → Groq `gpt-oss-120b` → `gpt-oss-20b` → Workers AI `glm-4.7-flash` → Replay. EEA/CH/UK visitors skip Gemini. Model IDs come from env/config only (verified in 0.3; see the ledger). |
+| Gemini as the only LLM | Free-tier limits are per project, shown only in AI Studio, and change without notice. **The free tier may not serve users in the EEA, CH or UK** (Gemini terms). | Provider chain (ADR-0009; order revised in 0.8): `gemini-3.5-flash-lite` → `gemini-3.8-flash` → Groq `gpt-oss-120b` → `gpt-oss-20b` → Workers AI `glm-4.7-flash` → Replay. EEA/CH/UK visitors skip Gemini. Model IDs come from env/config only (verified in 0.3; see the ledger). |
 | Gemini embeddings | Share the chat quota; embeddings can't fall back across models; the free tier can't serve EEA/CH/UK users | Workers AI bge-m3 (0.9 bake-off; ADR-0004). Store `embedding_model` per chunk; a model change means a re-index job. |
 | "Deterministic tool-calling" | LLMs are not deterministic | A deterministic *tool layer*: Zod arguments, HMAC slot tokens, session-derived authorization, idempotency keys, human approval before writes |
 | Vercel Hobby (owner asked) | Hobby is personal, non-commercial use only; an agency demo is commercial | Stay on Cloudflare. Hono and the AI SDK stay portable to Vercel **Pro** for paying clients (ADR-0007). |
@@ -74,7 +74,7 @@
 3. **Human-in-the-loop writes.** `book_appointment` and `reschedule_or_cancel` require approval. The UI shows a confirmation card, and the visitor's click executes the write.
 4. **Pre-retrieval.** Hybrid retrieval runs in parallel with session load and its results are injected with chunk IDs. This saves one LLM round-trip per turn (quota and TTFT). `search_knowledge_base` stays available for refinement.
 5. **Validated citations.** The model cites `[[c:<chunkId>]]`. The server removes IDs that weren't retrieved, and evals assert this.
-6. **Lead extraction at milestones only.** Regex picks up email and phone. One `generateObject` call runs on booking or after 3 minutes idle, never on every turn.
+6. **Lead extraction at milestones only.** Regex picks up email and phone. One `generateText` call with `output: Output.object({ schema })` runs on booking or after 3 minutes idle, never on every turn. (`generateObject` is `@deprecated` in AI SDK 7.1.1: "Use `generateText` with an `output` setting instead"; 0.12.)
 7. **Multi-tenant from day one.** `tenant_id` comes from the session, never from LLM arguments. The `scoped(db, tenantId)` repository wrapper is tested.
 8. **Guest sandbox with zero-copy inheritance** (see C2.3).
 9. **Honest replay mode.** Scenario chips plus the automatic fallback when the daily budget breaker trips, always labelled.
@@ -133,8 +133,8 @@
 orvix-ai-crm/
 ├─ CLAUDE.md  PLAN.md  PROGRESS.md
 ├─ apps/platform/                 # THE one deployable Worker
-│  ├─ wrangler.jsonc              # HYPERDRIVE, AI, RATE_LIMITER, TENANT_HUB (SQLite DO), ASSETS, crons
-│  ├─ src/worker/                 # Hono: routes/, middleware/{auth,tenant,ratelimit,turnstile,budget}, do/TenantHub.ts, scheduled.ts
+│  ├─ wrangler.jsonc              # HYPERDRIVE, HYPERDRIVE_CACHE_DISABLED, AI, RATE_LIMITER, TENANT_HUB + ChatAgentDO (SQLite DOs), ASSETS, crons
+│  ├─ src/worker/                 # Hono: routes/, middleware/{auth,tenant,ratelimit,turnstile,budget}, do/{TenantHub,ChatAgentDO}.ts, scheduled.ts
 │  ├─ src/client/                 # SPA routes: landing, app/{pipeline,catalog,knowledge,calendar,insights}, __preview
 │  ├─ src/widget/                 # embeddable web component (Phase 4)
 │  └─ scripts/check-bundle-size.ts  # `pnpm check:bundle` gate, co-located with the Worker it measures (owner, 0.11 U9)
@@ -250,7 +250,7 @@ POST /api/chat (SSE)
  │            on 429 | 5xx | TTFT>4s; EEA/CH/UK (request.cf.country) → LLM_CHAIN_GEO_RESTRICTED (no Gemini); per-isolate circuit breaker
  ├─ stream parts → UI: text, citation chips, property cards, slot picker, approval card
  └─ ctx.waitUntil: validate citations · persist messages + agent_events · bump usage_counters
-                  on booking: regex + generateObject(vertical qualification schema) → upsert lead → TenantHub broadcast
+                  on booking: regex + generateText({ output: Output.object(vertical qualification schema) }) → upsert lead → TenantHub broadcast
 ```
 
 **Model IDs.** Never hard-code them. Read `env.LLM_CHAIN` and `env.LLM_CHAIN_GEO_RESTRICTED` (`docs/env.md`). The verified values live in `docs/free-tier-ledger.md`.
@@ -591,15 +591,30 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Closed (owner-approved, 2026-12-08):** `orvix-spike-bundle` deleted (URL 404, production `/api/health` 200); `main` pushed. CI run `47927279721` green: job 44 s (was 25 s), `check:bundle` step **11 s** with 5 startup runs on `ubuntu-latest` (local profile median 12.0 ms; sizes 21.83 / 8.34 KiB, matching Wrangler), so no repeat-count tuning.
 
 - [ ] **0.12 Phase 0 gate**
-  - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0010 (Accepted or Revised), update the ledger, and summarize.
-    - Also tear down the throwaway resources: Workers `orvix-spike-db` and `orvix-spike-auth` (via `wrangler delete`, asking first; `orvix-spike-ai` is deleted at the end of 0.8 per U5, with its DOs), and keep AI Gateway `default` (production uses it through `createAI`), Hyperdrive config `orvix-spike-phase0` (owner, dashboard), and Neon branch `spike-phase0` (owner; auto-delete is set for 2026-12-25 anyway).
-  - **Verify:** `pnpm verify`; CI green.
+  - **Goal:** finalize ADRs 0001–0011 (Accepted or Revised) and the ledger, capture anything that lives only on `spike/phase0`, tear down every throwaway resource, and summarize Phase 0.
+  - **Audit (2026-12-08, read-only):** no ADR is Proposed or under revision, and every Phase 0 verification is done. Stale text was fixed in PLAN (B1 chain order, C2 bindings, `generateObject`), ADRs 0001–0005, 0007, 0008, 0010, 0011, the ledger, `docs/env.md`, `docs/architecture.md`, `docs/ai-orchestration.md` and `CLAUDE.md`. Already gone: `orvix-spike-ai`, `-embed`, `-realtime` and `-bundle` (`wrangler deployments list` → 10007 "This Worker does not exist").
+  - **Approved (owner, 2026-12-08):**
+    - **U1:** archive the branch as a local git bundle outside the repo, `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify`), before `git branch -D`. The ADRs' "results" pointers now name the bundle. The hybrid RRF SQL that 3.3 starts from is copied into `docs/ai-orchestration.md`.
+    - **U2:** lead extraction uses `generateText` with `output: Output.object(…)`, because `generateObject` is `@deprecated` in the pinned `ai` 7.1.1 (B2.6, C2.4, 3.7, `docs/ai-orchestration.md`).
+    - **U3:** `ask` rules in `.claude/settings.json` for `wrangler delete`, `wrangler hyperdrive delete`, `git branch -D` and `git clean`. They match command prefixes (bare, `pnpm`, `npx`), like the existing deploy rules.
+    - **U4:** one production redeploy through `pnpm deploy:platform` after the teardown (asking right before it), so production runs `main`'s minified build and its pre-deploy `check:bundle`, and Cloudflare's `startup_time_ms` is recorded (0.11 U3). Production still runs the 0.4 build from 2026-12-06.
+    - **Part E question 4 (owner):** the agency brand is **Orvix Systems**; 1.1 uses a minimal SVG monogram/wordmark placeholder logo.
+    - `verify` as a required status check on `main` stays optional (owner). The Groq re-check (on or after 2026-12-14) carries into Phase 1.
+  - **Teardown order** (Workers first, because both bind to the Hyperdrive config):
+    1. Docs commit (this text), then the U1 bundle.
+    2. `wrangler delete orvix-spike-db` and `wrangler delete orvix-spike-auth`: explicit names, from a directory with no `wrangler.jsonc`, `--dry-run` first. Check: 10007 from `wrangler deployments list`, 404 on both URLs, `BETTER_AUTH_SECRET` gone with `orvix-spike-auth`, production `/api/health` 200 and its deployment list unchanged.
+    3. `wrangler hyperdrive delete 325df80376d34ee29e5c19120ac18023` (`orvix-spike-phase0`, the account's only config), then `wrangler hyperdrive list` is empty.
+    4. **Owner:** delete Neon branch `spike-phase0` (a branch with children can't be deleted; deletion removes its compute, databases and role `hyperdrive_user`), and confirm the production branch has no `hyperdrive_user` role. Then a dashboard sweep: Workers lists only `orvix-ai-crm`, no Durable Object namespaces remain, AI Gateway `default` is kept.
+    5. Local: `git branch -D spike/phase0`; `gio trash spikes` (recoverable; never `rm -rf`); `pnpm install --frozen-lockfile`; `git status` clean.
+    6. U4 redeploy, then the closing commit and push (asking first).
+  - **Verify:** `pnpm verify` (once with the Turborepo cache bypassed); `pnpm check:bundle`; CI green; no `→ 0.x` left in the ledger; the cloud inventory above.
   - **Done when:** all spikes pass (or approved fallbacks are recorded) and the **owner approves the start of Phase 1**.
 
 ### Phase 1 — Design system, contracts, and the visual preview gate
 
 - [ ] **1.1 Design direction**
   - **Goal:** propose 2 visual directions (type scale, OKLCH palette, spacing, radius, motion, voice) for an "executive-grade, scannable" brand.
+  - **Agency brand (owner, 2026-12-08; Part E question 4):** **Orvix Systems**. The logo is a clean, minimal SVG monogram/wordmark placeholder, easy to swap for a final asset later. The demo verticals keep their own brands (`brand.ts`).
   - **Files:** `docs/design-system.md`. The previews are published as a private artifact.
   - **Verify:** owner picks a direction.
   - **Done when:** the choice and tokens are recorded in `docs/design-system.md`.
@@ -612,6 +627,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **1.3 Contracts**
   - **Goal:** Zod schemas for every API payload and every tool's input and output (including catalog search and filters). Include the `GET /api/health` response (`{ ok: true }`), which was deferred from 0.4.
   - **Files:** `packages/contracts/src/**`.
+  - **Package boundaries (0.12 finding):** nothing enforces the dependency direction in `docs/architecture.md` yet, because no internal package depends on another. When the first cross-package import lands (here or in 1.2), propose the check (a lint rule or a test over the packages' `dependencies`) to the owner before adding it.
   - **Verify:** `pnpm --filter @orvix-ai-crm/contracts test`
   - **Done when:** schemas are exported, inferred types are used, and round-trip tests are green.
 
@@ -798,6 +814,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - Size Groq for 8K TPM (about 2–3 RAG requests per minute per model).
     - Run the router inside `ChatAgentDO` (ADR-0010).
     - **Re-verify `gemini-3.8-flash`** (tool behaviour and 503 rate). If 503s persist, demote it behind Groq (owner, U4).
+    - **Install note (0.8):** `agents` pulls in `core-js-pure` (via `mimetext`), whose postinstall is only a funding banner. Add `core-js-pure: false` to `allowBuilds` in `pnpm-workspace.yaml` so `strictDepBuilds` stays on. If an install already failed on it, remove the stale `ignoredBuilds` entry from `node_modules/.modules.yaml` first (PROGRESS, pnpm quirk).
   - **Verify:** unit tests with mock providers (429, 5xx, timeout).
   - **Done when:** fallback order, the geo-restricted chain (country-list unit tests), and budget shifts are tested.
 
@@ -814,7 +831,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **3.3 Hybrid retrieval**
   - **Goal:** RRF SQL (cosine plus `websearch_to_tsquery`) over the inherited scope, plus a catalog filter query.
   - **From 0.9:**
-    - One statement, with the query vector bound directly in `ORDER BY` so HNSW stays usable. The spike's SQL is the starting point (`spikes/embed/src/db.ts` on the local spike branch).
+    - One statement, with the query vector bound directly in `ORDER BY` so HNSW stays usable. The spike's SQL is the starting point: copied into `docs/ai-orchestration.md` → "Hybrid SQL reference" in 0.12 (the full spike is in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`).
     - It runs in `ChatAgentDO` with the turn-scoped client (0.10 U3): `.describe()` the hybrid statement while bge-m3 runs, so the query itself is one round trip. `.describe()` keeps the connection busy for 2 round trips although it resolves after 1, so start it no later than the embedding call (0.10 probe D). Re-verify the saving on the real hybrid query here.
     - `/api/warm` also runs one tiny HNSW query, because the first cold traversal after Neon wakes up took 2.1 s.
     - The 0.9 bake-off set saturated (every model 1.0), so make the golden set harder: paraphrases and hard negatives.
@@ -846,6 +863,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.7 Lead extraction and broadcast**
   - **Goal:** at milestones only (booking or idle), using the vertical's qualification schema, then upsert the lead and broadcast.
+  - **API (0.12, U2):** `generateText` with `output: Output.object({ schema })`, read from `result.output`. `generateObject` is `@deprecated` in AI SDK 7. Re-check the exact names against the installed version here.
   - **Verify:** e2e test: book in the widget and the lead appears on the board within 2 seconds.
   - **Done when:** extraction runs at most once per milestone.
 
@@ -918,7 +936,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 1. **(2.10)** ~~Should guests see other guests' bookings?~~ **Resolved 2026-12-06: no, sandboxes are fully isolated** (per-tenant constraint). ~~How to stop a sandbox booking overlapping a seed booking?~~ **Resolved 2026-12-06 (owner):** clone the seed tenant's few bookings (about 5–10 rows) into the sandbox on first write. Heavy rows stay zero-copy, and all overlap prevention stays inside the one exclusion constraint. The cross-tenant `NOT EXISTS` guard and trigger alternatives were rejected. **Linked leads (resolved 2026-12-06, owner):** the seed leads those bookings reference are cloned too, and `lead_id` is remapped, so every seeded booking keeps a real CRM lead card (C2.3).
 2. **(0.3)** ~~Which Neon region?~~ **Resolved 2026-12-06:** `aws-eu-central-1` (Frankfurt).
 3. **(0.3)** ~~What are the actual Gemini model IDs and free-tier eligibility?~~ **Resolved 2026-12-06:** `gemini-3.8-flash` and `gemini-3.5-flash-lite` are free and answered HTTP 200 from Pakistan on an unbilled project (ledger, ADR-0009). Their free-tier limits in AI Studio (RPM / TPM / RPD) are **5 / 250K / 20** for `gemini-3.8-flash` and **15 / 250K / 500** for `gemini-3.5-flash-lite`. Whether Flash-Lite becomes primary is evaluated in 0.8 (ADR-0009).
-4. **(1.1)** What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?
+4. **(1.1)** ~~What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?~~ **Resolved 2026-12-08 (owner):** **Orvix Systems**, with a minimal SVG monogram/wordmark placeholder logo in 1.1 (swapped for a final asset later).
 5. **(4.7)** Custom domain later? This is free if the domain's DNS moves to Cloudflare.
 
 ## Sources checked 2026-12-06

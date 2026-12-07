@@ -1,8 +1,8 @@
 # ADR-0008: Toolchain — Node 22, pnpm 10 (pinned, supply-chain hardened), Biome v2, Turborepo, TypeScript 7, JIT packages
 
-- **Status:** Accepted
+- **Status:** Accepted (revised in step 0.2; notes from 0.4 and 0.11 below)
 - **Date:** 2026-12-06
-- **Plan step:** 0.1, 0.2
+- **Plan step:** 0.1, 0.2, 0.4, 0.11
 
 ## Context
 The monorepo needs a reproducible, $0 toolchain on the owner's existing machine: Node v22.14, with no pnpm installed and no changes to global CLIs if avoidable. Facts checked on 2026-12-06:
@@ -68,7 +68,7 @@ The monorepo needs a reproducible, $0 toolchain on the owner's existing machine:
 - **Just-in-time internal packages:** `exports` points at `./src/index.ts`, with no build step and no emitted `.d.ts`. `noEmit: true` lives in `tsconfig.base.json`.
 - **Ambient types:** `core`, `contracts`, `ai`, and `ui` set `"types": []`, so Node globals fail type-checking there. A negative test confirmed `process` gives `TS2591` in `core`. `db`, `config`, and `evals` get `@types/node`.
 - **Vitest:** a root `vitest.config.ts` with `test.projects` (`vitest.workspace.ts` has been deprecated since 3.2). Turborepo still runs each package's own `test`, so caching is per package.
-- **Standalone Node scripts** (`scripts/`, the eval runners) run through **tsx**, so Node 22.14 imports the `.ts` internal packages cleanly. tsx is added when the first script lands (step 2.1 or 3.10).
+- **Standalone Node scripts** (`scripts/`, the eval runners) run through **tsx**, so Node 22.14 imports the `.ts` internal packages cleanly. tsx is added when the first script lands (it landed earlier than planned, in 0.11; see "Notes from later steps").
 - **Step 0.4** pins `@cloudflare/vite-plugin` **v1**, because Wrangler can't deploy builds from the v2 beta ([v2 beta docs](https://developers.cloudflare.com/workers/vite-plugin/v2-beta/), checked 2026-12-06).
 
 **Alternatives considered.**
@@ -87,3 +87,9 @@ The monorepo needs a reproducible, $0 toolchain on the owner's existing machine:
 - A second run was fully cached (14 of 14).
 - `pnpm verify:fast` exits 0.
 - Root `vitest run`: 7 test files and 7 tests passed.
+
+## Notes from later steps (recorded at the Phase 0 gate, 0.12)
+
+- **Step 0.4:** `vite` joined the pnpm catalog (8.4.1), next to `typescript` 7.0.2, `vitest` 5.1.2 and `@types/node` 22.20.7.
+- **Step 0.11:** **tsx 4.23.15** (published 2026-09-20, inside the 2-day rule) was added to `apps/platform` as the runner for `scripts/check-bundle-size.ts` (`pnpm check:bundle`). Node's native `.ts` execution was rejected: Node 22.14 needs `--experimental-strip-types` and prints a warning, while CI's Node 22.23 runs it unflagged, so local and CI would differ.
+- **Step 0.8 (spike branch only):** `agents` pulls in `core-js-pure`, whose postinstall is only a funding banner. It is denied with `allowBuilds: { core-js-pure: false }`, so `strictDepBuilds` stays on. `main` needs the same entry when 3.1 adds `agents` (PLAN 3.1).
