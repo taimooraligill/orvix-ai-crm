@@ -1,6 +1,6 @@
 # ADR-0001: One Cloudflare Worker running a Vite React SPA and a Hono API
 
-- **Status:** Accepted (0.4 and 0.8 verified; 0.11 pending)
+- **Status:** Accepted (verified in 0.4, 0.8 and 0.11; 0.11 revised the Worker build: minify with keepNames)
 - **Date:** 2026-12-06
 - **Plan step:** 0.0
 
@@ -24,7 +24,7 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
   - `pnpm check:bundle` (`apps/platform/scripts/check-bundle-size.ts`, `turbo run check:bundle`) runs in CI and before every `wrangler deploy` (U8, U9).
   - It measures the exact upload produced by `wrangler deploy --dry-run --outfile`, and startup from `wrangler check startup` profiles (U2, U3).
 - **Production build finding:** the Vite plugin builds the Worker as an unminified `ssr` environment. Earlier spike sizes came from Wrangler's esbuild, which is a different bundler, so Spike F rebuilds through the production pipeline (U1).
-- **Decisions by pre-set rules (results below):**
+- **Decisions by pre-set rules (results in Verification, 0.11):**
   - **Minify (U4):** adopt it if it reduces gzip size or Cloudflare startup and stack traces still map to `.ts` sources.
   - **Lazy-load the agent stack in `ChatAgentDO` (U5):** adopt it only for at least a 25% startup cut.
 
@@ -61,4 +61,12 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
   - **Persistence gap found (for 3.5):** after an approval, the approved tool runs **before** the follow-up model call. If that model hop then fails, the tool result was buffered and discarded, and a fail-over re-runs the tool. 3.5 must persist approved tool results immediately and fail over only the follow-up reply.
   - **CPU (tail):** the tool loop in the stateless Worker used 18–284 ms per request (over the 10 ms Free cap), so it runs in a SQLite DO. The outer Worker stays at 0–1 ms (ADR-0010).
   - **Size and startup** (`orvix-spike-ai`): upload 2,135–2,138 KiB / gzip 383–384 KiB unminified (minified 1,160.93 / 285.63 KiB); Wrangler-reported startup 52–100 ms. Platform limits: 64 MiB uncompressed and 1 s startup, with no compressed limit; 3 MiB compressed stays our own budget (R3).
-- 0.11: bundle size and startup measured (pending).
+- **0.11 (2026-12-08): PASS.** A production-shaped Worker (Hono, `better-auth/minimal`, Drizzle + postgres.js, zod 4, AI SDK 7 with `@ai-sdk/google`, `@ai-sdk/groq` and `createAI`, `ChatAgentDO`, `TenantHub`) built through Vite and the plugin, deployed as `orvix-spike-bundle` (7 uploads).
+  - **Sizes (upload raw / gzip):** unminified 2,706.24 / 617.50 KiB; minified 1,314.87 / 360.78; **minified with keepNames 1,461.43 / 379.89 KiB (adopted)**; Wrangler's esbuild of the same sources 3,524.32 / 655.96. At most about 20% of the 3 MiB budget and 4% of 64 MiB.
+  - **Cloudflare `startup_time_ms`:** unminified 114 / 192 ms (median 153); minified 85 / 82; minified + lazy agent stack 102 / 68 (median 85); **keepNames 71 ms**. Local profile medians: 135.5, 123.7, 87.9 and 126.7 ms.
+  - **Decision: minify the Worker with keepNames.** Minifying cut gzip 42% and startup 45%. Tail stack traces map to `.ts` file:line either way, but plain mangling showed mangled names shifted one frame down (`hJ` at `src/probe.ts:17`, `throwSpikeError` at `src/index.ts:98`); keepNames restored `throwSpikeError` / `Object.fetch` for +5% gzip. `apps/platform/vite.config.ts` sets it through `cloudflare({ viteEnvironment: { name: "worker" } })` and `environments.worker.build`, so it doesn't depend on the Worker's name and the client keeps Vite's default minifier. The hello Worker went from 61.28 / 16.61 to 21.83 / 8.34 KiB.
+  - **Decision: static imports.** Lazy-loading the agent stack inside `ChatAgentDO` gave no startup gain on Cloudflare (85 vs 83.5 ms; the bar was −25%), although the local profile predicted −29%. The lazy chunk did resolve live (24 ms of DO CPU on first load).
+  - **Cold requests:** 2–6 ms CPU on the first request of a new version, 0 ms warm, with 68–192 ms startup, so startup isn't charged to the 10 ms request CPU.
+  - **Bundle make-up:** no duplicate versions; largest are `@ai-sdk/google`, `ai`, `better-auth` (+ core), zod, `@ai-sdk/provider-utils` and `@ai-sdk/gateway` (135 KiB unminified, pulled in by `ai` although we don't use it).
+  - **Runtime `Error.stack` isn't remapped;** only tail and Workers Logs exceptions are. Stored errors keep `err.message` plus a code.
+  - **Gate:** `pnpm check:bundle` (U2, U3, U6, U8, U9) matched Wrangler's sizes in all 11 runs and runs in CI and before every deploy. Results are on the local `spike/phase0` branch (`spikes/bundle/results/`, never pushed).

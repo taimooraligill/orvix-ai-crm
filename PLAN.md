@@ -526,7 +526,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **R2:** the Rate Limiting binding let one call over the limit every time, so 3.8 either sets `limit` to N − 1 where exactness matters or documents the effective limit as N + 1 per location.
     - **2.13 test note:** the two browser contexts must share one guest session, because sandboxes are isolated.
 
-- [ ] **0.11 Spike F: bundle size and startup** (the R2 check was done in 0.3)
+- [ ] **0.11 Spike F: bundle size and startup** (results recorded 2026-12-08: PASS; V2k minify adopted, lazy loading rejected. Ticked once CI is green with the new step) (the R2 check was done in 0.3)
   - **Goal:**
     - `pnpm check:bundle` (`apps/platform/scripts/check-bundle-size.ts`, run through `turbo run check:bundle`) asserts the Worker upload meets:
       - our own budgets: **3 MiB compressed** (owner decision R3, 2026-12-06) and **400 ms startup** on the local profile (owner, 2026-12-08; an initial gate, tightened or adjusted once Spike F gives the local vs Cloudflare ratio and CI has run on `ubuntu-latest`);
@@ -568,6 +568,26 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - The cold-request probe (U7) is recorded as a finding for 2.9 and 3.5.
   - **Verify:** `pnpm check:bundle` exits 0 on `main`, and its sizes match Wrangler's "Total Upload" line to 0.01 KiB; a planted over-budget run exits non-zero; `pnpm verify` is green; CI is green with the new step.
   - **Done when:** the compressed size, uncompressed size and startup time (local and Cloudflare) are recorded in the ledger and ADR-0001, and the minify and lazy-loading decisions are recorded.
+  - **Result** (Worker `orvix-spike-bundle`, 7 uploads; deleted at the end of 0.11, asking first):
+
+    | Variant | Upload raw / gzip | Local startup (median of 5) | Cloudflare `startup_time_ms` | Cold / warm request CPU |
+    |---|---|---|---|---|
+    | V1 as is (unminified) | 2,706.24 / 617.50 KiB | 135.5 ms | 114, 192 (median 153) | 3 / 0 ms |
+    | V2 minify | 1,314.87 / 360.78 KiB | 123.7 ms | 85, 82 (median 83.5) | 6 / 0 ms |
+    | V3 minify + lazy agent stack | 1,314.00 / 360.24 KiB (6 modules) | 87.9 ms | 102, 68 (median 85) | 2 / 0 ms |
+    | **V2k minify, keepNames (adopted)** | 1,461.43 / 379.89 KiB | 126.7 ms | 71 | 5 / 0 ms |
+    | V1 bundled by Wrangler's esbuild (local only) | 3,524.32 / 655.96 KiB | ~174 ms | — | — |
+
+    - **Every variant fits** 64 MiB, 3 MiB gzip (about 20% used at most) and 1 s (at most 192 ms on Cloudflare).
+    - **Minify (U4): adopted.** Gzip −42% and Cloudflare startup median −45% against V1, with tail stacks mapped to `.ts` file:line. Plain mangling showed mangled names shifted one frame down in tail (`hJ (src/probe.ts:17)`, then `throwSpikeError (src/index.ts:98)`), so the owner chose **V2k** (Oxc `mangle.keepNames`): names restored, startup 71 ms, +5% gzip. Applied to `apps/platform/vite.config.ts` through `cloudflare({ viteEnvironment: { name: "worker" } })` and `environments.worker.build`, so it survives white-label renames and the client keeps Vite's default minifier. `main`'s hello Worker: 61.28 / 16.61 KiB → **21.83 / 8.34 KiB**, local startup 15.3 ms.
+    - **Lazy loading (U5): rejected** (median 85 vs 83.5 ms; the bar was a 25% cut). The local profile predicted −29%, so the local profile can't judge lazy-loading wins. The lazy chunk does resolve live inside `ChatAgentDO` (owner check: exports `runAgentTurn`; 24 ms of DO CPU on the first load, then 0). Imports stay static.
+    - **Cold requests (U7):** the first request on a new version used 2–6 ms of CPU and warm requests 0 ms, with startup at 68–192 ms, so **startup isn't charged to the 10 ms request CPU** (now measured on the full stack).
+    - **Startup calibration (U3):** Cloudflare/local ratio 0.68–1.42 across variants; the hello Worker shows a fixed local overhead of about 15 ms (local 15–18 ms vs 1 ms on Cloudflare). The 400 ms local budget stays (worst case about 570 ms on Cloudflare).
+    - **Bundle make-up (U6):** no duplicate package versions. Largest (unminified V1): `@ai-sdk/google` 297 KiB, `ai` 269, `better-auth` + `@better-auth/core` 473, zod 177, `@ai-sdk/provider-utils` 142, **`@ai-sdk/gateway` 135 (pulled in by `ai`, unused by us)**, drizzle-orm 130, `agents` 116, jose 74, postgres 62, hono 38. Libraries already split into chunks under static imports (V1 uploads 3 modules); Wrangler uploads them through the plugin's `rules`.
+    - **Vite/Rolldown vs esbuild (U1):** 23–27% smaller and about 25% faster to start, so the 0.6/0.8 sizes overstated production.
+    - **Gate (U2, U8, U9):** `pnpm check:bundle` matched Wrangler's line exactly in all 11 runs (3 on the hello Worker, 7 spike builds, 1 after minify); planted over-budget runs exit 1, a missing build exits 2; about 16 s locally for 5 startup runs.
+    - **For later steps:** runtime `Error.stack` is never remapped (only tail and Workers Logs exceptions are), so code that stores errors (for example `agent_events.error_code` in 3.5) keeps `err.message` plus a code and relies on the platform for stacks.
+  - **Approved after the results (owner, 2026-12-08):** V2k adopted on `main`; static imports kept; the 400 ms local budget kept. Deleting `orvix-spike-bundle` and pushing `main` are asked for together, so the first CI run's `check:bundle` wall time can be checked (5 → 3 runs if slow).
 
 - [ ] **0.12 Phase 0 gate**
   - **Goal:** delete `spike/phase0`, finalize ADRs 0001–0010 (Accepted or Revised), update the ledger, and summarize.

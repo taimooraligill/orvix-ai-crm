@@ -6,8 +6,8 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 0 — Foundations & risk spikes
-- **Last completed:** **0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, and Rate Limiting** (2026-12-08; PASS, apart from probe D's sequential sub-claim, which was explained; no billing prompt; ADR-0010, new ADR-0011). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** **0.11 Spike F: bundle size and startup** (started 2026-12-08, owner-approved U1–U9). Pre-use docs committed; next: the `pnpm check:bundle` gate on `main`, then Spike F (V0–V3) on `spike/phase0`. Ask before the first `orvix-spike-bundle` deploy.
+- **Last completed:** **0.10 Spike E** (2026-12-08; PASS; ADR-0010, ADR-0011). **0.11 results are recorded (PASS)** but the step isn't ticked: its CI check runs after the push. Live app: https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** **0.11 Spike F: bundle size and startup**, closing. Gate, V2k minify and results are committed on `main`; spike results are on `spike/phase0`. **Waiting for the owner** to approve deleting `orvix-spike-bundle` and pushing `main` together; then the first CI run's `check:bundle` wall time is checked and 0.11 is ticked.
 
 ## 2. Completed Steps
 
@@ -26,6 +26,7 @@
 | 0.8 Spike C: LLM tool call with approval | 2026-12-07 | spike code: `f3c7822` … `df968da` on the local `spike/phase0` (never pushed); docs: `3e37a18` (pre-use) + the `main` results commit with `Step: 0.8` | Worker `orvix-spike-ai` (AI SDK 7.1.1, `@ai-sdk/google` 4.0.133, `@ai-sdk/groq` 4.0.91, `agents` 0.35.0 `createAI`). **Approval stream:** `tool-approval-request` (signed), then `tool-output-available` after approval. Deny 2/2, tamper 2/2 (`AI_InvalidToolApprovalSignatureError`, terminal), fake or forged slot tokens rejected, idempotent per `toolCallId`. **CPU:** in the Worker 18–284 ms per request; in a SQLite DO (`/chat-do`) outer Worker 0–1 ms, DO p50 34 / p95 194 / max 282 ms, all events `ok`, 0 exceptions, no Error 1102. SQLite row count increased per turn. **Gemini placement:** unhinted DO in HKG gave 400 location errors; `enam` (ORD) and `weur` (LHR) work. **Models (request-1 tool behaviour):** Flash-Lite 14/15 (13/15 full; TTFT p50 834 ms), Groq 120b 10/10, 20b 10/10, GLM `low` 8/10, `gemini-3.8-flash` 4/4 × 503. **Probes:** 429 / stalled TTFT / all-fail Replay / geo DE and GB all correct; Groq → Flash-Lite hand-off 2/2. `pnpm verify` 23/23 (spike branch). | PASS (owner decisions: DO, U4 option 3) |
 | 0.9 Spike D: embeddings and vector retrieval | 2026-12-07 | spike code: `5674b2b`, `d33cbfe` on the local `spike/phase0` (never pushed); docs: `e34350a` (pre-use) + the `main` results commit with `Step: 0.9` | Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`; Hyperdrive `orvix-spike-phase0`; DO `EmbedProbeDO` `enam` → EWR). **Bake-off** (38 chunks / 3 tenants / 12 queries incl. es+ur, exact search): recall@5 1.0 for bge-m3, qwen3 and EmbeddingGemma 2 (hit@1 1.0 / 1.0 / 0.917); dims 1024 / 1024 / 768; all unit-length. **halfvec** top-5 = float32 on 12/12; 36 MB vs 79 MB at 10k rows. **Isolation** 0 other-tenant rows. **Iterative scan** `off` 0 of 20 rows, `relaxed_order` 20/20 recall 1.0; role default on every pooled connection; session `SET` lost. **Latency** single query from the DO: bge-m3 p50 316 / max 456 ms; EmbeddingGemma 2 p50 1,017 / max 2,333 ms + 2 × `3040`; qwen3 p50 300 / max 1,686 ms. **Round trips** DO ~88 ms, Worker ~280 ms; retrieval p50 435 vs 827 ms; DO-held client ~106 vs ~210 ms. **CPU** Worker `/search` p95 5–6 ms; 455 tail events all `ok`, 0 exceptions. **Neurons** +39.67 on the dashboard (logged `usage` × rate exact for gemma, ±3% for qwen; bge-m3 calibrated at 0.358/1k characters). Teardown SQL run by the owner. `pnpm verify` 25/25 (spike branch). | PASS (owner option A: bge-m3) |
 | 0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, Rate Limiting | 2026-12-08 | spike code: `388d2f3`, results `0b4a176`, `100f256` on the local `spike/phase0` (never pushed); docs: `1a13bca` (pre-use) + the `main` results commit with `Step: 0.10` | Worker `orvix-spike-realtime` (versions `45ea1d58`, `0c8ff186`; `HubDO` landed in HKG, `EvictProbeDO` `enam` in MIA). **No billing or card prompt** (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU; Observability 382 success / 1 error). **H0:** 16/16 broadcasts to both clients; hibernated after 25 s idle with sockets open and attachments restored; p50 200 / max 335 ms. **H0b:** 12 pongs without waking the hub; a silent socket wasn't dropped in 390 s. **H1/H2:** a default-options DB client blocked hibernation until released; `idle_timeout: 5` hibernated. **E (2 runs):** nothing held / turn-scoped / idle5 evicted from 20 s; defaults resident at 200 s; billed window turn-scoped 0.4–0.8 s vs idle5 ~5.2 s. **D:** describe in parallel → query 95 ms (1 round trip), turn 395 vs 493 ms; sequential describe → still 183 ms (explained). **RL:** 6/5 and 21/20 allowed every run; reset OK; key independence OK; `limit()` 0 ms. **Sec:** 426/403 in the Worker. **Survive:** no close across a deploy; new code on the next event. Worker CPU max 1 ms. 1 transient `Network connection lost.` (1 of ~75 DB-backed DO calls). `pnpm verify` 27/27 (spike branch), 17/17 (`main`). | PASS (owner-approved R1, R2) |
+| 0.11 Spike F: bundle size and startup | 2026-12-08 | gate `69244a3`, minify `cad3bab`, docs `ae614ac` (pre-use) + the results commit with `Step: 0.11` (`main`, not pushed yet); spike: `6a608d2` (merge), `fba94bc`, `6419d84` on the local `spike/phase0` | `pnpm check:bundle` matched Wrangler's "Total Upload" in all 11 runs; planted over-budget runs exit 1, a missing build exits 2. Worker `orvix-spike-bundle` (7 uploads, full stack through Vite): unminified 2,706 / 617.5 KiB, startup 114/192 ms; minified 1,315 / 360.8 KiB, 85/82 ms; + lazy agent stack 1,314 / 360.2 KiB, 102/68 ms; **minified keepNames 1,461 / 379.9 KiB, 71 ms (adopted)**. Cold request CPU 2–6 ms, warm 0 ms (startup not charged). Lazy chunk resolves live in `ChatAgentDO` (24 ms first load). Tail stacks map to `.ts`; keepNames fixes shifted names. `main` hello Worker 21.83 / 8.34 KiB, local startup 15.3 ms. `pnpm verify` 17/17 (`main`), 29/29 (spike branch). **CI run pending (push).** | PASS (owner: V2k, static imports, 400 ms kept) |
 
 ## 3. Known Decisions / Blockers / Free-Tier Findings
 
@@ -165,6 +166,12 @@
     - **Flexibility:** improvise within $0 on the minify config, the parser and the V3 lazy-load boundary, or pause and pitch before deploying.
     - **Versions (2-day rule, 2026-12-08):** wrangler stays 4.171.0 (4.171.1 is from 2026-12-07); better-auth stays 1.7.29 (1.7.30 is from 2026-12-07); all other stack versions are unchanged. The only new dependency is tsx 4.23.15 (2026-09-20).
 
+17. **Step 0.11 results (owner, 2026-12-08; PLAN 0.11, ADR-0001):**
+    - **V2k adopted on `main`** (`cad3bab`): the Worker's Vite environment is pinned as `worker` (`cloudflare({ viteEnvironment: { name: "worker" } })`), and `environments.worker.build` minifies with Oxc `mangle.keepNames`. The client keeps Vite's default minifier. Owner rule: V2k if tail names are clean and startup stays close to V2 (71 vs 82–85 ms).
+    - **Static imports kept:** lazy loading missed the 25% bar on Cloudflare (85 vs 83.5 ms). **400 ms local budget kept** (Cloudflare/local ratio 0.68–1.42).
+    - **Findings:** startup isn't charged to request CPU (cold 2–6 ms); the lazy chunk resolves live in `ChatAgentDO`; runtime `Error.stack` is never remapped (store `err.message` + a code, PLAN 3.5); `@ai-sdk/gateway` (135 KiB unminified) comes with `ai` although unused; the local startup profile over-predicts lazy-loading gains.
+    - **Pending, asked together:** delete `orvix-spike-bundle` and push `main`; then check the first CI run's `check:bundle` wall time (drop to 3 runs if slow) and tick 0.11.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -195,6 +202,7 @@
   - ~~Worker `orvix-spike-ai`~~ **deleted by the owner after the 0.8 push (U5 closed, 2026-12-07):** the old URL returns 404; the Worker, its 3 secrets and its DOs are gone; AI Gateway `default` is untouched;
   - ~~Worker `orvix-spike-embed`~~ **deleted 2026-12-07** after the 0.9 push (owner-approved; its DO went with it; URL returns 404). Wrangler warned it couldn't check for Container apps (`Unauthorized`), which doesn't apply: the spike deployed none. Its Neon objects are already gone: `099_teardown.sql` dropped the 0.9 tables and reset `hyperdrive_user`'s role setting (owner verified: `(none)`, 0 tables);
   - ~~Worker `orvix-spike-realtime`~~ **deleted 2026-12-08** at the end of 0.10 (owner-approved; its `HubDO`/`EvictProbeDO` objects and the spike-only rate-limit namespaces `10010`/`10020` went with it; URL returns 404). It only ran `SELECT`s, so no Neon cleanup is needed;
+  - Worker **`orvix-spike-bundle`** (https://orvix-spike-bundle.taimoorali.workers.dev, 7 versions, DO classes `ChatAgentDO`/`TenantHub` with one probe DO object, spike-only rate-limit namespace `10030`, no secrets): **live until the owner approves deleting it** together with the 0.11 push. It made 0 DB queries (Hyperdrive binding to the spike config only);
   - AI Gateway `default` (auto-created by `createAI`): **keep**, production uses it;
   - git branch `spike/phase0` (local only, **never push**).
 - **Shell gotchas (learned the hard way):**
@@ -215,6 +223,12 @@
   - **(0.10)** In `jq`, `split` fails on `null` (for example `.event.request.url` on WebSocket and RPC events), and the failing events are silently missing from the output. Guard with a `type == "string"` check and compare event counts before trusting an extract.
   - **(0.10)** `wrangler delete <name> --dry-run` doesn't echo the target. Run it with the name explicit from a directory with no `wrangler.jsonc`, so it can't pick up production's config.
   - **(0.10)** Node's `fetch` refuses an `Upgrade` header; use curl to test WebSocket upgrade rejections. Node 22's built-in `WebSocket` is enough for clients (no `ws`, no `websocat`).
+  - **(0.11)** `wrangler tail --format json` prints **no "Connected" banner**. Give it a fixed head start (8 s worked) and verify capture from the event count.
+  - **(0.11)** A probe script that spawns tail must stop it on every exit path (an unhandled client `ECONNRESET` once orphaned it; stopped by PID). Retry client fetches once.
+  - **(0.11)** `ps`/`pgrep` patterns like `wrangler.*tail` also match the Bash tool's own shell. Match `wrangler-dist/cli.js tail` instead.
+  - **(0.11)** A custom `vite build --mode` changes `process.env.NODE_ENV` through the Cloudflare plugin (`NODE_ENV || mode`). Use an env var for build switches.
+  - **(0.11)** Hono catches errors thrown in handlers (500 + `console.error`). A truly uncaught exception needs a throw outside `app.fetch`.
+  - **(0.11)** After switching between `main` and `spike/phase0`, run `pnpm install --frozen-lockfile`: the lockfiles differ (spike packages).
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -249,16 +263,12 @@
 
 ## 4. Exact Next Step
 
-**0.10 closed (2026-12-08).** Results are in PLAN 0.10, ADR-0010, ADR-0011 (Accepted) and the ledger. `orvix-spike-realtime` is deleted, and `main` is pushed (owner-approved).
+**0.11 results recorded (2026-12-08); closing.** Results are in PLAN 0.11, ADR-0001 and the ledger; V2k minify is on `main` (`cad3bab`).
 
-**Active: 0.11 Spike F: bundle size and startup** (`PLAN.md` 0.11; owner-approved 2026-12-08). Order:
-1. ~~Pre-use docs commit (PLAN 0.11, ledger rows, ADR-0001 revision).~~
-2. The gate on `main`: `apps/platform/scripts/check-bundle-size.ts`, `turbo run check:bundle`, a CI step, and the pre-deploy check. Verify on the hello Worker (sizes match Wrangler's line; a planted over-budget run fails).
-3. Spike F on `spike/phase0` (merge `main` locally first): V0–V3 plus a local esbuild V1; local measurements first.
-4. **Ask** before the first `orvix-spike-bundle` deploy; Cloudflare `startup_time_ms` ×2 per variant, the minify stack-trace probe and the cold-request probe.
-5. Results docs, then **ask** before deleting the Worker and before pushing.
-
-Reference points: production 0.4 bundle 16.61 KiB gzip with 1 ms startup; the 0.8 AI spike 285.63 KiB gzip minified (esbuild) with 52–100 ms startup; the 0.10 spike 25.96 KiB gzip with 7–17 ms startup.
+**Next (owner approval needed, asked together):**
+1. Delete `orvix-spike-bundle` (`wrangler delete orvix-spike-bundle`, explicit name, from a directory without `wrangler.jsonc`); confirm the URL returns 404 and production `/api/health` is 200.
+2. Push `main` (`ae614ac`, `69244a3`, `cad3bab` and the results commit). Watch the first CI run: the new `check:bundle` step's wall time (5 startup runs; drop to 3 via `CHECK_BUNDLE_RUNS` if slow).
+3. If CI is green, tick PLAN 0.11 and log the CI run (as in 0.5), then stop for the owner before **0.12 Phase 0 gate**.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
