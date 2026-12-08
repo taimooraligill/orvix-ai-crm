@@ -39,6 +39,8 @@ export const EVAL_MODES = ["replay", "live"] as const;
 export const PRICE_INTERVALS = ["one_time", "month"] as const;
 /** Inheritance badge (C2.3): a row the tenant owns, or one a sandbox reads from its seed tenant. */
 export const ROW_ORIGINS = ["own", "inherited"] as const;
+/** Image formats a `MediaImage` variant may use (`<picture>` sources; AVIF first, then WebP). */
+export const IMAGE_TYPES = ["image/avif", "image/webp", "image/jpeg"] as const;
 /** Catalog filter kinds, derived from a field's type by `filterKind` in `@orvix-ai-crm/config`. */
 export const FILTER_KINDS = ["range", "options", "toggle"] as const;
 /** Named weekdays (ADR-0013): no 0 = Sunday vs ISO 1 = Monday ambiguity. */
@@ -142,6 +144,8 @@ export const LIMITS = {
   pageSize: 50,
   calendarRangeDays: 42,
   galleryImages: 20,
+  /** Responsive sources per image (e.g. AVIF 960 + 1920 and WebP 960). */
+  imageVariants: 6,
   catalogFilters: 6,
 } as const;
 

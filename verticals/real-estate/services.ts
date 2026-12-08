@@ -1,8 +1,8 @@
 import type { VerticalConfig } from "@orvix-ai-crm/config";
 
 /**
- * Buyer-side services only (PLAN Part A: showings and buyer qualification). No valuations
- * (seller side) and no mortgage advice (regulated). All free: `priceCents: 0`.
+ * Client services: showings for buyers and renters, and a buyer consultation (PLAN Part A). No
+ * valuations (seller side) and no mortgage advice (regulated). All free: `priceCents: 0`.
  */
 export const services: VerticalConfig["services"] = [
   {

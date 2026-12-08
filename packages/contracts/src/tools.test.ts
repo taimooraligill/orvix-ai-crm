@@ -141,6 +141,7 @@ describe("search_catalog input builder", () => {
     expect(Object.keys(input.shape)).toEqual([
       "query",
       "category",
+      "priceInterval",
       "priceMinWholeUnits",
       "priceMaxWholeUnits",
       "bedroomsMin",
@@ -158,6 +159,7 @@ describe("search_catalog input builder", () => {
     const call = {
       query: "garden",
       category: "townhouse",
+      priceInterval: "one_time",
       priceMinWholeUnits: null,
       priceMaxWholeUnits: 2_000_000,
       bedroomsMin: 3,

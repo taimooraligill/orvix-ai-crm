@@ -14,17 +14,29 @@ export const T0 = "2026-03-10T14:00:00.000Z";
 export const T1 = "2026-03-10T14:30:00.000Z";
 export const TOKEN = "eyJ0IjoiZGVtbyIsInMiOjF9.c2lnbmF0dXJlLXNpZ25hdHVyZQ";
 
+export const credit = () => ({
+  authorName: "Jane Doe",
+  authorUrl: "https://unsplash.com/@janedoe?utm_source=orvix_ai_crm&utm_medium=referral",
+  sourceName: "Unsplash",
+  sourceUrl: "https://unsplash.com/?utm_source=orvix_ai_crm&utm_medium=referral",
+});
 export const image = () => ({
-  url: "/media/listings/garnet-row/1-1920.webp",
+  url: "/media/listings/garnet-row/1-960.webp",
   alt: "Front of a two-story brick home with a covered porch",
   width: 1920,
   height: 1280,
+  variants: [
+    { url: "/media/listings/garnet-row/1-960.avif", width: 960, type: "image/avif" },
+    { url: "/media/listings/garnet-row/1-1920.avif", width: 1920, type: "image/avif" },
+  ],
+  credit: null,
 });
 export const video = () => ({
   url: "/media/listings/garnet-row/walkthrough-1080.mp4",
   posterUrl: "/media/listings/garnet-row/walkthrough-poster.webp",
   alt: "Walkthrough of the living room and kitchen",
   durationSec: 12,
+  credit: { ...credit(), sourceName: "Coverr", sourceUrl: "https://coverr.co" },
 });
 export const location = () => ({
   label: "Park Slope, Brooklyn, NY",
@@ -137,6 +149,7 @@ const leadFields = () => ({
   score: 82,
   budgetMinCents: 150_000_000,
   budgetMaxCents: 200_000_000,
+  budgetInterval: "one_time",
   currency: "USD",
   source: "agent",
   createdAt: T0,
@@ -322,12 +335,54 @@ export const EXAMPLES: Record<string, Examples> = {
       { value: "media/a.jpg" },
     ],
   },
+  HttpsUrl: {
+    valid: ["https://unsplash.com/@janedoe?utm_source=orvix_ai_crm&utm_medium=referral"],
+    invalid: [
+      { value: "/media/a.webp" },
+      { value: "http://unsplash.com/@janedoe" },
+      { value: "javascript:alert(1)" },
+      { value: "https://user:pass@example.com/" },
+    ],
+  },
+  MediaCredit: {
+    valid: [
+      credit(),
+      { ...credit(), authorUrl: null },
+      { authorName: null, authorUrl: null, sourceName: "Coverr", sourceUrl: "https://coverr.co" },
+    ],
+    invalid: [
+      { value: { ...credit(), authorName: null }, path: ["authorUrl"] },
+      { value: { ...credit(), sourceUrl: "http://unsplash.com" }, path: ["sourceUrl"] },
+      { value: { ...credit(), sourceName: "" }, path: ["sourceName"] },
+    ],
+  },
+  MediaVariant: {
+    valid: [
+      { url: "/media/a-960.avif", width: 960, type: "image/avif" },
+      {
+        url: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?ixid=M3w1&w=1920&fm=webp&fit=crop",
+        width: 1920,
+        type: "image/webp",
+      },
+    ],
+    invalid: [
+      { value: { url: "/media/a.gif", width: 960, type: "image/gif" }, path: ["type"] },
+      { value: { url: "/media/a.avif", width: 0, type: "image/avif" }, path: ["width"] },
+    ],
+  },
   MediaImage: {
-    valid: [image(), { ...image(), width: null, height: null }],
-    invalid: [{ value: { ...image(), alt: "" }, path: ["alt"] }],
+    valid: [image(), { ...image(), width: null, height: null, variants: [], credit: credit() }],
+    invalid: [
+      { value: { ...image(), alt: "" }, path: ["alt"] },
+      {
+        value: { ...image(), variants: [image().variants[0], image().variants[0]] },
+        path: ["variants"],
+      },
+      { value: { ...image(), credit: undefined }, path: ["credit"] },
+    ],
   },
   MediaVideo: {
-    valid: [video()],
+    valid: [video(), { ...video(), credit: null }],
     invalid: [{ value: { ...video(), posterUrl: "javascript:void(0)" }, path: ["posterUrl"] }],
   },
   CountryCode: { valid: ["US", "GB"], invalid: [{ value: "us" }, { value: "USA" }] },
@@ -472,6 +527,7 @@ export const EXAMPLES: Record<string, Examples> = {
       {
         query: "garden",
         category: "townhouse",
+        priceInterval: "one_time",
         price: { min: null, max: 200_000_000 },
         filters: {
           bedrooms: { min: 3, max: null },
@@ -489,6 +545,7 @@ export const EXAMPLES: Record<string, Examples> = {
         value: {
           query: null,
           category: null,
+          priceInterval: null,
           price: null,
           filters: {},
           sort: "cheapest",
@@ -688,6 +745,17 @@ export const EXAMPLES: Record<string, Examples> = {
         urgency: "med",
         budgetMinWholeUnits: 1_500_000,
         budgetMaxWholeUnits: null,
+        budgetInterval: "one_time",
+      },
+      {
+        name: null,
+        email: null,
+        phone: null,
+        intent: "Rent a two-bedroom apartment",
+        urgency: "high",
+        budgetMinWholeUnits: null,
+        budgetMaxWholeUnits: 2800,
+        budgetInterval: "month",
       },
     ],
     invalid: [{ value: { name: null }, path: ["email"] }],

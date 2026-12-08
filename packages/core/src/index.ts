@@ -1,2 +1,20 @@
 /** @orvix-ai-crm/core: Pure domain logic (no IO): slots, date resolver, slot tokens, lead scoring. */
 export const PACKAGE_NAME = "@orvix-ai-crm/core";
+
+export {
+  addDays,
+  formatTimeRangeLabel,
+  localDateOf,
+  localTimeOf,
+  minutesBetween,
+  minutesOfDay,
+  timeOfMinutes,
+  type WallTime,
+  WEEKDAY_KEYS,
+  type WeekdayKey,
+  wallTimeOf,
+  weekdayOf,
+  zonedTimeToEpochMs,
+  zoneOffsetMs,
+} from "./time";
+export { sha1, utf8Bytes, uuidV5 } from "./uuid";

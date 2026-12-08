@@ -11,10 +11,12 @@
   "scripts": {
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "white-label:validate": "tsx src/validate-cli.ts"
+    "white-label:validate": "tsx src/validate-cli.ts",
+    "fixtures:validate": "tsx src/fixtures-cli.ts"
   },
   "dependencies": {
     "@orvix-ai-crm/contracts": "workspace:*",
+    "@orvix-ai-crm/core": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

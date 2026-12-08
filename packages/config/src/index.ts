@@ -5,6 +5,7 @@
  */
 export const PACKAGE_NAME = "@orvix-ai-crm/config";
 
+export { fairHousingProblems } from "./fair-housing";
 export {
   compileAttributes,
   compileQualification,
@@ -33,6 +34,30 @@ export {
   WEEKDAYS,
   type WeeklyHours,
 } from "./schema";
+export {
+  bookingReference,
+  FIXTURE_NAMESPACE,
+  type FixtureKind,
+  fixtureId,
+  type MaterializedSeed,
+  materializeSeed,
+  type SeedResult,
+  seedContractProblems,
+} from "./seed";
+export {
+  BookingFixture,
+  BookingsFixtureFile,
+  CatalogFixture,
+  CatalogFixtureFile,
+  type DocSection,
+  ExceptionFixture,
+  headingSlug,
+  LeadFixture,
+  LeadsFixtureFile,
+  type ParsedDoc,
+  parseSeedDoc,
+  type SeedSource,
+} from "./seed-files";
 export { svgProblems } from "./svg";
 export {
   copyTextProblems,

@@ -4,7 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validSeedFiles } from "./__fixtures__/seed";
 import { validVertical } from "./__fixtures__/vertical";
+import { run as runFixtures } from "./fixtures-cli";
 import { formatPath, listVerticals, validateAgency, validateVertical } from "./load";
 import { run, USAGE } from "./validate-cli";
 
@@ -45,6 +47,7 @@ async function writeVertical(key: string, options: Options = {}): Promise<string
     "index.ts":
       options.index ??
       `export default ${JSON.stringify(options.config ?? { ...validVertical(), key })};\n`,
+    ...validSeedFiles(),
     ...options.files,
   };
   for (const [relative, content] of Object.entries(files)) {
@@ -176,12 +179,12 @@ describe("validateAgency", () => {
   });
 });
 
-describe("white-label:validate CLI", () => {
-  const capture = () => {
-    const lines: string[] = [];
-    return { lines, io: { out: (l: string) => lines.push(l), err: (l: string) => lines.push(l) } };
-  };
+const capture = () => {
+  const lines: string[] = [];
+  return { lines, io: { out: (l: string) => lines.push(l), err: (l: string) => lines.push(l) } };
+};
 
+describe("white-label:validate CLI", () => {
   it("exits 0 for a valid vertical and 1 for an invalid one", async () => {
     await writeVertical("cli-good");
     const config = { ...validVertical(), key: "cli-bad" };
@@ -228,6 +231,44 @@ describe("white-label:validate CLI", () => {
     });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain(USAGE);
+  });
+});
+
+describe("seed checks (1.4)", () => {
+  it("reports unreadable and missing seed files", async () => {
+    const dir = await writeVertical("bad-seed", {
+      config: { ...validVertical(), key: "bad-seed" },
+      files: { "seed/catalog.json": "{" },
+    });
+    const { errors } = await validateVertical(dir);
+    expect(errors.join("\n")).toMatch(/seed\.catalogFile: seed\/catalog\.json is not valid JSON/);
+  });
+
+  it("labels problems that appear only at an anchor date", async () => {
+    // Sam's 10:00 booking two days out can't fit a 1-day horizon at most anchors.
+    const config = validVertical();
+    config.key = "short-horizon";
+    config.booking.horizonDays = 1;
+    const dir = await writeVertical("short-horizon", { config });
+    const { errors } = await validateVertical(dir);
+    expect(errors.join("\n")).toMatch(/beyond the 1-day booking horizon/);
+  });
+
+  it("fixtures:validate exits 0 when valid, 1 when invalid, 2 on bad usage", async () => {
+    await writeVertical("fx-good", { config: { ...validVertical(), key: "fx-good" } });
+    await writeVertical("fx-bad", {
+      config: { ...validVertical(), key: "fx-bad" },
+      files: { "seed/docs/faq.md": "Untitled" },
+    });
+    const { io, lines } = capture();
+    expect(await runFixtures(["fx-good"], verticalsDir, io)).toBe(0);
+    expect(lines.at(-1)).toMatch(
+      /✔ verticals\/fx-good: fixtures valid at now \+ 6 anchor dates \(2 listings: 1 for sale, 1 for rent, 1 inactive/,
+    );
+    expect(await runFixtures(["fx-bad"], verticalsDir, io)).toBe(1);
+    expect(lines.join("\n")).toMatch(/must start with a `# Title` line/);
+    expect(await runFixtures(["../.."], verticalsDir, io)).toBe(2);
+    expect(await runFixtures(["no-such-vertical"], verticalsDir, io)).toBe(2);
   });
 });
 

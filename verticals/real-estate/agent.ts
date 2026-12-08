@@ -11,7 +11,7 @@ export const agent: VerticalConfig["agent"] = {
     "Legal or contract advice",
     "Home valuations or pricing opinions",
     "Neighborhood demographics or crime",
-    "Topics unrelated to buying a home",
+    "Topics unrelated to buying or renting a home",
   ],
   systemPromptPath: "prompts/system.md",
 };

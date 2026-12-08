@@ -3,7 +3,7 @@ import type { Copy } from "@orvix-ai-crm/config";
 /** US English. Limits: design-system §12 (checked by `white-label:validate`). */
 export const copy: Copy = {
   hero: {
-    eyebrow: "Homes for sale",
+    eyebrow: "Homes for sale and rent",
     headline: "See the right homes, on your schedule.",
     subhead:
       "Ask about any listing, get answers drawn from our own property details, and book a showing with one of our agents.",

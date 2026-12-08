@@ -46,6 +46,18 @@ Notes:
 - **RAG sync:** each item renders to a `documents` row (`source_type='catalog'`, `catalog_item_id`) through a vertical template. Its chunks carry `catalog_item_id`, so citations can deep-link to the property card.
 - Editing an item re-renders and re-embeds only that item's chunks.
 
+- **Media (1.4a, ADR-0014 revision):** each image carries responsive `variants` (`{url, width, type}`) and a `credit` (author, source, `https:` links) or `null`; a clip carries a `credit`. In 1.4b, listing photos are hotlinked from Unsplash (Imgix sizes) and the three walkthrough clips are self-hosted static assets.
+
+## Leads: budgets for buyers and renters
+
+- `budget_min_cents` / `budget_max_cents` with `budget_interval` (`one_time` for a purchase, `month` for rent; null without a budget) since 1.4a (ADR-0014 U2), so a renter's $2,800 is never read as a purchase price.
+
+## Demo seed data (1.4a, ADR-0015)
+
+- Seed rows come from the vertical's fixture files. IDs are **UUIDv5 of `vertical/kind/key`**, so they are stable across runs and different in a copied vertical.
+- Dates are **relative to the moment they are materialized** (bookings roll to open days; DST-safe), so the browser mocks and `pnpm fixtures:validate` never go stale.
+- **To decide in 2.2/2.10:** seed bookings written to Neon are materialized at seed time and go stale in the database. Re-anchor them when a sandbox clones them (C2.3), or re-seed on deploy; never with a cron against Neon.
+
 ## Sandboxes: zero-copy inheritance
 
 **Inheritable entities:** `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`.

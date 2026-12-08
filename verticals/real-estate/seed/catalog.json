@@ -1,0 +1,1028 @@
+{
+  "items": [
+    {
+      "key": "virginia-highland-craftsman",
+      "title": "Restored 1925 Craftsman on a quiet Virginia-Highland street",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 1185000,
+      "priceInterval": "one_time",
+      "summary": "A four-bedroom Craftsman with original heart-pine floors, a renovated kitchen and a deep, fenced backyard, a short walk from North Highland Avenue.",
+      "description": "Built in 1925 and renovated in 2022, this Craftsman keeps its deep front porch, tapered columns and original heart-pine floors while adding a modern kitchen, updated systems and a finished lower level.\n\nThe main floor has a living room with a wood-burning fireplace, a formal dining room and a kitchen with quartz counters, a gas range and a walk-in pantry that opens to a screened porch. The primary suite on the upper floor has a vaulted ceiling, a walk-in closet and a bath with a double vanity. Two more bedrooms share a hall bath, and the fourth bedroom on the lower level works well as an office or guest room.\n\nThe fenced backyard is level, with a flagstone patio and mature hardwoods. North Highland Avenue's shops and restaurants are about a 10-minute walk, and John Howell Park is a few blocks away.",
+      "highlights": [
+        "Original heart-pine floors",
+        "Renovated kitchen with walk-in pantry",
+        "Screened porch and level fenced yard",
+        "Primary suite with vaulted ceiling",
+        "Finished lower level",
+        "Driveway parking for two cars"
+      ],
+      "location": {
+        "label": "Virginia-Highland, Atlanta, GA",
+        "addressLine": "1047 Ardmoor Avenue NE",
+        "area": "Virginia-Highland",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30306",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 4,
+        "bathrooms": 3,
+        "areaSqft": 2640,
+        "yearBuilt": 1925,
+        "parking": "driveway",
+        "neighborhood": "Virginia-Highland",
+        "features": ["yard", "fireplace", "basement", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 18,
+      "updatedDaysAgo": 4
+    },
+    {
+      "key": "virginia-highland-bungalow",
+      "title": "Brick bungalow with a front porch, two blocks from John Howell Park",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 879000,
+      "priceInterval": "one_time",
+      "summary": "A three-bedroom 1923 brick bungalow with a rocking-chair porch, an updated kitchen and a private rear deck, on a tree-lined street in Virginia-Highland.",
+      "description": "This 1923 brick bungalow sits behind a stone retaining wall on a tree-lined street. The front porch leads into a living room with a fireplace converted to gas, built-in bookcases and nine-foot ceilings.\n\nThe kitchen was updated in 2019 with shaker cabinets, a farmhouse sink and stainless appliances, and it opens to a dining area with a bay window. All three bedrooms are on one level; the primary bedroom has its own bath with a walk-in shower. A rear deck overlooks a small, low-maintenance yard with raised garden beds.\n\nStreet parking is available in front of the house. John Howell Park is two blocks away, and the BeltLine Eastside Trail is about a 15-minute walk.",
+      "highlights": [
+        "Single-level living",
+        "Gas fireplace with built-ins",
+        "Kitchen updated in 2019",
+        "Rear deck and raised beds",
+        "Nine-foot ceilings"
+      ],
+      "location": {
+        "label": "Virginia-Highland, Atlanta, GA",
+        "addressLine": "862 Linwick Place NE",
+        "area": "Virginia-Highland",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30306",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2,
+        "areaSqft": 1780,
+        "yearBuilt": 1923,
+        "parking": "street",
+        "neighborhood": "Virginia-Highland",
+        "features": ["yard", "fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 9,
+      "updatedDaysAgo": 9
+    },
+    {
+      "key": "decatur-modern-farmhouse",
+      "title": "New-construction farmhouse with a screened porch near Decatur Square",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 1349000,
+      "priceInterval": "one_time",
+      "summary": "A five-bedroom modern farmhouse built in 2021, with an open kitchen and great room, a main-level guest suite and a screened porch, about a mile from Decatur Square.",
+      "description": "Completed in 2021, this five-bedroom home pairs board-and-batten siding and a standing-seam metal porch roof with an open, light-filled plan. White-oak floors run through the main level, where the kitchen has a 10-foot island, a six-burner gas range, a walk-in pantry and a coffee bar.\n\nThe great room has a gas fireplace with a shiplap surround and opens to a screened porch with an outdoor fireplace. A guest suite with its own bath is on the main level. Upstairs, the primary suite has a tray ceiling, two walk-in closets and a bath with a soaking tub and a separate shower; three more bedrooms, two baths and a laundry room complete the floor.\n\nThe attached two-car garage has an EV charger. Decatur Square, its MARTA station and restaurants are about a mile away.",
+      "highlights": [
+        "Built in 2021",
+        "Main-level guest suite",
+        "10-foot kitchen island and walk-in pantry",
+        "Screened porch with outdoor fireplace",
+        "Two-car garage with EV charger",
+        "White-oak floors"
+      ],
+      "location": {
+        "label": "Decatur, GA",
+        "addressLine": "741 Benhaven Drive",
+        "area": "Decatur",
+        "locality": "Decatur",
+        "region": "GA",
+        "postalCode": "30030",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 5,
+        "bathrooms": 4.5,
+        "areaSqft": 3450,
+        "yearBuilt": 2021,
+        "parking": "garage",
+        "neighborhood": "Decatur",
+        "features": ["yard", "fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": true,
+      "listedDaysAgo": 6,
+      "updatedDaysAgo": 1
+    },
+    {
+      "key": "decatur-brick-cottage",
+      "title": "1938 brick cottage with an updated kitchen and a large rear deck",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 749000,
+      "priceInterval": "one_time",
+      "summary": "A three-bedroom brick cottage with arched doorways, an updated kitchen and a deep lot with a rear deck, a 10-minute walk from Oakhurst Village.",
+      "description": "This 1938 cottage keeps its arched doorways, coved ceilings and original oak floors. The living room has a picture window facing the front garden, and the dining room opens to a kitchen updated in 2020 with quartz counters, open shelving and a gas range.\n\nThe primary bedroom has an en-suite bath with a tiled shower. Two more bedrooms share a hall bath with a clawfoot tub. A rear deck steps down to a deep, fenced lot with a storage shed and room for a garden.\n\nThe driveway has parking for two cars. Oakhurst Village's shops and cafés are about a 10-minute walk.",
+      "highlights": [
+        "Original oak floors",
+        "Kitchen updated in 2020",
+        "En-suite primary bath",
+        "Deep fenced lot with shed",
+        "Large rear deck"
+      ],
+      "location": {
+        "label": "Decatur, GA",
+        "addressLine": "318 Whitlock Pine Street",
+        "area": "Decatur",
+        "locality": "Decatur",
+        "region": "GA",
+        "postalCode": "30030",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2,
+        "areaSqft": 1620,
+        "yearBuilt": 1938,
+        "parking": "driveway",
+        "neighborhood": "Decatur",
+        "features": ["yard", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 22,
+      "updatedDaysAgo": 3
+    },
+    {
+      "key": "brookhaven-traditional",
+      "title": "Four-bedroom traditional on a cul-de-sac near Murphey Candler Park",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 1049000,
+      "priceInterval": "one_time",
+      "summary": "A brick-front traditional with a two-story foyer, a renovated kitchen, a finished terrace level and a flat, fenced backyard on a cul-de-sac in Brookhaven.",
+      "description": "This 2006 home sits at the end of a cul-de-sac and has a two-story foyer, hardwood floors and crown molding throughout the main level. The kitchen was renovated in 2023 with quartz counters, a large island and new appliances, and it opens to a great room with a stone fireplace and built-ins.\n\nUpstairs, the primary suite has a sitting area, a walk-in closet and a spa-style bath, and three more bedrooms share two baths. The finished terrace level adds a media room, a full bath and storage.\n\nThe flat backyard is fenced, with a stone patio and a lawn, and a two-car garage opens to the side. Murphey Candler Park's trails and lake are about a mile away.",
+      "highlights": [
+        "Cul-de-sac lot",
+        "Kitchen renovated in 2023",
+        "Finished terrace level with full bath",
+        "Flat fenced backyard",
+        "Two-car side-entry garage"
+      ],
+      "location": {
+        "label": "Brookhaven, GA",
+        "addressLine": "2814 Ashgrove Ridge NE",
+        "area": "Brookhaven",
+        "locality": "Brookhaven",
+        "region": "GA",
+        "postalCode": "30319",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 4,
+        "bathrooms": 3.5,
+        "areaSqft": 3120,
+        "yearBuilt": 2006,
+        "parking": "garage",
+        "neighborhood": "Brookhaven",
+        "features": ["yard", "fireplace", "basement", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 14,
+      "updatedDaysAgo": 2
+    },
+    {
+      "key": "roswell-colonial-with-pool",
+      "title": "Five-bedroom colonial with a pool and a finished basement",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 869000,
+      "priceInterval": "one_time",
+      "summary": "A brick-and-siding colonial with a heated saltwater pool, an updated kitchen and a finished basement, on a wooded half-acre lot in Roswell.",
+      "description": "Set on a wooded half-acre lot, this 1998 colonial has a two-story great room with a fireplace, a separate dining room and a home office with French doors. The kitchen was updated in 2021 with painted cabinets, granite counters and a breakfast area overlooking the pool.\n\nThe primary suite is on the upper level with three more bedrooms and two baths. The finished basement adds a fifth bedroom, a full bath, a recreation room and a workshop.\n\nThe backyard has a heated saltwater pool, a covered porch and a level lawn. A three-car garage has built-in storage. Canton Street in historic Roswell is about four miles away, and the Chattahoochee River trails are a short drive.",
+      "highlights": [
+        "Heated saltwater pool",
+        "Half-acre wooded lot",
+        "Finished basement with full bath",
+        "Home office with French doors",
+        "Three-car garage"
+      ],
+      "location": {
+        "label": "Roswell, GA",
+        "addressLine": "10425 Brennick Trace",
+        "area": "Roswell",
+        "locality": "Roswell",
+        "region": "GA",
+        "postalCode": "30075",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 5,
+        "bathrooms": 4,
+        "areaSqft": 3480,
+        "yearBuilt": 1998,
+        "parking": "garage",
+        "neighborhood": "Roswell",
+        "features": ["yard", "pool", "basement", "fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 27,
+      "updatedDaysAgo": 5
+    },
+    {
+      "key": "roswell-ranch",
+      "title": "Updated ranch with a sunroom and a two-car garage",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 549000,
+      "priceInterval": "one_time",
+      "summary": "A single-level three-bedroom ranch with an updated kitchen, a sunroom and a fenced backyard in Roswell. This home has sold.",
+      "description": "This three-bedroom ranch has one-level living with an updated kitchen, a living room with a brick fireplace and a sunroom that overlooks the fenced backyard.\n\nThe primary bedroom has an updated bath with a walk-in shower, and two more bedrooms share a hall bath. A two-car garage, a laundry room and a large storage room complete the home.\n\nThis home has sold and is kept here for reference.",
+      "highlights": ["Single-level living", "Sunroom", "Fenced backyard", "Two-car garage"],
+      "location": {
+        "label": "Roswell, GA",
+        "addressLine": "655 Quillen Ridge Drive",
+        "area": "Roswell",
+        "locality": "Roswell",
+        "region": "GA",
+        "postalCode": "30075",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2,
+        "areaSqft": 1950,
+        "yearBuilt": 1979,
+        "parking": "garage",
+        "neighborhood": "Roswell",
+        "features": ["yard", "fireplace", "central-air"]
+      },
+      "active": false,
+      "featured": false,
+      "listedDaysAgo": 75,
+      "updatedDaysAgo": 20
+    },
+    {
+      "key": "midtown-corner-condo",
+      "title": "Two-bedroom corner condo with a wraparound balcony",
+      "subtitle": "The Larkhaven, Unit 2207",
+      "category": "condo",
+      "priceWholeUnits": 489000,
+      "priceInterval": "one_time",
+      "summary": "A 22nd-floor corner unit with floor-to-ceiling windows, a split bedroom plan, a renovated kitchen and two deeded parking spaces, a short walk from Piedmont Park.",
+      "description": "This corner unit on the 22nd floor has floor-to-ceiling windows on two sides and a wraparound balcony facing east and south. The open living and dining area has wide-plank floors, and the kitchen was renovated in 2022 with a waterfall-edge island and panel-ready appliances.\n\nThe split plan puts the bedrooms on opposite sides of the unit. The primary suite has a walk-in closet and a bath with a double vanity and a frameless glass shower; the second bedroom has its own full bath and works well as an office.\n\nThe Larkhaven has a 24-hour concierge, a fitness center, a saltwater pool deck and a dog park. HOA dues are $745 a month and cover water, trash, gas and building insurance. Two deeded garage spaces and a storage unit convey. Piedmont Park and the Midtown MARTA station are each about a 10-minute walk.",
+      "highlights": [
+        "Corner unit on the 22nd floor",
+        "Wraparound balcony",
+        "Split bedroom plan",
+        "Two deeded parking spaces",
+        "24-hour concierge and pool",
+        "HOA $745/month"
+      ],
+      "location": {
+        "label": "Midtown, Atlanta, GA",
+        "addressLine": "1180 Larkhaven Street NE, Unit 2207",
+        "area": "Midtown",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30309",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 2,
+        "bathrooms": 2,
+        "areaSqft": 1280,
+        "yearBuilt": 2008,
+        "parking": "garage",
+        "neighborhood": "Midtown",
+        "features": ["pool", "central-air"]
+      },
+      "active": true,
+      "featured": true,
+      "listedDaysAgo": 11,
+      "updatedDaysAgo": 2
+    },
+    {
+      "key": "midtown-one-bedroom-condo",
+      "title": "One-bedroom condo with a balcony and a private storage unit",
+      "subtitle": "Unit 611",
+      "category": "condo",
+      "priceWholeUnits": 299000,
+      "priceInterval": "one_time",
+      "summary": "A sixth-floor one-bedroom with nine-foot ceilings, an updated kitchen, a balcony and one deeded parking space, two blocks from Peachtree Street.",
+      "description": "This sixth-floor unit has nine-foot ceilings, a balcony off the living room and an updated kitchen with granite counters and stainless appliances. The bedroom fits a king bed and has a walk-in closet, and the bath has a tub-shower and a new vanity.\n\nIn-unit laundry, one deeded garage space and a private storage unit are included. The building has a fitness room, a rooftop terrace and controlled-access entry. HOA dues are $410 a month and include water and trash.\n\nPeachtree Street's restaurants and the Midtown MARTA station are a few minutes' walk away.",
+      "highlights": [
+        "Balcony off the living room",
+        "Nine-foot ceilings",
+        "In-unit laundry",
+        "Deeded parking and storage",
+        "HOA $410/month"
+      ],
+      "location": {
+        "label": "Midtown, Atlanta, GA",
+        "addressLine": "905 Brissom Street NE, Unit 611",
+        "area": "Midtown",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30309",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 1,
+        "bathrooms": 1,
+        "areaSqft": 760,
+        "yearBuilt": 2004,
+        "parking": "garage",
+        "neighborhood": "Midtown",
+        "features": ["central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 34,
+      "updatedDaysAgo": 8
+    },
+    {
+      "key": "old-fourth-ward-factory-loft",
+      "title": "Historic factory loft with exposed brick and 14-foot ceilings",
+      "subtitle": "Tannery Row Lofts, Unit 212",
+      "category": "condo",
+      "priceWholeUnits": 375000,
+      "priceInterval": "one_time",
+      "summary": "A one-bedroom loft in a converted 1925 factory, with exposed brick, timber beams, oversized windows and a mezzanine bedroom, one block from the BeltLine.",
+      "description": "This loft is in a 1925 factory building converted to residences in 2006. It has 14-foot ceilings, exposed brick walls, original timber beams and steel-framed windows that run nearly floor to ceiling.\n\nThe open main level has the living area, a kitchen with concrete counters and a gas range, and a half bath. A steel staircase leads to the mezzanine bedroom, which overlooks the living area and has a full bath and a walk-in closet.\n\nOne garage space and a storage cage are included. HOA dues are $395 a month. The BeltLine Eastside Trail is one block away, and Ponce City Market is about a 10-minute walk.",
+      "highlights": [
+        "14-foot ceilings and exposed brick",
+        "Original timber beams",
+        "Mezzanine bedroom",
+        "One block from the BeltLine",
+        "Garage parking",
+        "HOA $395/month"
+      ],
+      "location": {
+        "label": "Old Fourth Ward, Atlanta, GA",
+        "addressLine": "520 Tannery Row NE, Unit 212",
+        "area": "Old Fourth Ward",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30312",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 1,
+        "bathrooms": 1.5,
+        "areaSqft": 1050,
+        "yearBuilt": 1925,
+        "parking": "garage",
+        "neighborhood": "Old Fourth Ward",
+        "features": ["central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 19,
+      "updatedDaysAgo": 7
+    },
+    {
+      "key": "brookhaven-marta-condo",
+      "title": "Two-bedroom condo near the Brookhaven/Oglethorpe MARTA station",
+      "subtitle": "Unit 305",
+      "category": "condo",
+      "priceWholeUnits": 439000,
+      "priceInterval": "one_time",
+      "summary": "A third-floor two-bedroom with a covered balcony, a kitchen island and two parking spaces, in a 2016 building near the Brookhaven/Oglethorpe MARTA station.",
+      "description": "Built in 2016, this third-floor unit has an open plan with a kitchen island, quartz counters and stainless appliances, and a covered balcony off the living room. Both bedrooms have en-suite baths, and the primary bedroom has a walk-in closet.\n\nThe building has a resort-style pool, a fitness center, package lockers and a gated garage with two spaces for this unit. HOA dues are $520 a month and include water, trash and exterior insurance.\n\nThe Brookhaven/Oglethorpe MARTA station and the restaurants along Dresden Drive are a short walk away.",
+      "highlights": [
+        "Two en-suite bedrooms",
+        "Covered balcony",
+        "Two garage spaces",
+        "Pool and fitness center",
+        "HOA $520/month"
+      ],
+      "location": {
+        "label": "Brookhaven, GA",
+        "addressLine": "3390 Kellerton Road NE, Unit 305",
+        "area": "Brookhaven",
+        "locality": "Brookhaven",
+        "region": "GA",
+        "postalCode": "30319",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 2,
+        "bathrooms": 2,
+        "areaSqft": 1190,
+        "yearBuilt": 2016,
+        "parking": "garage",
+        "neighborhood": "Brookhaven",
+        "features": ["pool", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 8,
+      "updatedDaysAgo": 8
+    },
+    {
+      "key": "old-fourth-ward-rooftop-townhouse",
+      "title": "Four-level townhouse with a rooftop terrace near the BeltLine",
+      "subtitle": null,
+      "category": "townhouse",
+      "priceWholeUnits": 689000,
+      "priceInterval": "one_time",
+      "summary": "A 2018 end-unit townhouse with three en-suite bedrooms, a rooftop terrace with skyline views and a two-car garage, a short walk from Ponce City Market.",
+      "description": "This end-unit townhouse has four levels: a two-car garage and a bedroom suite on the entry level, an open kitchen, dining and living area on the main level, and two more bedroom suites above. The top level has a bonus room that opens to a rooftop terrace with views of the Midtown skyline.\n\nThe kitchen has a long island, quartz counters and a gas range, and the living area has a linear gas fireplace and a balcony. Every bedroom has its own bath.\n\nThe community has a dog run and guest parking. HOA dues are $260 a month. Ponce City Market and the BeltLine Eastside Trail are about a five-minute walk.",
+      "highlights": [
+        "End unit with extra windows",
+        "Rooftop terrace with skyline views",
+        "Three en-suite bedrooms",
+        "Two-car garage",
+        "HOA $260/month"
+      ],
+      "location": {
+        "label": "Old Fourth Ward, Atlanta, GA",
+        "addressLine": "212 Halcott Lane NE",
+        "area": "Old Fourth Ward",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30312",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 3.5,
+        "areaSqft": 2150,
+        "yearBuilt": 2018,
+        "parking": "garage",
+        "neighborhood": "Old Fourth Ward",
+        "features": ["fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 16,
+      "updatedDaysAgo": 3
+    },
+    {
+      "key": "brookhaven-patio-townhouse",
+      "title": "Three-bedroom townhouse with a private patio in Brookhaven",
+      "subtitle": null,
+      "category": "townhouse",
+      "priceWholeUnits": 719000,
+      "priceInterval": "one_time",
+      "summary": "A brick townhouse with 10-foot ceilings, a large kitchen, a private patio and a two-car garage, close to Blackburn Park and Dresden Drive.",
+      "description": "This 2019 townhouse has 10-foot ceilings and hardwood floors on the main level, where the kitchen has a large island, a gas cooktop and a walk-in pantry. The living room has a gas fireplace and opens to a private patio.\n\nUpstairs, the primary suite has a tray ceiling, a walk-in closet and a bath with a double vanity and a tiled shower. Two more bedrooms share a hall bath, and the laundry room is on the same floor.\n\nA two-car garage opens from the rear. HOA dues are $315 a month and cover exterior maintenance and landscaping. Blackburn Park and the shops on Dresden Drive are a short drive or bike ride away.",
+      "highlights": [
+        "10-foot ceilings",
+        "Private patio",
+        "Walk-in pantry",
+        "Two-car garage",
+        "HOA covers exterior upkeep"
+      ],
+      "location": {
+        "label": "Brookhaven, GA",
+        "addressLine": "1962 Harrowgate Lane NE",
+        "area": "Brookhaven",
+        "locality": "Brookhaven",
+        "region": "GA",
+        "postalCode": "30319",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2.5,
+        "areaSqft": 2240,
+        "yearBuilt": 2019,
+        "parking": "garage",
+        "neighborhood": "Brookhaven",
+        "features": ["fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 24,
+      "updatedDaysAgo": 10
+    },
+    {
+      "key": "roswell-courtyard-townhouse",
+      "title": "Townhouse with a main-level primary suite near Canton Street",
+      "subtitle": null,
+      "category": "townhouse",
+      "priceWholeUnits": 539000,
+      "priceInterval": "one_time",
+      "summary": "A 2015 townhouse with a main-level primary suite, a two-car garage and a private courtyard, about a mile from Canton Street in historic Roswell.",
+      "description": "This townhouse has the primary suite on the main level, with a walk-in closet and a bath with a double vanity and a walk-in shower. The open living room has a gas fireplace and built-ins, and the kitchen has a breakfast bar, granite counters and a gas range.\n\nUpstairs, two bedrooms share a full bath and a loft that works as a reading nook or office. A private courtyard off the dining area has room for a table and planters.\n\nThe two-car garage opens from the rear. HOA dues are $290 a month and include exterior maintenance and the community pool. Canton Street's restaurants are about a mile away.",
+      "highlights": [
+        "Main-level primary suite",
+        "Private courtyard",
+        "Upstairs loft",
+        "Two-car garage",
+        "Community pool"
+      ],
+      "location": {
+        "label": "Roswell, GA",
+        "addressLine": "1108 Calder Bluff Way",
+        "area": "Roswell",
+        "locality": "Roswell",
+        "region": "GA",
+        "postalCode": "30075",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2.5,
+        "areaSqft": 1980,
+        "yearBuilt": 2015,
+        "parking": "garage",
+        "neighborhood": "Roswell",
+        "features": ["fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 12,
+      "updatedDaysAgo": 12
+    },
+    {
+      "key": "virginia-highland-duplex",
+      "title": "Side-by-side 1928 duplex with two renovated two-bedroom units",
+      "subtitle": null,
+      "category": "multi-family",
+      "priceWholeUnits": 1095000,
+      "priceInterval": "one_time",
+      "summary": "A brick duplex with two separately metered 2-bed, 1-bath units, each with its own porch and laundry. One unit is leased; the other is delivered vacant.",
+      "description": "This 1928 brick duplex has two mirror-image units of about 1,050 square feet, each with two bedrooms, one bath, a private front porch and in-unit laundry. Both units were renovated in 2021 with new kitchens, refinished hardwoods and updated electrical and plumbing, and each has its own HVAC system and utility meters.\n\nThe left unit is leased at $2,250 a month through next summer; the right unit will be delivered vacant, so an owner can live in one side and rent the other. A shared driveway leads to parking for three cars and a fenced backyard split between the units.\n\nThe property is a short walk from North Highland Avenue's restaurants and shops.",
+      "highlights": [
+        "Two 2-bed, 1-bath units",
+        "Separate meters and HVAC",
+        "In-unit laundry on both sides",
+        "One unit leased at $2,250/month",
+        "Parking for three cars"
+      ],
+      "location": {
+        "label": "Virginia-Highland, Atlanta, GA",
+        "addressLine": "915 Ellery Court NE",
+        "area": "Virginia-Highland",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30306",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 4,
+        "bathrooms": 2,
+        "areaSqft": 2100,
+        "yearBuilt": 1928,
+        "parking": "driveway",
+        "neighborhood": "Virginia-Highland",
+        "features": ["yard", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 31,
+      "updatedDaysAgo": 6
+    },
+    {
+      "key": "decatur-duplex",
+      "title": "2012 duplex with two 2-bed, 2-bath units in Decatur",
+      "subtitle": null,
+      "category": "multi-family",
+      "priceWholeUnits": 925000,
+      "priceInterval": "one_time",
+      "summary": "A newer duplex with two separately metered 2-bed, 2-bath units, each with a private yard and parking. Both units are leased.",
+      "description": "Built in 2012, this duplex has two units of about 1,180 square feet, each with two bedrooms, two full baths, an open kitchen and living area, and a private fenced yard. Each unit has its own water heater, HVAC system, laundry and utility meters.\n\nBoth units are leased, at $2,300 and $2,350 a month, with leases ending in the spring and early summer. Copies of the leases and a rent roll are available after a showing.\n\nEach unit has two driveway spaces. The property is about a mile from Decatur Square and a short drive from Emory University.",
+      "highlights": [
+        "Two 2-bed, 2-bath units",
+        "Built in 2012",
+        "Separate meters, HVAC and laundry",
+        "Both units leased",
+        "Private fenced yards"
+      ],
+      "location": {
+        "label": "Decatur, GA",
+        "addressLine": "226 Marrow Oak Avenue",
+        "area": "Decatur",
+        "locality": "Decatur",
+        "region": "GA",
+        "postalCode": "30030",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 4,
+        "bathrooms": 4,
+        "areaSqft": 2360,
+        "yearBuilt": 2012,
+        "parking": "driveway",
+        "neighborhood": "Decatur",
+        "features": ["yard", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 40,
+      "updatedDaysAgo": 12
+    },
+    {
+      "key": "midtown-studio-apartment",
+      "title": "Studio apartment with a sleeping alcove near Piedmont Park",
+      "subtitle": "Tallent House, Apt 314",
+      "category": "apartment",
+      "priceWholeUnits": 1695,
+      "priceInterval": "month",
+      "summary": "A third-floor studio with a separate sleeping alcove, a full kitchen and in-unit laundry, in a 2015 building with a pool and a fitness center near Piedmont Park.",
+      "description": "This studio has a sleeping alcove set off by a half wall, so the living area stays open. The kitchen has a full-size refrigerator, a gas range and quartz counters, and there is a stacked washer and dryer in the unit.\n\nThe building has a pool deck, a 24-hour fitness center, package lockers and a gated garage; one parking space is $75 a month. A 12-month lease is standard, and the unit is available now.\n\nPiedmont Park is about a 10-minute walk, and the Arts Center MARTA station is close by. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "Separate sleeping alcove",
+        "In-unit laundry",
+        "Pool and fitness center",
+        "Available now",
+        "12-month lease"
+      ],
+      "location": {
+        "label": "Midtown, Atlanta, GA",
+        "addressLine": "640 Tallent Avenue NE, Apt 314",
+        "area": "Midtown",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30309",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 0,
+        "bathrooms": 1,
+        "areaSqft": 540,
+        "yearBuilt": 2015,
+        "parking": "garage",
+        "neighborhood": "Midtown",
+        "features": ["pool", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 5,
+      "updatedDaysAgo": 5
+    },
+    {
+      "key": "midtown-two-bedroom-apartment",
+      "title": "Two-bedroom apartment with a balcony on the 15th floor",
+      "subtitle": "Wrenfield, Apt 1508",
+      "category": "apartment",
+      "priceWholeUnits": 3050,
+      "priceInterval": "month",
+      "summary": "A 15th-floor two-bedroom, two-bath apartment with a balcony, floor-to-ceiling windows and one garage space included, in a 2019 Midtown high-rise.",
+      "description": "On the 15th floor, this apartment has floor-to-ceiling windows, a balcony off the living room and a kitchen with an island, quartz counters and stainless appliances. The bedrooms are on opposite sides of the living area, and each has its own full bath.\n\nThe rent includes one garage space; a second space is $95 a month. The building has a rooftop pool, a fitness center, a coworking lounge and a dog wash. A 12- to 15-month lease is available.\n\nThe Midtown MARTA station and Peachtree Street are about a five-minute walk. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "15th-floor balcony",
+        "Split bedroom plan",
+        "One garage space included",
+        "Rooftop pool and coworking lounge",
+        "12- to 15-month lease"
+      ],
+      "location": {
+        "label": "Midtown, Atlanta, GA",
+        "addressLine": "1255 Wrenfield Street NE, Apt 1508",
+        "area": "Midtown",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30309",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 2,
+        "bathrooms": 2,
+        "areaSqft": 1150,
+        "yearBuilt": 2019,
+        "parking": "garage",
+        "neighborhood": "Midtown",
+        "features": ["pool", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 10,
+      "updatedDaysAgo": 3
+    },
+    {
+      "key": "old-fourth-ward-mill-loft",
+      "title": "Loft apartment in a converted mill, one block from the BeltLine",
+      "subtitle": "Corbel Mill Lofts, Apt 318",
+      "category": "apartment",
+      "priceWholeUnits": 2150,
+      "priceInterval": "month",
+      "summary": "A one-bedroom loft with 13-foot ceilings, exposed brick, steel windows and in-unit laundry, in a converted 1925 mill one block from the BeltLine Eastside Trail.",
+      "description": "This loft is in a 1925 mill building converted to apartments. It has 13-foot ceilings, exposed brick, polished concrete floors and tall steel-framed windows. The kitchen has a long island with seating, open shelving and a gas range, and the bedroom has sliding barn doors and a walk-in closet.\n\nThe apartment has a stacked washer and dryer and a private storage closet. One garage space is $85 a month. A 12-month lease is standard, and the unit is available now.\n\nThe BeltLine Eastside Trail is one block away, and Ponce City Market is about a 10-minute walk. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "13-foot ceilings and exposed brick",
+        "Steel-framed windows",
+        "In-unit laundry",
+        "One block from the BeltLine",
+        "Walk-in closet"
+      ],
+      "location": {
+        "label": "Old Fourth Ward, Atlanta, GA",
+        "addressLine": "455 Corbel Mill Way NE, Apt 318",
+        "area": "Old Fourth Ward",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30312",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 1,
+        "bathrooms": 1,
+        "areaSqft": 880,
+        "yearBuilt": 1925,
+        "parking": "garage",
+        "neighborhood": "Old Fourth Ward",
+        "features": ["central-air"]
+      },
+      "active": true,
+      "featured": true,
+      "listedDaysAgo": 4,
+      "updatedDaysAgo": 1
+    },
+    {
+      "key": "decatur-square-apartment",
+      "title": "One-bedroom apartment steps from Decatur Square",
+      "subtitle": "Callender Square, Apt 402",
+      "category": "apartment",
+      "priceWholeUnits": 1925,
+      "priceInterval": "month",
+      "summary": "A fourth-floor one-bedroom with a balcony, in-unit laundry and a garage space, about a three-minute walk from Decatur Square and its MARTA station.",
+      "description": "This one-bedroom apartment has an open kitchen and living area, a balcony overlooking a landscaped courtyard and a bedroom with a walk-in closet. The kitchen has quartz counters, a gas range and a pantry, and the unit has a stacked washer and dryer.\n\nThe building has a fitness room, bike storage and a gated garage with one space included in the rent. A 12-month lease is standard, and the unit is available now.\n\nDecatur Square's restaurants and the Decatur MARTA station are about a three-minute walk. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "Balcony over the courtyard",
+        "In-unit laundry",
+        "Garage space included",
+        "Three minutes to Decatur Square",
+        "Available now"
+      ],
+      "location": {
+        "label": "Decatur, GA",
+        "addressLine": "155 Callender Square, Apt 402",
+        "area": "Decatur",
+        "locality": "Decatur",
+        "region": "GA",
+        "postalCode": "30030",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 1,
+        "bathrooms": 1,
+        "areaSqft": 720,
+        "yearBuilt": 2017,
+        "parking": "garage",
+        "neighborhood": "Decatur",
+        "features": ["central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 7,
+      "updatedDaysAgo": 7
+    },
+    {
+      "key": "decatur-bungalow-for-rent",
+      "title": "Three-bedroom bungalow for rent with a fenced yard",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 3150,
+      "priceInterval": "month",
+      "summary": "A renovated 1946 bungalow with three bedrooms, two baths, a fenced backyard and a driveway, about a 10-minute walk from Oakhurst Village in Decatur.",
+      "description": "This bungalow was renovated in 2020 and has refinished hardwood floors, an updated kitchen with a dishwasher and gas range, and a laundry room with a full-size washer and dryer.\n\nThe primary bedroom has its own bath; two more bedrooms share a hall bath. The fenced backyard has a deck and a storage shed, and lawn care is included in the rent.\n\nThe driveway fits two cars, and Oakhurst Village is about a 10-minute walk. A 12-month lease is standard. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "Renovated in 2020",
+        "Fenced backyard with deck",
+        "Lawn care included",
+        "Full-size washer and dryer",
+        "Driveway parking"
+      ],
+      "location": {
+        "label": "Decatur, GA",
+        "addressLine": "509 Thistlewood Avenue",
+        "area": "Decatur",
+        "locality": "Decatur",
+        "region": "GA",
+        "postalCode": "30030",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2,
+        "areaSqft": 1540,
+        "yearBuilt": 1946,
+        "parking": "driveway",
+        "neighborhood": "Decatur",
+        "features": ["yard", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 13,
+      "updatedDaysAgo": 4
+    },
+    {
+      "key": "roswell-house-for-rent",
+      "title": "Four-bedroom house for rent on a wooded lot",
+      "subtitle": null,
+      "category": "single-family",
+      "priceWholeUnits": 3295,
+      "priceInterval": "month",
+      "summary": "A four-bedroom, 2.5-bath home with a two-car garage, a gas fireplace, a screened porch and a wooded backyard, on a street with sidewalks in Roswell.",
+      "description": "This 2002 home has a two-story foyer, a living room with a gas fireplace, a separate dining room and a kitchen with a breakfast area that opens to a screened porch.\n\nAll four bedrooms are upstairs, including a primary suite with a walk-in closet and a bath with a garden tub and a separate shower. The laundry room is on the upper floor.\n\nThe two-car garage is attached, and the backyard backs onto woods. A 12-month lease is standard. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "Screened porch",
+        "Two-car attached garage",
+        "Upper-floor laundry",
+        "Wooded backyard",
+        "Gas fireplace"
+      ],
+      "location": {
+        "label": "Roswell, GA",
+        "addressLine": "385 Stillmeadow Court",
+        "area": "Roswell",
+        "locality": "Roswell",
+        "region": "GA",
+        "postalCode": "30075",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 4,
+        "bathrooms": 2.5,
+        "areaSqft": 2420,
+        "yearBuilt": 2002,
+        "parking": "garage",
+        "neighborhood": "Roswell",
+        "features": ["yard", "fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 21,
+      "updatedDaysAgo": 6
+    },
+    {
+      "key": "brookhaven-townhouse-for-rent",
+      "title": "Three-bedroom townhouse for rent with a two-car garage",
+      "subtitle": null,
+      "category": "townhouse",
+      "priceWholeUnits": 3400,
+      "priceInterval": "month",
+      "summary": "A 2014 townhouse with an open main level, three bedrooms, a two-car garage and a private deck, a short drive from the Brookhaven/Oglethorpe MARTA station.",
+      "description": "This townhouse has an open main level with hardwood floors, a kitchen with a large island and granite counters, and a living room with a gas fireplace that opens to a private deck.\n\nThe primary suite and two more bedrooms are upstairs, along with the laundry room. The primary bath has a double vanity and a tiled shower.\n\nA two-car garage opens from the rear, and the HOA handles landscaping. A 12-month lease is standard. Pets are considered; see our renting guide for deposits, fees and screening.",
+      "highlights": [
+        "Two-car garage",
+        "Private deck",
+        "Upstairs laundry",
+        "Landscaping included",
+        "12-month lease"
+      ],
+      "location": {
+        "label": "Brookhaven, GA",
+        "addressLine": "1975 Harrowgate Lane NE",
+        "area": "Brookhaven",
+        "locality": "Brookhaven",
+        "region": "GA",
+        "postalCode": "30319",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 3,
+        "bathrooms": 2.5,
+        "areaSqft": 1860,
+        "yearBuilt": 2014,
+        "parking": "garage",
+        "neighborhood": "Brookhaven",
+        "features": ["fireplace", "central-air"]
+      },
+      "active": true,
+      "featured": false,
+      "listedDaysAgo": 9,
+      "updatedDaysAgo": 2
+    },
+    {
+      "key": "midtown-condo-for-rent",
+      "title": "Two-bedroom condo for rent in The Larkhaven",
+      "subtitle": "The Larkhaven, Unit 1403",
+      "category": "condo",
+      "priceWholeUnits": 2950,
+      "priceInterval": "month",
+      "summary": "A two-bedroom, two-bath condo with a balcony and one garage space, in a full-service building near Piedmont Park. This unit has been leased.",
+      "description": "This 14th-floor condo has an open living and dining area, a balcony and a kitchen with granite counters and stainless appliances. Both bedrooms have their own baths.\n\nResidents have a 24-hour concierge, a fitness center and a pool deck, and one garage space is included.\n\nThis unit has been leased and is kept here for reference.",
+      "highlights": ["Balcony", "Two full baths", "24-hour concierge", "One garage space"],
+      "location": {
+        "label": "Midtown, Atlanta, GA",
+        "addressLine": "1180 Larkhaven Street NE, Unit 1403",
+        "area": "Midtown",
+        "locality": "Atlanta",
+        "region": "GA",
+        "postalCode": "30309",
+        "countryCode": "US"
+      },
+      "media": {
+        "images": [],
+        "video": null
+      },
+      "attributes": {
+        "bedrooms": 2,
+        "bathrooms": 2,
+        "areaSqft": 1210,
+        "yearBuilt": 2008,
+        "parking": "garage",
+        "neighborhood": "Midtown",
+        "features": ["pool", "central-air"]
+      },
+      "active": false,
+      "featured": false,
+      "listedDaysAgo": 60,
+      "updatedDaysAgo": 15
+    }
+  ]
+}

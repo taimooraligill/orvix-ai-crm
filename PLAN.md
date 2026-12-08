@@ -174,6 +174,7 @@ catalog_items(id, tenant_id, title, subtitle, category, price_cents, currency,
               price_interval[one_time|month], attributes jsonb, summary, description, highlights text[],
               location jsonb null, media jsonb, active, created_at, updated_at)
   -- price_interval, description, highlights, location, media: 1.3 (ADR-0014; owner portfolio-realism rule)
+  -- media images: {url, alt, width, height, variants[{url, width, type}], credit|null}; video adds credit (1.4a)
   GIN(attributes jsonb_path_ops); btree(tenant_id, category, price_cents)
   -- hot filters may get typed generated columns (e.g. bedrooms int GENERATED ALWAYS AS ((attributes->>'bedrooms')::int) STORED)
 
@@ -184,7 +185,8 @@ bookings(id, tenant_id, resource_id, service_id, lead_id, catalog_item_id null, 
   UNIQUE(tenant_id, idempotency_key); UNIQUE(tenant_id, ref_code)
 
 leads(id, tenant_id, name, email, phone, stage[new|qualified|booked|won|lost], intent,
-      urgency[low|med|high], budget_min_cents, budget_max_cents, score, qualification jsonb,
+      urgency[low|med|high], budget_min_cents, budget_max_cents, budget_interval[one_time|month] null,
+      score, qualification jsonb,   -- budget_interval: 1.4a (U2; renters' budgets are monthly)
       source[agent|widget|admin|seed],
       conversation_id, created_at, updated_at)
 conversations(id, tenant_id, lead_id null, mode[live|replay], ip_hash, turnstile_ok, turn_count, created_at)
@@ -681,32 +683,38 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **D1–D3 approved:** one booking service with chat and REST entry points (D1); the server resolves dates from `when` + optional `fromDate`/`toDate` (D2); approval cards show only server-verified `SlotOffer`s (D3).
     - **Portfolio realism (owner):** listings carry a gallery, an optional walkthrough clip, a display address, a rich description, highlights and a sale/rent `priceInterval`; resources carry `roleTitle` and `avatarUrl`; media URLs are root-relative paths or `https:` only. Media is fetched in 1.4, not here.
   - **Result (2026-12-08): PASS.**
-    - **Built:** `packages/contracts/src/` `values.ts` (Zod-free), `enums.ts`, `primitives.ts`, `time.ts`, `errors.ts`, `system.ts`, `booking.ts`, `catalog.ts`, `leads.ts`, `knowledge.ts`, `calendar.ts`, `insights.ts`, `chat.ts`, `tools.ts`, `llm-schema.ts`, `realtime.ts`, `endpoints.ts` (32 endpoints), and test examples for every schema. Config re-exports the moved field types; the Worker's health check and 404 use the contracts.
+    - **Built:** `packages/contracts/src/` `values.ts` (Zod-free), `enums.ts`, `primitives.ts`, `time.ts`, `errors.ts`, `system.ts`, `booking.ts`, `catalog.ts`, `leads.ts`, `knowledge.ts`, `calendar.ts`, `insights.ts`, `chat.ts`, `tools.ts`, `llm-schema.ts`, `realtime.ts`, `endpoints.ts` (31 endpoints; recorded as 32 until the 1.4a parity test counted them), and test examples for every schema. Config re-exports the moved field types; the Worker's health check and 404 use the contracts.
     - **Verify:** `pnpm --filter @orvix-ai-crm/contracts test` → **741 passed, 0 skipped** (round trips, strictness, no defaults or transforms, registry integrity, LLM portability incl. 200 random vertical specs, tenant-key guards, fast-check properties, Zod-free `values.ts`). A temporary `tenantId` in `book_appointment`'s input failed 4 tests, then was reverted byte for byte. Config 151/151, real estate 3/3, agency 2/2, platform 3/3. `pnpm verify` 21/21 with boundaries clean. `pnpm check:bundle` PASS (23.18 / 9.01 KiB; no Zod in the Worker). Client: `import type` costs 0 bytes and `LEAD_STAGES` 254 B gzip (was 18.3 KB).
 
-- [ ] **1.4 Synthetic real-estate fixtures and MSW**
-  - **Fixtures:** about 8 SOP/FAQ docs, about 24 catalog properties, about 30 leads, and bookings, all validated against the contracts.
-  - **Files:** `verticals/real-estate/seed/**`, `apps/platform/src/client/mocks/**`.
-  - **Portfolio realism (owner, 2026-12-08):** Cairnfield Realty must read like a real, operating US brokerage: homes and apartments for sale **and rent** (`priceInterval`), believable US locations, market-accurate prices and rents, rich descriptions and highlights, galleries, walkthrough clips and real-looking agent profiles. It always carries the discreet "Demo" badge, and Orvix eval numbers stay strictly honest.
-  - **Media, fetched and prepared locally by Claude (owner, 2026-12-08):**
-    - **Sources:** commercially free, royalty-free media only (for example Pexels, Unsplash, Pixabay, Wikimedia Commons). No MLS or brokerage scraping, no watermarks, no copyrighted listing photos.
-    - **Galleries:** 3–5 cohesive Full HD shots per listing (exterior, living room, kitchen, bedroom or bath).
-    - **Walkthroughs:** 2–3 short Full HD clips for the featured listings, 8–15 s, muted H.264 MP4 with a poster frame, served with `preload="none"`.
-    - **Agent headshots** for the booking team (`avatarUrl`, with `roleTitle` such as "Senior Buyer's Agent").
-    - **Inspect locally:** check every image and the video keyframes so each property's set is consistent.
-    - **Optimize locally:** WebP/AVIF at card size plus a Full HD lightbox size; record `width`/`height` (no layout shift); compress the clips. Lighthouse ≥ 95 (1.15) and the repo and static-asset budgets must still hold; flag R2 only if the clips exceed the static budget (R2 needs a card, B1).
-    - **License manifest:** a lightweight per-asset manifest (source URL, author, license, date fetched), so every asset is cleared for portfolio and outreach use.
-    - **Guardrails (Claude, flagged at 1.3 for the owner):**
-      - Read each source's license **before** use and add a ledger row (`docs/free-tier-ledger.md`). Check in particular whether committing files to a public repo counts as redistribution, and the rules on identifiable people.
-      - Headshots of real, identifiable people presented as named agents of a brokerage may conflict with "no implied endorsement" terms. Raise the options with the owner before choosing (for example licensed AI-generated portraits, or photos whose terms allow it).
-      - Street addresses stay fictional ("100% synthetic data", Part A): real places with fictional house numbers.
-  - **From 1.3 (ADR-0014):**
-    - MSW serves every entry in `ENDPOINTS` (a test compares the handler list with the registry), and every fixture parses with its contract schema.
-    - Fixture UUIDs must be real RFC 9562 IDs (`z.uuid()` rejects hand-made ones like `00000000-…-0001`), or keyed by slug and mapped at seed time. Choose stable keys for eval citations such as `catalog:maple-st-3bed` (also 2.2).
-    - Config `booking.resources` needs optional `roleTitle` and `avatar` fields so seeds can fill `resources.role_title` and `avatar_url`.
-    - Fixtures use relative dates (1.2 note).
-  - **Verify:** `pnpm fixtures:validate`
-  - **Done when:** every fixture parses and MSW serves every contract endpoint.
+- [x] **1.4a Fixtures, contract and config revisions, MSW** (owner split, 2026-12-08; U9)
+  - **Owner decisions (2026-12-08; ADR-0013, ADR-0014 revised; ADR-0015 new):**
+    - **U1–U9 approved.** U1 `priceInterval` on catalog search (REST and `search_catalog`); U2 `budgetInterval` on leads and extraction (C2.1 `budget_interval`); U3 `MediaImage.variants`; U4 rentals in the real-estate config; U5 UUIDv5 fixture IDs; U6 relative-time fixtures; U7 honesty labels (seed leads `source: seed`, transcripts `mode: replay`, mock telemetry marked); U8 fair-housing copy scan; U9 this split.
+    - **Owner addition:** a structured `credit` (author name and link, source name and link; `https:` only) on `MediaImage` and `MediaVideo`, added now so 1.4b doesn't change contracts.
+    - **Agent avatars:** monograms from initials and brand tokens; the optional `avatar` stays for clients' consented photos.
+    - **Market:** Atlanta metro (Midtown, Old Fourth Ward, Virginia-Highland, Decatur, Brookhaven, Roswell), `America/New_York`.
+    - **Boundaries:** `config → core` and `platform → vertical` (`turbo.json`, `docs/architecture.md`).
+  - **Files:** `packages/contracts` (catalog, leads, tools, primitives, values); `packages/core/src/{time,uuid}.ts`; `packages/config/src/{seed,seed-files,fair-housing,fixtures-cli}.ts` and `load.ts`; `verticals/real-estate/` (config, `seed/**`); `apps/platform/plugins/vertical-seed.ts`, `apps/platform/src/client/mocks/**`.
+  - **Verify:** `pnpm fixtures:validate && pnpm verify && pnpm check:bundle`
+  - **Done when:** every fixture parses at now and at 6 anchor dates; MSW serves every registry endpoint with its contract, declared errors and flows; the Worker bundle is unchanged and contains no mock code.
+  - **Result (2026-12-08): PASS.** See `PROGRESS.md` (1.4a row) for the numbers.
+
+- [ ] **1.4b Portfolio media: listing photos and walkthrough clips** (revised by the owner, 2026-12-08; starts after the 1.4a push)
+  - **Why revised:** Pexels paused new API keys. The owner set up `UNSPLASH_ACCESS_KEY` and `COVERR_API_KEY` in the local shell (never printed or committed; names in `docs/env.md`).
+  - **Ledger first** (rows recorded in 1.4a, `docs/free-tier-ledger.md` → "Demo content sources"): Unsplash API (photos, hotlinked), Coverr REST API (3 clips, self-hosted), Pexels (excluded: key issuance paused), Pixabay and Wikimedia (excluded), Zillow Research (price calibration, used in 1.4a), Nominatim (street check, used in 1.4a). Re-confirm the live limits from response headers on the first call.
+  - **Listing photos: Unsplash API, hotlinked (0 MB in git):**
+    1. Fetch small previews into `/tmp/` only, for Claude's inspection (Atlanta architectural fit, one cohesive property per listing, no people, logos, watermarks, house numbers, snow or palms) and the owner's shortlist review on `127.0.0.1`.
+    2. Store hotlinked `https://images.unsplash.com/…` URLs derived from `photo.urls.raw`, **keeping `ixid`**, with Imgix parameters in `MediaImage.variants` (`w=960` / `w=1920`, `fm=avif` / `fm=webp`, `fit=crop`) and a WebP `url` fallback.
+    3. Trigger `photo.links.download_location` once per approved photo.
+    4. Fill `credit` and the manifest with the photographer's name and profile link, using `?utm_source=orvix_ai_crm&utm_medium=referral`, so the lightbox and demo credits show attribution.
+    5. Stay under the Demo limit (50 requests/hour): cache search responses in `/tmp/`, read `X-Ratelimit-Remaining`, and batch the `download_location` pings across hourly windows if needed.
+    6. CSP: `img-src` must allow `https://images.unsplash.com` (`docs/security.md`); no runtime Unsplash API calls from browsers or the Worker.
+  - **Three flagship walkthrough clips: Coverr REST API, self-hosted:**
+    - Query locally with the `x-api-key` header (no Coverr MCP connector), filtered with `filter=is_ai_generated:false` (authentic camera footage only).
+    - Call `PATCH /videos/:id/stats/downloads` once per selected clip, per Coverr's API terms. (The ledger notes two doc conflicts to settle on the first live call: header vs query auth, and which call records a download.)
+    - Originals go to `~/orvix-archive/media-originals/` (never git). `pnpm media:build` (system ffmpeg) makes 10–12 s, 1080p, muted H.264 MP4s of at most 4 MiB each, plus hashed WebP/AVIF posters, in `verticals/real-estate/media/`, with Coverr and creator credit.
+  - **Visual sign-off gate:** a local `127.0.0.1` review page with every listing card, gallery, the 3 clips and the credits, for the owner's sign-off before the 1.4b commit.
+  - **Verify:** `pnpm fixtures:validate && pnpm verify && pnpm check:bundle`, plus a media test (every featured listing has a clip; every image has alt text, size and credit; clip and poster budgets hold).
+  - **Done when:** the owner signs off the review page and every check passes.
 
 - [ ] **1.5 UI foundation**
   - **Goal:** Tailwind v4, tokens generated from `brand.tokens`, shadcn primitives, theme toggle, and fonts self-hosted.

@@ -19,6 +19,13 @@
 
 When every entry in the chain fails, the router serves **Replay** (always labelled; ADR-0006).
 
+**Local tooling (owner's shell only; never Worker secrets, never committed).** Used by the 1.4b media scripts, run on the owner's machine. Values are never printed or written to files in the repo.
+
+| Name | Used by | Introduced in | Notes |
+|---|---|---|---|
+| `UNSPLASH_ACCESS_KEY` | 1.4b photo search and `download_location` pings (Unsplash API, `Authorization: Client-ID …`) | 1.4b (owner set it 2026-12-08) | Demo app; listing photos are hotlinked, so browsers never need the key |
+| `COVERR_API_KEY` | 1.4b clip search, download and download-stat calls (Coverr REST API) | 1.4b (owner set it 2026-12-08) | Demo tier; header vs query auth is confirmed on the first call (ledger) |
+
 **Planned (each is added in its own step, not before).** As of 0.12 the production Worker has no secrets and no bindings beyond static assets; the spike Workers that held spike-only values were deleted.
 - Hyperdrive bindings `HYPERDRIVE` (cached) and `HYPERDRIVE_CACHE_DISABLED` (2.1; ADR-0002). The configs are created by the owner in the dashboard.
 - `NEON_API_KEY` for branch scripts and CI (2.1/2.7). It's a GitHub Actions secret, set by the owner.

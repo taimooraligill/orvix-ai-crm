@@ -5,7 +5,8 @@
   "description": "Real-estate demo vertical (Cairnfield Realty, US market, 100% synthetic).",
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./package.json": "./package.json"
   },
   "scripts": {
     "typecheck": "tsc -b",

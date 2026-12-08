@@ -226,10 +226,27 @@ export const HolidayDate = z.string().superRefine((value, ctx) => {
   }
 });
 
+/** An avatar photo inside the vertical's `media/` folder (served at `/media/<key>/…`). */
+const AvatarPath = relativePath().superRefine((value, ctx) => {
+  if (!value.startsWith("media/")) {
+    ctx.addIssue({ code: "custom", message: "must be inside the media/ folder" });
+  }
+  if (!/\.(?:avif|webp|jpe?g|png)$/.test(value)) {
+    ctx.addIssue({ code: "custom", message: "must be an .avif, .webp, .jpg or .png image" });
+  }
+});
+
 export const ResourceSchema = z.strictObject({
   key: Slug,
   name: copyText(48),
   kind: ResourceKind,
+  /** Shown on slot pickers and approval cards, e.g. "Senior Buyer's Agent" (`resources.role_title`). */
+  roleTitle: copyText(48).optional(),
+  /**
+   * A consented photo of a real team member (`resources.avatar_url`). Without one the UI draws a
+   * monogram from the name and brand tokens (owner, 2026-12-08: demo agents use monograms).
+   */
+  avatar: AvatarPath.optional(),
   /** Service keys this resource can take. */
   services: z.array(Slug).min(1),
   /** Overrides `booking.weeklyHours` for this resource. */
@@ -290,6 +307,7 @@ export const RESERVED_LEAD_KEYS = [
   "budgetMaxCents",
   "budgetMinWholeUnits",
   "budgetMaxWholeUnits",
+  "budgetInterval",
   "currency",
   "score",
   "qualification",

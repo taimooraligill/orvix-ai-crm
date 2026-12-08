@@ -15,7 +15,10 @@
     "deploy": "vite build && tsx scripts/check-bundle-size.ts && wrangler deploy"
   },
   "dependencies": {
+    "@orvix-ai-crm/config": "workspace:*",
     "@orvix-ai-crm/contracts": "workspace:*",
+    "@orvix-ai-crm/core": "workspace:*",
+    "@orvix-ai-crm/vertical-real-estate": "workspace:*",
     "hono": "4.13.23",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -26,6 +29,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "msw": "3.0.9",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",

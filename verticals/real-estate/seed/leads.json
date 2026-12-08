@@ -1,0 +1,1133 @@
+{
+  "leads": [
+    {
+      "key": "nadia-brooks",
+      "name": "Nadia Brooks",
+      "email": "nadia.brooks@example.com",
+      "phone": "+1 (404) 555-0101",
+      "stage": "booked",
+      "urgency": "high",
+      "intent": "Buy a four-bedroom house with a yard in Virginia-Highland.",
+      "score": 86,
+      "budget": {
+        "minWholeUnits": 1000000,
+        "maxWholeUnits": 1250000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 4,
+        "propertyTypes": ["single-family"],
+        "areas": "Virginia-Highland, Morningside",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": true,
+        "moveBy": "+90d"
+      },
+      "createdHoursAgo": 30,
+      "updatedHoursAgo": 29,
+      "conversation": {
+        "startedHoursAgo": 30,
+        "messages": [
+          {
+            "role": "user",
+            "text": "Hi, is the Craftsman on Ardmoor Avenue still available? I need four bedrooms and a yard.",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 0
+          },
+          {
+            "role": "assistant",
+            "text": "Yes. The restored 1925 Craftsman at 1047 Ardmoor Avenue NE is listed at $1,185,000. It has four bedrooms, three baths and a level, fenced backyard with a flagstone patio [[c1]]. Would you like to see it in person?",
+            "citations": [
+              {
+                "handle": "c1",
+                "target": {
+                  "kind": "catalogItem",
+                  "item": "virginia-highland-craftsman"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_catalog",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 1
+          },
+          {
+            "role": "user",
+            "text": "Yes, in the morning if possible. How long does a showing take?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 3
+          },
+          {
+            "role": "assistant",
+            "text": "An in-person showing takes 30 minutes [[c2]]. Maya Chen has a 10:00 AM opening. Please bring a photo ID [[c3]]. Shall I book it?",
+            "citations": [
+              {
+                "handle": "c2",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "showings",
+                  "heading": "How long a showing takes"
+                }
+              },
+              {
+                "handle": "c3",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "showings",
+                  "heading": "What to bring"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "check_availability",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 4
+          },
+          {
+            "role": "user",
+            "text": "Yes please, book it.",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 5
+          },
+          {
+            "role": "assistant",
+            "text": "Done. Your in-person showing with Maya Chen is confirmed, and your reference is in the confirmation card. You can reschedule up to 2 hours before it starts [[c4]].",
+            "citations": [
+              {
+                "handle": "c4",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "rescheduling-and-cancellation",
+                  "heading": "Changing a showing"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "book_appointment",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 6
+          }
+        ]
+      }
+    },
+    {
+      "key": "marcus-hill",
+      "name": "Marcus Hill",
+      "email": "marcus.hill@example.net",
+      "phone": "+1 (470) 555-0102",
+      "stage": "booked",
+      "urgency": "med",
+      "intent": "First home: a condo or townhouse near the BeltLine.",
+      "score": 72,
+      "budget": {
+        "minWholeUnits": 400000,
+        "maxWholeUnits": 550000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 2,
+        "propertyTypes": ["condo", "townhouse"],
+        "areas": "Old Fourth Ward, Midtown",
+        "financing": "needs-financing",
+        "firstTimeBuyer": true,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 60,
+      "updatedHoursAgo": 50,
+      "conversation": null
+    },
+    {
+      "key": "elena-vasquez",
+      "name": "Elena Vasquez",
+      "email": "elena.vasquez@example.com",
+      "phone": "+1 (678) 555-0103",
+      "stage": "booked",
+      "urgency": "high",
+      "intent": "Buy a newer five-bedroom house near Decatur Square.",
+      "score": 88,
+      "budget": {
+        "minWholeUnits": 1200000,
+        "maxWholeUnits": 1400000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 5,
+        "propertyTypes": ["single-family"],
+        "areas": "Decatur",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": false,
+        "moveBy": "+120d"
+      },
+      "createdHoursAgo": 9,
+      "updatedHoursAgo": 8,
+      "conversation": {
+        "startedHoursAgo": 9,
+        "messages": [
+          {
+            "role": "user",
+            "text": "Tell me about the new farmhouse near Decatur Square. Does the garage have an EV charger?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 0
+          },
+          {
+            "role": "assistant",
+            "text": "Yes. The 2021 farmhouse at 741 Benhaven Drive has an attached two-car garage with an EV charger, five bedrooms including a main-level guest suite, and a screened porch with an outdoor fireplace [[c1]]. It is listed at $1,349,000.",
+            "citations": [
+              {
+                "handle": "c1",
+                "target": {
+                  "kind": "catalogItem",
+                  "item": "decatur-modern-farmhouse"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_catalog",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 1
+          },
+          {
+            "role": "user",
+            "text": "I'd like to see it. What if I need to change the time later?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 2
+          },
+          {
+            "role": "assistant",
+            "text": "You can reschedule up to 2 hours before the showing, at no cost [[c2]]. Maya Chen has a 3:00 PM in-person showing open, and it is now booked; the details are in the confirmation card.",
+            "citations": [
+              {
+                "handle": "c2",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "rescheduling-and-cancellation",
+                  "heading": "Changing a showing"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "check_availability",
+                "outcome": "completed"
+              },
+              {
+                "name": "book_appointment",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 4
+          }
+        ]
+      }
+    },
+    {
+      "key": "tyler-nguyen",
+      "name": "Tyler Nguyen",
+      "email": "tyler.nguyen@example.org",
+      "phone": "+1 (404) 555-0104",
+      "stage": "booked",
+      "urgency": "high",
+      "intent": "Rent a one-bedroom loft near the BeltLine, with a dog.",
+      "score": 78,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 2300,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 1,
+        "propertyTypes": ["apartment", "condo"],
+        "areas": "Old Fourth Ward, Inman Park",
+        "moveBy": "+30d"
+      },
+      "createdHoursAgo": 27,
+      "updatedHoursAgo": 26,
+      "conversation": {
+        "startedHoursAgo": 27,
+        "messages": [
+          {
+            "role": "user",
+            "text": "Do you have one-bedroom lofts near the BeltLine under $2,300 a month?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 0
+          },
+          {
+            "role": "assistant",
+            "text": "Yes. Corbel Mill Lofts, Apt 318 in Old Fourth Ward is $2,150 a month, with 13-foot ceilings, exposed brick and in-unit laundry, one block from the BeltLine Eastside Trail [[c1]].",
+            "citations": [
+              {
+                "handle": "c1",
+                "target": {
+                  "kind": "catalogItem",
+                  "item": "old-fourth-ward-mill-loft"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_catalog",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 1
+          },
+          {
+            "role": "user",
+            "text": "I have a dog. Is that OK?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 2
+          },
+          {
+            "role": "assistant",
+            "text": "Pets are considered for most rentals, and each listing states any limits on size or number [[c2]]. The application fee and any pet deposit are shown on the application page before you pay [[c3]].",
+            "citations": [
+              {
+                "handle": "c2",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "renting-with-us",
+                  "heading": "Pets and assistance animals"
+                }
+              },
+              {
+                "handle": "c3",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "renting-with-us",
+                  "heading": "Deposits and fees"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_knowledge_base",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 3
+          },
+          {
+            "role": "user",
+            "text": "Great. Can I see it in person this week?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 5
+          },
+          {
+            "role": "assistant",
+            "text": "Daniel Ortiz has an 11:30 AM in-person showing open, and it is now booked for you; the details are in the confirmation card.",
+            "citations": [],
+            "toolCalls": [
+              {
+                "name": "check_availability",
+                "outcome": "completed"
+              },
+              {
+                "name": "book_appointment",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 6
+          }
+        ]
+      }
+    },
+    {
+      "key": "aisha-rahman",
+      "name": "Aisha Rahman",
+      "email": "aisha.rahman@example.com",
+      "phone": "+1 (770) 555-0105",
+      "stage": "booked",
+      "urgency": "med",
+      "intent": "Relocating for work; wants a two-bedroom apartment in Midtown.",
+      "score": 74,
+      "budget": {
+        "minWholeUnits": 2800,
+        "maxWholeUnits": 3200,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 2,
+        "propertyTypes": ["apartment"],
+        "areas": "Midtown",
+        "moveBy": "+45d"
+      },
+      "createdHoursAgo": 55,
+      "updatedHoursAgo": 50,
+      "conversation": null
+    },
+    {
+      "key": "james-whitfield",
+      "name": "James Whitfield",
+      "email": "james.whitfield@example.net",
+      "phone": "+1 (404) 555-0106",
+      "stage": "booked",
+      "urgency": "med",
+      "intent": "Buy a two-bedroom condo with parking in Midtown.",
+      "score": 80,
+      "budget": {
+        "minWholeUnits": 450000,
+        "maxWholeUnits": 525000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 2,
+        "propertyTypes": ["condo"],
+        "areas": "Midtown",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 41,
+      "updatedHoursAgo": 40,
+      "conversation": {
+        "startedHoursAgo": 41,
+        "messages": [
+          {
+            "role": "user",
+            "text": "What are the HOA dues for the corner unit at The Larkhaven, and does parking come with it?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 0
+          },
+          {
+            "role": "assistant",
+            "text": "HOA dues for Unit 2207 are $745 a month and cover water, trash, gas and building insurance. Two deeded garage spaces and a storage unit convey with the unit [[c1]].",
+            "citations": [
+              {
+                "handle": "c1",
+                "target": {
+                  "kind": "catalogItem",
+                  "item": "midtown-corner-condo"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_catalog",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 1
+          },
+          {
+            "role": "user",
+            "text": "I'm out of town. Can I do a video tour?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 3
+          },
+          {
+            "role": "assistant",
+            "text": "Yes. A virtual showing is a live video walkthrough with an agent and takes 20 minutes [[c2]]. You only need a device with a camera and an internet connection [[c3]]. Priya Raman has 10:30 AM open. Shall I book it?",
+            "citations": [
+              {
+                "handle": "c2",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "virtual-showings",
+                  "heading": "How a virtual showing works"
+                }
+              },
+              {
+                "handle": "c3",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "virtual-showings",
+                  "heading": "What you need"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "check_availability",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 4
+          },
+          {
+            "role": "user",
+            "text": "Book it.",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 5
+          },
+          {
+            "role": "assistant",
+            "text": "Your virtual showing with Priya Raman is confirmed. The video link goes to your email, and your reference is in the confirmation card.",
+            "citations": [],
+            "toolCalls": [
+              {
+                "name": "book_appointment",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 6
+          }
+        ]
+      }
+    },
+    {
+      "key": "sofia-marino",
+      "name": "Sofia Marino",
+      "email": "sofia.marino@example.org",
+      "phone": "+1 (678) 555-0107",
+      "stage": "booked",
+      "urgency": "med",
+      "intent": "First-time buyer planning a search in Brookhaven or Decatur.",
+      "score": 70,
+      "budget": {
+        "minWholeUnits": 600000,
+        "maxWholeUnits": 750000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 3,
+        "propertyTypes": ["townhouse", "single-family"],
+        "areas": "Brookhaven, Decatur",
+        "financing": "needs-financing",
+        "firstTimeBuyer": true,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 80,
+      "updatedHoursAgo": 70,
+      "conversation": null
+    },
+    {
+      "key": "kevin-oduya",
+      "name": "Kevin Oduya",
+      "email": "kevin.oduya@example.com",
+      "phone": "+1 (404) 555-0108",
+      "stage": "qualified",
+      "urgency": "med",
+      "intent": "Rent a three-bedroom house in Decatur.",
+      "score": 66,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 3300,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 3,
+        "propertyTypes": ["single-family", "townhouse"],
+        "areas": "Decatur, Brookhaven",
+        "moveBy": "+60d"
+      },
+      "createdHoursAgo": 70,
+      "updatedHoursAgo": 69,
+      "conversation": {
+        "startedHoursAgo": 70,
+        "messages": [
+          {
+            "role": "user",
+            "text": "We need a three-bedroom rental in Decatur under $3,300. Do you accept housing vouchers?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 0
+          },
+          {
+            "role": "assistant",
+            "text": "We consider all lawful, verifiable sources of income, including housing vouchers [[c1]]. The three-bedroom bungalow at 509 Thistlewood Avenue in Decatur is $3,150 a month, with a fenced backyard and lawn care included [[c2]].",
+            "citations": [
+              {
+                "handle": "c1",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "renting-with-us",
+                  "heading": "Sources of income"
+                }
+              },
+              {
+                "handle": "c2",
+                "target": {
+                  "kind": "catalogItem",
+                  "item": "decatur-bungalow-for-rent"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_knowledge_base",
+                "outcome": "completed"
+              },
+              {
+                "name": "search_catalog",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 1
+          },
+          {
+            "role": "user",
+            "text": "What does it cost to apply?",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 3
+          },
+          {
+            "role": "assistant",
+            "text": "The application fee, the security deposit and any pet deposit are shown on the listing's application page before you pay anything [[c3]]. Would you like to book a showing?",
+            "citations": [
+              {
+                "handle": "c3",
+                "target": {
+                  "kind": "chunk",
+                  "doc": "renting-with-us",
+                  "heading": "Deposits and fees"
+                }
+              }
+            ],
+            "toolCalls": [
+              {
+                "name": "search_knowledge_base",
+                "outcome": "completed"
+              }
+            ],
+            "atMinute": 4
+          },
+          {
+            "role": "user",
+            "text": "Not yet. I'll check a few dates first.",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 6
+          },
+          {
+            "role": "assistant",
+            "text": "Of course. When you're ready, I can check showing times with our agents.",
+            "citations": [],
+            "toolCalls": [],
+            "atMinute": 7
+          }
+        ]
+      }
+    },
+    {
+      "key": "lauren-pike",
+      "name": "Lauren Pike",
+      "email": "lauren.pike@example.com",
+      "phone": "+1 (404) 555-0109",
+      "stage": "qualified",
+      "urgency": "low",
+      "intent": "Move up to a larger house in Virginia-Highland after selling.",
+      "score": 63,
+      "budget": {
+        "minWholeUnits": 850000,
+        "maxWholeUnits": 1100000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 3,
+        "propertyTypes": ["single-family"],
+        "areas": "Virginia-Highland, Morningside",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": true
+      },
+      "createdHoursAgo": 160,
+      "updatedHoursAgo": 96,
+      "conversation": null
+    },
+    {
+      "key": "samuel-adeyemi",
+      "name": "Samuel Adeyemi",
+      "email": "samuel.adeyemi@example.net",
+      "phone": "+1 (770) 555-0110",
+      "stage": "qualified",
+      "urgency": "med",
+      "intent": "Buy a duplex to live in one unit and rent the other.",
+      "score": 68,
+      "budget": {
+        "minWholeUnits": 900000,
+        "maxWholeUnits": 1100000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 2,
+        "propertyTypes": ["multi-family"],
+        "areas": "Decatur, Virginia-Highland",
+        "financing": "cash",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 210,
+      "updatedHoursAgo": 120,
+      "conversation": null
+    },
+    {
+      "key": "priscilla-chang",
+      "name": "Priscilla Chang",
+      "email": "priscilla.chang@example.org",
+      "phone": "+1 (470) 555-0111",
+      "stage": "qualified",
+      "urgency": "med",
+      "intent": "First condo in Midtown or Old Fourth Ward.",
+      "score": 58,
+      "budget": {
+        "minWholeUnits": 300000,
+        "maxWholeUnits": 400000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 1,
+        "propertyTypes": ["condo"],
+        "areas": "Midtown, Old Fourth Ward",
+        "financing": "needs-financing",
+        "firstTimeBuyer": true,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 130,
+      "updatedHoursAgo": 75,
+      "conversation": null
+    },
+    {
+      "key": "ben-castellanos",
+      "name": "Ben Castellanos",
+      "email": "ben.castellanos@example.com",
+      "phone": "+1 (404) 555-0112",
+      "stage": "qualified",
+      "urgency": "low",
+      "intent": "Rent a studio or one-bedroom in Midtown.",
+      "score": 55,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 1900,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 0,
+        "propertyTypes": ["apartment"],
+        "areas": "Midtown",
+        "moveBy": "+75d"
+      },
+      "createdHoursAgo": 98,
+      "updatedHoursAgo": 60,
+      "conversation": null
+    },
+    {
+      "key": "olivia-grant",
+      "name": "Olivia Grant",
+      "email": "olivia.grant@example.com",
+      "phone": "+1 (770) 555-0113",
+      "stage": "qualified",
+      "urgency": "low",
+      "intent": "A four-bedroom house in Roswell, ideally with a pool.",
+      "score": 64,
+      "budget": {
+        "minWholeUnits": 700000,
+        "maxWholeUnits": 900000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 4,
+        "propertyTypes": ["single-family"],
+        "areas": "Roswell",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": true
+      },
+      "createdHoursAgo": 260,
+      "updatedHoursAgo": 140,
+      "conversation": null
+    },
+    {
+      "key": "raj-mehta",
+      "name": "Raj Mehta",
+      "email": "raj.mehta@example.net",
+      "phone": "+1 (678) 555-0114",
+      "stage": "qualified",
+      "urgency": "med",
+      "intent": "A newer townhouse in Brookhaven near MARTA.",
+      "score": 69,
+      "budget": {
+        "minWholeUnits": 650000,
+        "maxWholeUnits": 750000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 3,
+        "propertyTypes": ["townhouse"],
+        "areas": "Brookhaven",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 180,
+      "updatedHoursAgo": 90,
+      "conversation": null
+    },
+    {
+      "key": "chloe-bennett",
+      "name": "Chloe Bennett",
+      "email": "chloe.bennett@example.org",
+      "phone": "+1 (770) 555-0115",
+      "stage": "qualified",
+      "urgency": "med",
+      "intent": "Rent a three-bedroom townhouse or house in Brookhaven or Roswell.",
+      "score": 60,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 3500,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 3,
+        "propertyTypes": ["townhouse", "single-family"],
+        "areas": "Brookhaven, Roswell",
+        "moveBy": "+50d"
+      },
+      "createdHoursAgo": 115,
+      "updatedHoursAgo": 70,
+      "conversation": null
+    },
+    {
+      "key": "derek-simmons",
+      "name": "Derek Simmons",
+      "email": "derek.simmons@example.com",
+      "phone": null,
+      "stage": "new",
+      "urgency": null,
+      "intent": "Asked about the Roswell colonial with the pool.",
+      "score": 30,
+      "budget": null,
+      "qualification": {},
+      "createdHoursAgo": 5,
+      "updatedHoursAgo": 5,
+      "conversation": null
+    },
+    {
+      "key": "anna-kowalski",
+      "name": "Anna Kowalski",
+      "email": "anna.kowalski@example.net",
+      "phone": null,
+      "stage": "new",
+      "urgency": "med",
+      "intent": "Looking for a one-bedroom near the BeltLine.",
+      "score": 40,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 2200,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 1
+      },
+      "createdHoursAgo": 11,
+      "updatedHoursAgo": 11,
+      "conversation": null
+    },
+    {
+      "key": "thomas-reed",
+      "name": "Thomas Reed",
+      "email": "thomas.reed@example.com",
+      "phone": "+1 (404) 555-0116",
+      "stage": "new",
+      "urgency": "low",
+      "intent": "Wants a condo in Midtown under $350,000.",
+      "score": 42,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 350000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "propertyTypes": ["condo"]
+      },
+      "createdHoursAgo": 20,
+      "updatedHoursAgo": 20,
+      "conversation": null
+    },
+    {
+      "key": "maria-santos",
+      "name": "Maria Santos",
+      "email": "maria.santos@example.org",
+      "phone": null,
+      "stage": "new",
+      "urgency": null,
+      "intent": "Asked whether virtual showings are recorded.",
+      "score": 25,
+      "budget": null,
+      "qualification": {},
+      "createdHoursAgo": 3,
+      "updatedHoursAgo": 3,
+      "conversation": null
+    },
+    {
+      "key": "duplex-inquiry",
+      "name": null,
+      "email": "home.search.2207@example.com",
+      "phone": null,
+      "stage": "new",
+      "urgency": null,
+      "intent": "Asked about the rent roll for the Decatur duplex.",
+      "score": 35,
+      "budget": null,
+      "qualification": {
+        "lookingTo": "buy",
+        "propertyTypes": ["multi-family"]
+      },
+      "createdHoursAgo": 33,
+      "updatedHoursAgo": 33,
+      "conversation": null
+    },
+    {
+      "key": "jordan-ellis",
+      "name": "Jordan Ellis",
+      "email": "jordan.ellis@example.net",
+      "phone": null,
+      "stage": "new",
+      "urgency": "low",
+      "intent": "First-time buyer exploring Decatur and Brookhaven.",
+      "score": 38,
+      "budget": null,
+      "qualification": {
+        "lookingTo": "buy",
+        "firstTimeBuyer": true,
+        "areas": "Decatur, Brookhaven"
+      },
+      "createdHoursAgo": 46,
+      "updatedHoursAgo": 46,
+      "conversation": null
+    },
+    {
+      "key": "fatima-noor",
+      "name": "Fatima Noor",
+      "email": "fatima.noor@example.com",
+      "phone": "+1 (678) 555-0117",
+      "stage": "new",
+      "urgency": "med",
+      "intent": "Relocating for work in the spring; wants to rent first.",
+      "score": 45,
+      "budget": {
+        "minWholeUnits": 2500,
+        "maxWholeUnits": 3000,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "moveBy": "+100d"
+      },
+      "createdHoursAgo": 64,
+      "updatedHoursAgo": 64,
+      "conversation": null
+    },
+    {
+      "key": "greg-lawson",
+      "name": "Greg Lawson",
+      "email": "greg.lawson@example.org",
+      "phone": null,
+      "stage": "new",
+      "urgency": "low",
+      "intent": "Asked which Roswell listings have a pool.",
+      "score": 33,
+      "budget": null,
+      "qualification": {
+        "areas": "Roswell"
+      },
+      "createdHoursAgo": 2,
+      "updatedHoursAgo": 2,
+      "conversation": null
+    },
+    {
+      "key": "omar-haddad",
+      "name": "Omar Haddad",
+      "email": "omar.haddad@example.com",
+      "phone": "+1 (770) 555-0118",
+      "stage": "won",
+      "urgency": "high",
+      "intent": "Bought the single-level ranch in Roswell.",
+      "score": 95,
+      "budget": {
+        "minWholeUnits": 500000,
+        "maxWholeUnits": 575000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 3,
+        "propertyTypes": ["single-family"],
+        "areas": "Roswell",
+        "financing": "pre-approved",
+        "firstTimeBuyer": false,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 500,
+      "updatedHoursAgo": 160,
+      "conversation": null
+    },
+    {
+      "key": "hannah-cole",
+      "name": "Hannah Cole",
+      "email": "hannah.cole@example.net",
+      "phone": "+1 (404) 555-0119",
+      "stage": "won",
+      "urgency": "high",
+      "intent": "Leased the two-bedroom condo at The Larkhaven.",
+      "score": 94,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 3000,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 2,
+        "propertyTypes": ["condo", "apartment"],
+        "areas": "Midtown"
+      },
+      "createdHoursAgo": 700,
+      "updatedHoursAgo": 360,
+      "conversation": null
+    },
+    {
+      "key": "ravi-patel",
+      "name": "Ravi Patel",
+      "email": "ravi.patel@example.org",
+      "phone": "+1 (678) 555-0120",
+      "stage": "won",
+      "urgency": "med",
+      "intent": "Offer accepted on a Decatur home found through an off-market referral.",
+      "score": 91,
+      "budget": {
+        "minWholeUnits": 700000,
+        "maxWholeUnits": 800000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "bedroomsMin": 3,
+        "propertyTypes": ["single-family"],
+        "areas": "Decatur",
+        "financing": "pre-approved",
+        "firstTimeBuyer": true,
+        "hasHomeToSell": false
+      },
+      "createdHoursAgo": 900,
+      "updatedHoursAgo": 300,
+      "conversation": null
+    },
+    {
+      "key": "grace-holloway",
+      "name": "Grace Holloway",
+      "email": "grace.holloway@example.com",
+      "phone": "+1 (770) 555-0121",
+      "stage": "lost",
+      "urgency": "low",
+      "intent": "Cancelled her showing; chose a home with another agent.",
+      "score": 20,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 3400,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "bedroomsMin": 4,
+        "propertyTypes": ["single-family"],
+        "areas": "Roswell"
+      },
+      "createdHoursAgo": 150,
+      "updatedHoursAgo": 40,
+      "conversation": null
+    },
+    {
+      "key": "victor-ramos",
+      "name": "Victor Ramos",
+      "email": "victor.ramos@example.net",
+      "phone": null,
+      "stage": "lost",
+      "urgency": null,
+      "intent": "Paused the search until next year.",
+      "score": 15,
+      "budget": {
+        "minWholeUnits": 500000,
+        "maxWholeUnits": 650000,
+        "interval": "one_time"
+      },
+      "qualification": {
+        "lookingTo": "buy",
+        "areas": "Virginia-Highland"
+      },
+      "createdHoursAgo": 400,
+      "updatedHoursAgo": 230,
+      "conversation": null
+    },
+    {
+      "key": "emily-zhang",
+      "name": "Emily Zhang",
+      "email": "emily.zhang@example.org",
+      "phone": null,
+      "stage": "lost",
+      "urgency": null,
+      "intent": "Bought in another city.",
+      "score": 10,
+      "budget": null,
+      "qualification": {
+        "lookingTo": "buy"
+      },
+      "createdHoursAgo": 600,
+      "updatedHoursAgo": 310,
+      "conversation": null
+    },
+    {
+      "key": "noah-fischer",
+      "name": "Noah Fischer",
+      "email": "noah.fischer@example.com",
+      "phone": "+1 (404) 555-0122",
+      "stage": "lost",
+      "urgency": "low",
+      "intent": "No reply after three follow-ups.",
+      "score": 12,
+      "budget": {
+        "minWholeUnits": null,
+        "maxWholeUnits": 2000,
+        "interval": "month"
+      },
+      "qualification": {
+        "lookingTo": "rent",
+        "areas": "Midtown"
+      },
+      "createdHoursAgo": 350,
+      "updatedHoursAgo": 180,
+      "conversation": null
+    }
+  ]
+}

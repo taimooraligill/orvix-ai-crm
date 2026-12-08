@@ -1,0 +1,144 @@
+{
+  "bookings": [
+    {
+      "key": "nadia-craftsman-showing",
+      "lead": "nadia-brooks",
+      "resource": "maya-chen",
+      "service": "in-person-showing",
+      "property": "virginia-highland-craftsman",
+      "dayOffset": 1,
+      "time": "10:00",
+      "status": "confirmed",
+      "channel": "agent",
+      "createdHoursAgo": 29
+    },
+    {
+      "key": "marcus-consultation",
+      "lead": "marcus-hill",
+      "resource": "maya-chen",
+      "service": "buyer-consultation",
+      "property": null,
+      "dayOffset": 3,
+      "time": "13:00",
+      "status": "confirmed",
+      "channel": "widget",
+      "createdHoursAgo": 50
+    },
+    {
+      "key": "elena-farmhouse-showing",
+      "lead": "elena-vasquez",
+      "resource": "maya-chen",
+      "service": "in-person-showing",
+      "property": "decatur-modern-farmhouse",
+      "dayOffset": 5,
+      "time": "15:00",
+      "status": "confirmed",
+      "channel": "agent",
+      "createdHoursAgo": 8
+    },
+    {
+      "key": "tyler-loft-showing",
+      "lead": "tyler-nguyen",
+      "resource": "daniel-ortiz",
+      "service": "in-person-showing",
+      "property": "old-fourth-ward-mill-loft",
+      "dayOffset": 2,
+      "time": "11:30",
+      "status": "confirmed",
+      "channel": "agent",
+      "createdHoursAgo": 26
+    },
+    {
+      "key": "aisha-virtual-showing",
+      "lead": "aisha-rahman",
+      "resource": "daniel-ortiz",
+      "service": "virtual-showing",
+      "property": "midtown-two-bedroom-apartment",
+      "dayOffset": 4,
+      "time": "16:00",
+      "status": "confirmed",
+      "channel": "widget",
+      "createdHoursAgo": 50
+    },
+    {
+      "key": "james-virtual-showing",
+      "lead": "james-whitfield",
+      "resource": "priya-raman",
+      "service": "virtual-showing",
+      "property": "midtown-corner-condo",
+      "dayOffset": 2,
+      "time": "10:30",
+      "status": "confirmed",
+      "channel": "agent",
+      "createdHoursAgo": 40
+    },
+    {
+      "key": "sofia-consultation",
+      "lead": "sofia-marino",
+      "resource": "priya-raman",
+      "service": "buyer-consultation",
+      "property": null,
+      "dayOffset": 6,
+      "time": "12:00",
+      "status": "confirmed",
+      "channel": "widget",
+      "createdHoursAgo": 70
+    },
+    {
+      "key": "grace-cancelled-showing",
+      "lead": "grace-holloway",
+      "resource": "daniel-ortiz",
+      "service": "in-person-showing",
+      "property": "roswell-house-for-rent",
+      "dayOffset": 3,
+      "time": "14:00",
+      "status": "cancelled",
+      "channel": "widget",
+      "createdHoursAgo": 100
+    },
+    {
+      "key": "omar-ranch-showing",
+      "lead": "omar-haddad",
+      "resource": "maya-chen",
+      "service": "in-person-showing",
+      "property": "roswell-ranch",
+      "dayOffset": -12,
+      "time": "11:00",
+      "status": "confirmed",
+      "channel": "agent",
+      "createdHoursAgo": 450
+    },
+    {
+      "key": "hannah-condo-showing",
+      "lead": "hannah-cole",
+      "resource": "daniel-ortiz",
+      "service": "in-person-showing",
+      "property": "midtown-condo-for-rent",
+      "dayOffset": -20,
+      "time": "15:00",
+      "status": "confirmed",
+      "channel": "widget",
+      "createdHoursAgo": 650
+    }
+  ],
+  "exceptions": [
+    {
+      "key": "priya-closing",
+      "resource": "priya-raman",
+      "kind": "blackout",
+      "dayOffset": 3,
+      "from": "14:00",
+      "to": "18:00",
+      "note": "Closing appointment"
+    },
+    {
+      "key": "maya-open-house",
+      "resource": "maya-chen",
+      "kind": "extra",
+      "dayOffset": 4,
+      "from": "12:00",
+      "to": "15:00",
+      "note": "Open house at 741 Benhaven Drive"
+    }
+  ]
+}

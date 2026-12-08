@@ -1,8 +1,8 @@
 # ADR-0014: API, tool and realtime contracts: wire rules, a Zod-free values entry, RFC 9457 problems, an endpoint registry and LLM-portable tool inputs
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields)
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a").
 - **Date:** 2026-12-08
-- **Plan step:** 1.3 (built), 1.4 (MSW against the registry), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
+- **Plan step:** 1.3 (built), 1.4a (revised; MSW against the registry), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
 
 ## Context
 - **One source for every wire shape.** `CLAUDE.md` makes `packages/contracts` the single source of every API and tool shape. It depends on `zod` only (`docs/architecture.md`), so it can't import `@orvix-ai-crm/config`.
@@ -80,6 +80,14 @@
 13. **Realtime.** Events are thin `{type, id}` with 7 types; heartbeats are the plain strings `ping`/`pong`. Event types and data parts only ever gain members, and clients treat an unknown type as "refetch everything".
 14. **Not in contracts:** the AI SDK `UIMessage` generic (built in `packages/ai` in 3.5 from these metadata, data-part and tool schemas); the widget's own history reload format (3.5); fixture file shapes (1.4).
 
+## Revision 1.4a (owner, 2026-12-08)
+Building the demo fixtures showed three gaps, and the media sources for 1.4b need visible credits.
+- **U1: sale vs rent search.** `CatalogSearchRequest.priceInterval` (`one_time` | `month` | `null`) and a `priceInterval` key in every `search_catalog` input (described vertical-neutrally: a one-off price or a monthly rent or fee). Without it, one price range mixed sale prices with monthly rents: "under 500,000" matched every rental too.
+- **U2: lead budget interval.** `budgetInterval` (`one_time` | `month` | `null`) on lead cards and details, and in `LeadExtractionBase`; schema column `leads.budget_interval` (PLAN C2.1).
+- **U3: responsive images.** `MediaImage.variants`: up to 6 `{url, width, type}` entries (`image/avif`, `image/webp`, `image/jpeg`), no repeated format and width; `url` stays a format every browser and link preview can show.
+- **Owner addition: `credit`.** `MediaImage.credit` and `MediaVideo.credit`: `{authorName | null, authorUrl | null, sourceName, sourceUrl}` or `null`, with `HttpsUrl` (the `MediaUrl` rules, `https:` only) and "an author link needs an author name". Unsplash and Coverr API terms require visible attribution, so the field exists before 1.4b.
+- **Count correction:** the registry has **31** endpoints (1.3's notes said 32; nothing is missing).
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
@@ -96,6 +104,9 @@
 | The model computes dates | Date arithmetic and DST are where models hallucinate; the plan already has a deterministic resolver (B2.10) |
 | Approval card built from tool-call arguments | The model could word the card one way while the token books another slot; only server-produced `SlotOffer`s are displayed |
 | `z.url()` for media | Accepts `https://user:pass@…`, spaces and an uppercase scheme |
+| (1.4a) Rentals as their own category | Category is the property type (an apartment can be rented or sold); sale vs rent is the price interval |
+| (1.4a) Responsive sizes by file-name convention (`…-960.avif` next to `url`) | Implicit coupling; external images have no siblings. Explicit `variants` work for local files and image CDNs alike |
+| (1.4a) Credits only in a separate manifest | The UI must render attribution next to the media, so it travels with the media |
 
 ## Consequences
 - **Positive:**
@@ -111,6 +122,7 @@
   - The registry is a checklist, not runtime routing: handlers must keep their `satisfies` checks.
   - The schema gains columns (C2.1): `catalog_items` (`price_interval`, `description`, `highlights`, `location`, `media`), `resources` (`key`, `role_title`, `avatar_url`), `leads` (`budget_*_cents`) and the `documents.status` / `leads.source` enums.
   - The Worker gained 1.35 KiB raw / 0.67 KiB gzip for the problem 404 (the `ERROR_STATUS` and `ERROR_TITLE` maps).
+- **Revision 1.4a consequences:** the schema gains `leads.budget_interval`; `catalog_items.media` JSON gains `variants` and `credit`; every `search_catalog` prompt gains one nullable enum key (about 40 tokens).
 - **Still to verify:**
   - That each provider accepts the tool schemas, live (3.1, 3.4), including the `type: [X, "null"]` form.
   - The `toModelOutput`-style AI SDK hook and the `UIMessage` data-part option names on the installed `ai` version (3.4, 3.5).
@@ -136,3 +148,4 @@
     - `import type` of contracts: 0 bytes from contracts.
     - `LEAD_STAGES` from `/values` **and** from the main entry: 254 B gzip, no Zod (was 18.3 KB).
     - A runtime schema (admin pages only): 31 KB gzip.
+- **Step 1.4a (2026-12-08): PASS.** Contracts **753 passed** (was 741): new examples for `HttpsUrl`, `MediaCredit`, `MediaVariant`, both media shapes, the rental search and the monthly extraction; the `search_catalog` key list includes `priceInterval`; LLM portability unchanged. MSW (`apps/platform/src/client/mocks`) serves all **31** registry endpoints, checked by a parity test against `ENDPOINTS` and by contract parsing of every response (ADR-0015).

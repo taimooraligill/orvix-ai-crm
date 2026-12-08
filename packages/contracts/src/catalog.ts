@@ -136,6 +136,8 @@ export type CatalogFilterValue = z.infer<typeof CatalogFilterValue>;
 export const CatalogSearchRequest = z.strictObject({
   query: singleLine(120).nullable(),
   category: Slug.nullable(),
+  /** Sale listings (`one_time`), rentals (`month`) or both (`null`); price ranges compare within one interval (U1). */
+  priceInterval: PriceInterval.nullable(),
   /** Minor units. */
   price: RangeFilter.nullable(),
   filters: z

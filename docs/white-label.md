@@ -21,7 +21,7 @@ Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@or
 | `qualification.ts` | Field list for lead extraction; also drives the CRM card fields |
 | `agent.ts` | Persona, AI disclosure, escalation message, out-of-scope topics, prompt path |
 | `prompts/system.md` | Persona, scope, policy. Uses placeholders such as `{{brand.name}}` instead of literals |
-| `seed/` | `docs/*.md`, `catalog.json`, `leads.json`, `bookings.json` (all synthetic; step 1.4) |
+| `seed/` | `docs/*.md`, `catalog.json`, `leads.json`, `bookings.json`, `market-notes.md` (all synthetic; 1.4a). Rows use slug keys (IDs are derived), whole currency units and relative dates; contacts use `example.com` and 555-0100–0199 numbers (ADR-0015) |
 | `evals/cases.yaml` | Vertical-specific eval cases (Phase 3) |
 
 **The agency layer** (Orvix Systems) lives in `agency/` (`@orvix-ai-crm/agency`): `{ locale, brand }` today, with landing copy added in 1.7. A fork that resells under its own name swaps that folder.
@@ -86,13 +86,14 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
   - `disclosure` is required.
   - `system.md` exists in the folder, uses only allow-listed placeholders, and renders to ≤ 6,000 characters.
   - A literal brand name in the prompt is a warning.
-- **Paths:** seed and eval paths are relative and inside the folder. File existence is checked once 1.4 and Phase 3 create them.
+- **Paths:** seed and eval paths are relative and inside the folder. Seed files are parsed, cross-checked and materialized at now and six anchor dates (1.4a); the eval cases file is checked from Phase 3.
+- **Team photos:** `booking.resources[].avatar` is optional (a consented photo inside `media/`, ≤ 64 KiB). Without it the UI draws a monogram from the name and brand tokens; demo verticals always use monograms.
 
 ## New vertical process (`/white-label`)
 
 1. `pnpm white-label new <key> --from real-estate` copies the folder and renames the keys, including the package name.
 2. Edit brand, copy, terminology, services, rules, catalog, qualification, agent, prompt, and seed data.
-3. `pnpm white-label:validate <key>`: the checks above, plus fixtures checked against the contracts (from 1.4).
+3. `pnpm white-label:validate <key>`: the checks above, plus the seed fixtures (`pnpm fixtures:validate <key>` runs only the fixture checks).
 4. `pnpm seed --vertical <key> --reset --embed`.
 5. `pnpm evals --mode=live --cases=<key>`. Record replays.
 6. `/visual-preview`, then owner review.

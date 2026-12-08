@@ -36,12 +36,12 @@ There is **one Cloudflare Worker** (`apps/platform`):
 ## Package boundaries (dependency direction)
 
 ```
-apps/platform ─► packages/{ai, db, contracts, config, ui, core}
+apps/platform ─► packages/{ai, db, contracts, config, ui, core}, verticals/*   (verticals: 1.4a, dev/preview mocks and brand content)
 packages/ai   ─► packages/{db, contracts, config, core}
 packages/db   ─► packages/{contracts, core}
 packages/evals─► packages/{ai, db, contracts, config}
-packages/config ─► packages/contracts (+ zod)
-verticals/*, agency ─► packages/config
+packages/config ─► packages/{contracts, core} (+ zod)   (core: 1.4a, relative time and UUIDv5 for fixtures)
+verticals/*, agency ─► packages/config   (and, through it, contracts and core)
 packages/core ─► (nothing — pure TypeScript, no IO)
 packages/contracts ─► zod only
 ```

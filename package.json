@@ -15,6 +15,7 @@
     "verify:fast": "turbo run typecheck test --affected",
     "check:bundle": "turbo run check:bundle",
     "white-label:validate": "pnpm --filter @orvix-ai-crm/config run white-label:validate",
+    "fixtures:validate": "pnpm --filter @orvix-ai-crm/config run fixtures:validate",
     "deploy:platform": "pnpm --filter @orvix-ai-crm/platform run deploy"
   },
   "devDependencies": {

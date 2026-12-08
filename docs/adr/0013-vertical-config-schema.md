@@ -1,6 +1,6 @@
 # ADR-0013: VerticalConfig: config folders as workspace packages, fixed lead stages, declarative fields, locale rules and AI disclosure
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`).
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`). **Revised 2026-12-08 in 1.4a** (resources gain `roleTitle`/`avatar`; rentals in the real-estate config; seed files are validated; `config` may depend on `core`); see "Revision 1.4a".
 - **Date:** 2026-12-08
 - **Plan step:** 1.2 (U3, the package-boundary check, is recorded in ADR-0008)
 
@@ -87,6 +87,12 @@
    - The real-estate flagship is US: `en-US`, USD, `America/New_York`, sq ft. Terminology is Buyer / Showing / Agent / Property; the brand is the fictional **Cairnfield Realty**, always badged "Demo".
    - The second demo vertical uses a European or UK locale (£ or €, a European time zone), so switching verticals shows multi-region, multi-currency white-labeling.
 
+## Revision 1.4a (owner, 2026-12-08)
+- **Resources:** optional `roleTitle` (≤ 48 characters) and `avatar` (an image inside the vertical's `media/` folder, served at `/media/<key>/…`, at most 64 KiB, checked to exist). **Demo agents use monogram avatars** drawn from initials and brand tokens (owner): no photos of real people as fictional agents. `avatar` is for a client's consented team photos.
+- **Rentals (U4, real estate):** category `apartment`; the lead term "Client"; the `won` stage reads "Deal agreed"; qualification field `lookingTo` (buy / rent / either), with buyer-only fields labelled as such; copy "Homes for sale and rent"; out-of-scope topic "Topics unrelated to buying or renting a home"; the system prompt asks whether the client wants to buy or rent. `budgetInterval` joins the reserved lead keys.
+- **Seed files are validated:** `white-label:validate` (and the new `pnpm fixtures:validate`) parse `seed/catalog.json`, `seed/leads.json`, `seed/bookings.json` and `seed/docs/*.md` and materialize them at now and six anchor dates (ADR-0015). The 1.2 note "file existence is checked once 1.4 creates them" is closed for seeds; the eval cases file is still checked in Phase 3.
+- **Package boundary:** `config` may depend on `core` (relative-time and UUIDv5 helpers); verticals and the agency reach `core` through `config`, so their allow lists include it.
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
@@ -119,6 +125,8 @@
   - Per-tenant full-text-search language for non-English verticals in 2.1 (`chunks.tsv` hard-codes `'english'`).
 
 ## Verification
+- **Step 1.4a (2026-12-08): PASS.** Config **187 passed** (was 151): the seed builder (33 tests, incl. a 300-run property over any "now" from 2026 to 2028), fixture-file loading, anchor-labelled errors and the `fixtures:validate` CLI (exit 0 / 1 / 2). Real estate **12 passed** (docs state the configured hours, lead time, horizon, service lengths, holidays and agents; listings sit in real ZIPs with consistent neighborhoods and calibrated prices). `pnpm white-label:validate real-estate` → valid, 0 warnings.
+
 - **Step 1.2 (2026-12-08): PASS.**
   - `pnpm --filter @orvix-ai-crm/config test`: **151 tests passed**, including:
     - one rejection test per rule (93 rows)

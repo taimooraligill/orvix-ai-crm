@@ -15,7 +15,7 @@
       },
       "config": {
         "dependencies": {
-          "allow": ["contracts"]
+          "allow": ["contracts", "core"]
         }
       },
       "db": {
@@ -35,17 +35,17 @@
       },
       "platform": {
         "dependencies": {
-          "allow": ["ai", "db", "contracts", "config", "ui", "core"]
+          "allow": ["ai", "db", "contracts", "config", "ui", "core", "vertical"]
         }
       },
       "vertical": {
         "dependencies": {
-          "allow": ["config", "contracts"]
+          "allow": ["config", "contracts", "core"]
         }
       },
       "agency": {
         "dependencies": {
-          "allow": ["config", "contracts"]
+          "allow": ["config", "contracts", "core"]
         }
       }
     }

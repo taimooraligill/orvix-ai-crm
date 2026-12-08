@@ -6,11 +6,11 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 1 — Design system, contracts, and the visual preview gate (in progress). Phase 0 closed at gate 0.12 (2026-12-08; final CI run `47935503942` green on `bdd389f`).
-- **Last completed:** **1.3 Contracts** (2026-12-08; PASS). Committed locally, **not pushed**.
-  - `packages/contracts`: every API body and response, tool input/output/model view, chat part and realtime event; a Zod-free `/values` entry; RFC 9457 problems; a 32-endpoint registry; the LLM portability check. ADR-0014 (new), ADR-0013 (revised).
-  - Config re-exports the field types moved to contracts (U7); the Worker's `/api/health` and problem 404 use the contracts.
-- **Before that:** 1.2 VerticalConfig schema and the real-estate config, pushed as `9313470` (owner-approved); CI run `47966593378` green (job `verify` 46 s: Biome 98 files clean, `turbo boundaries` 48 files in 10 packages with no issues, turbo 21/21 with 0 cached; `pnpm check:bundle` passed). 1.1 pushed as `b6685d6` (CI `47957164895`). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for the owner to review the 1.3 commit and approve the push, then approve **1.4 Synthetic real-estate fixtures and MSW**.
+- **Last completed:** **1.4a Fixtures, contract and config revisions, MSW** (2026-12-08; PASS). Committed locally, **not pushed**.
+  - Contracts U1–U3 plus the owner's `credit` field (ADR-0014 revised); config `roleTitle`/`avatar` and rentals U4 (ADR-0013 revised); fixtures with UUIDv5 keys and relative time, the fair-housing scan and MSW 3 against the registry (new ADR-0015).
+  - Atlanta demo data: 24 listings, 30 leads, 5 Replay transcripts, 10 bookings, 2 exceptions, 8 config-grounded docs, `seed/market-notes.md`.
+- **Before that:** 1.3 Contracts, pushed as `34b1f73` (owner-approved); CI run `47975250795` green (job `verify` 40 s: Biome 120 files clean, `turbo boundaries` 70 files in 10 packages with no issues, turbo 21/21 with 10 cached; `pnpm check:bundle` passed at 23.18 / 9.01 KiB, startup median 9.8 ms on `ubuntu-latest`). 1.2 pushed as `9313470` (CI `47966593378`), 1.1 as `b6685d6` (CI `47957164895`). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner to review the 1.4a commit and approve the push, then start **1.4b Portfolio media** (Unsplash photos hotlinked, Coverr clips self-hosted).
 
 ## 2. Completed Steps
 
@@ -33,7 +33,8 @@
 | 0.12 Phase 0 gate | 2026-12-08 | docs `3bca8fd` + the closing commit with `Step: 0.12` | Audit (read-only) → docs sign-off (all 11 ADRs Accepted; ledger: 0 rows point at a Phase 0 step, 0 open rows without a step). U1 bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify` complete, head `6419d84`; test clone 124 files). `orvix-spike-db` / `orvix-spike-auth` deleted (10007; 404 / 1042; `BETTER_AUTH_SECRET` gone); Hyperdrive `325df803…` deleted (`hyperdrive list` empty). Owner: Neon `spike-phase0` deleted (1 branch left, roles only `neondb_owner`); dashboard sweep clean (only `orvix-ai-crm`, 0 DO namespaces, 0 Hyperdrive configs, AI Gateway `default` intact). Local: branch deleted, `spikes/` trashed, lockfile up to date. U4: `pnpm deploy:platform` gate PASS, version `0349abf8`, startup 1 ms, live checks 200/200/200/404. `pnpm verify --force` 17/17 (0 cached); `pnpm check:bundle` PASS (21.83 / 8.34 KiB). CI run `47935503942` green on `bdd389f` (the pushed closing commit). | PASS |
 | 1.1 Design direction | 2026-12-08 | `b6685d6` (pushed; CI `47957164895` green) | Owner picked from the local preview (`/tmp/orvix-previews/step-1-1`, served on `127.0.0.1`, server stopped after review). Contrast gate re-run on the locked tokens: **197 checks, 0 failures** (6 palettes × 2 modes + status; tightest 4.60:1 on a 4.5 minimum, 3.48:1 on a 3.0 minimum). Scripted headless-Chrome preview test: 8/8 flows, 0 runtime errors, 0 external requests; preview JS+CSS about 13 KB gzip. `pnpm verify`: Biome clean, turbo 17/17. `git status` clean apart from this commit. | PASS |
 | 1.2 VerticalConfig schema and the real-estate config | 2026-12-08 | `9313470` (pushed; CI `47966593378` green) | `pnpm --filter @orvix-ai-crm/config test` → **151 passed** (93 one-rule rejection rows, property and fuzz tests, temp-folder file and CLI tests). `pnpm white-label:validate real-estate` → `✔ verticals/real-estate: valid (0 warning(s))`, exit 0. Real CLI exit **1** on a broken copy (bad seed + 12-word headline, both reported; files restored byte for byte); exit **2** on `../../etc`, no argument, unknown key (through `pnpm`). Agency 2/2, real-estate 3/3, contracts 3/3. `turbo boundaries`: 48 files in 10 packages, no issues; probe (undeclared import in `core` + relative import into `contracts/src`) → 2 issues, exit 1, reverted. `pnpm verify`: Biome 98 files clean, boundaries clean, turbo **21/21**. | PASS |
-| 1.3 Contracts | 2026-12-08 | the commit with `Step: 1.3` (not pushed) | `pnpm --filter @orvix-ai-crm/contracts test` → **741 passed, 0 skipped** (contracts 527: every exported schema's valid examples round-trip through JSON unchanged, invalid ones fail at the expected path, unknown keys rejected, input = output JSON Schema; endpoints 158; tools 31 incl. 200 random vertical filter specs; properties 12 (fast-check); values 10 incl. the Zod-free load under a throwing `zod` mock; index 3). **Negative probe:** `tenantId` added to `book_appointment`'s input → 4 failures ("derived by the server"), reverted byte for byte (`cmp`), 741 again. Config **151/151**, real estate 3/3, agency 2/2, platform 3/3; `white-label:validate real-estate` valid. `pnpm verify`: Biome 120 files clean, boundaries 70 files in 10 packages clean, turbo **21/21**. `pnpm check:bundle` PASS: **23.18 / 9.01 KiB** (was 21.83 / 8.34; the problem 404's error maps), startup median 16.5 ms, no Zod in the Worker. Client (esbuild): `import type` 0 B; `LEAD_STAGES` 254 B gzip from `/values` or the index (was 18.3 KB). | PASS |
+| 1.3 Contracts | 2026-12-08 | `34b1f73` (pushed; CI `47975250795` green) | `pnpm --filter @orvix-ai-crm/contracts test` → **741 passed, 0 skipped** (contracts 527: every exported schema's valid examples round-trip through JSON unchanged, invalid ones fail at the expected path, unknown keys rejected, input = output JSON Schema; endpoints 158; tools 31 incl. 200 random vertical filter specs; properties 12 (fast-check); values 10 incl. the Zod-free load under a throwing `zod` mock; index 3). **Negative probe:** `tenantId` added to `book_appointment`'s input → 4 failures ("derived by the server"), reverted byte for byte (`cmp`), 741 again. Config **151/151**, real estate 3/3, agency 2/2, platform 3/3; `white-label:validate real-estate` valid. `pnpm verify`: Biome 120 files clean, boundaries 70 files in 10 packages clean, turbo **21/21**. `pnpm check:bundle` PASS: **23.18 / 9.01 KiB** (was 21.83 / 8.34; the problem 404's error maps), startup median 16.5 ms, no Zod in the Worker. Client (esbuild): `import type` 0 B; `LEAD_STAGES` 254 B gzip from `/values` or the index (was 18.3 KB). | PASS |
+| 1.4a Fixtures, contract/config revisions, MSW | 2026-12-08 | the commit with `Step: 1.4a` (not pushed) | `pnpm fixtures:validate` → `✔ verticals/real-estate: fixtures valid at now + 6 anchor dates (24 listings: 16 for sale, 8 for rent, 2 inactive; 30 leads (booked 7, qualified 8, new 8, won 3, lost 4); 5 transcripts; 10 bookings; 2 exceptions; 8 docs / 40 sections)`. `pnpm verify`: Biome 143 files clean, `turbo boundaries` 90 files in 10 packages clean, turbo **21/21** (0 cached). Tests: contracts **753** (was 741), core **18** (was 1; DST properties in 9 zones, SHA-1 vs WebCrypto, RFC 9562 UUIDv5 vector), config **187** (was 151), real estate **12** (was 3), platform **248** (mocks 245: registry parity for all **31** endpoints, every endpoint's valid request parsed with its contract, input validation, every declared and implicit error as a valid problem, booking/catalog/pipeline/knowledge/chat/realtime flows, Sunday and DST anchors). **Negative probes** (reverted byte for byte, `cmp`): wrong response body → TS2322; missing route → TS2741 + parity test fails; overlapping fixture booking → `fixtures:validate` exit 1 at now and every anchor. `pnpm white-label:validate real-estate` → valid, 0 warnings. `pnpm check:bundle` PASS: **23.18 / 9.01 KiB** (unchanged), startup median 15.3 ms; client bundle hash unchanged; no `msw` or seed strings in `dist/`. | PASS |
 
 > Spike-branch SHAs in this table (and the `spikes/*` paths in PLAN 0.6–0.11) resolve only in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`; `spike/phase0` was deleted in 0.12.
 
@@ -280,7 +281,7 @@
 
 21. **Step 1.3 (owner, 2026-12-08; PLAN 1.3, ADR-0014, ADR-0013 revised):**
     - **Upgrades U1–U7 approved:**
-      - U1: endpoint registry (`ENDPOINTS`, 32 entries): the checklist for MSW (1.4) and Hono routes (2.11).
+      - U1: endpoint registry (`ENDPOINTS`, 31 entries; first recorded as 32, corrected in 1.4a): the checklist for MSW (1.4) and Hono routes (2.11).
       - U2: client code uses `import type` plus the Zod-free `@orvix-ai-crm/contracts/values`; `"sideEffects": false`; standard Zod stays.
       - U3: RFC 9457 `application/problem+json` with a `code` extension; status = `ERROR_STATUS[code]`; `type` = request origin + `/problems/<code>`. The Worker's unknown-path 404 changed from `{"error":"not_found"}` to a problem.
       - U4: LLM-portable tool inputs (`llmSchemaProblems`), no server-derived keys, trimmed model views. **Owner refinement:** LLM money fields are whole units of the tenant's currency (`…WholeUnits`), described without naming a currency; REST stays in minor units.
@@ -299,6 +300,33 @@
       - Better Auth user IDs are opaque strings, not UUIDs, unless 2.9 configures otherwise (`UserId`).
       - Stable fixture keys for eval citations, e.g. `catalog:maple-st-3bed` (1.4/2.2).
       - **1.4 media guardrails (Claude):** read each source's license before use and add a ledger row (public-repo redistribution, identifiable people); real people's photos as named agents may imply endorsement, so the headshot approach goes to the owner first; street addresses stay fictional.
+
+22. **Step 1.4a (owner, 2026-12-08; PLAN 1.4a/1.4b, ADR-0013 and ADR-0014 revised, new ADR-0015):**
+    - **Upgrades U1–U9 approved** (as proposed): U1 sale/rent `priceInterval` search filter; U2 lead `budgetInterval` (C2.1 `budget_interval`); U3 `MediaImage.variants`; U4 rentals in the real-estate config; U5 UUIDv5 fixture IDs; U6 relative time; U7 honesty labels; U8 fair-housing scan; U9 split into 1.4a and 1.4b (one commit each).
+    - **Owner addition:** a structured `credit` on `MediaImage` and `MediaVideo` now, so 1.4b doesn't change contracts.
+    - **Agent avatars:** option A, monograms from initials and brand tokens; `avatar` stays for consented client photos.
+    - **Market:** Atlanta metro (Midtown, Old Fourth Ward, Virginia-Highland, Decatur, Brookhaven, Roswell), `America/New_York`.
+    - **Boundaries:** `config → core` and `platform → vertical` approved (`agency` is not in the platform's list).
+    - **1.4b media plan (revised):** Pexels paused new API keys, so listing photos come from the **Unsplash API, hotlinked** (Imgix variants, `ixid` kept, `download_location` pinged, `credit` with UTM links, CSP `img-src https://images.unsplash.com`), and three clips from the **Coverr REST API** (`filter=is_ai_generated:false`, `PATCH /videos/:id/stats/downloads`), transcoded locally and self-hosted. Keys `UNSPLASH_ACCESS_KEY` and `COVERR_API_KEY` are in the owner's shell only (`docs/env.md`). Visual sign-off on `127.0.0.1` before the 1.4b commit.
+    - **Implementation choices (within the approved plan):**
+      - Lead term "Client"; `won` stage label "Deal agreed"; qualification `lookingTo` (buy / rent / either); `budgetInterval` reserved as a lead key.
+      - Resource role titles: Maya Chen "Senior Buyer's Agent", Daniel Ortiz "Leasing and Relocation Agent", Priya Raman "Buyer Consultant".
+      - Booking references `CR-XXXXXX` from the brand's initials (`bookingReference` in config), never a brand literal.
+      - Qualification dates may be relative (`"+45d"`).
+      - MSW handlers are generated from `ENDPOINTS` with `*`-prefixed paths; the vertical seed reaches the browser through `apps/platform/plugins/vertical-seed.ts` (`virtual:orvix-seed`, standard seed layout only).
+      - Mock telemetry uses `mock: …` model labels and the SHA `0000000` (no model IDs outside env/config).
+    - **Research (2026-12-08; ledger "Demo content sources" recorded before use):**
+      - MSW **3.0.9** (2026-12-05; 3.0.10 was inside the 2-day window): subpath imports, `onUnhandledFrame`, `msw/vite`, no install scripts, Node ≥ 22.12; handler `info.method`/`info.path` confirmed by a probe. `pnpm install` added 50 packages; the deprecated `node-domexception` warning comes from `wrangler → cloudflare → formdata-node`, not MSW.
+      - Zillow figures per area (via web search of zillow.com pages; the data page was refused): `seed/market-notes.md`. Zillow's "Decatur, GA" value covers the wider postal area, so City of Decatur listings were priced against neighbouring Zillow neighborhoods.
+      - Nominatim: 22 invented street names → 0 matches; 3 real streets → matches (positive controls); 25 requests at ≥ 1.1 s, generic User-Agent, cached.
+      - AI SDK UI message stream: SSE `data:` JSON chunks, `data: [DONE]`, header `x-vercel-ai-ui-message-stream: v1` (docs read; re-check against the installed `ai` in 3.5).
+    - **Found and fixed:** the endpoint registry has **31** entries (1.3 notes said 32; nothing missing; PLAN, ADR-0014 and this log corrected).
+    - **Flagged for later steps:**
+      - 1.6: MSW boot in `vite preview` (`msw/vite` is a no-op in production builds).
+      - 1.14: route `images.unsplash.com` to a local cache in Playwright for stable baselines; 1.8–1.10: a fallback if a hotlinked photo is withdrawn.
+      - 2.2/2.10: seed bookings go stale once written to Neon; re-anchor on sandbox clone or re-seed on deploy (no cron).
+      - 2.4/2.5: the mock slot engine and unsigned `mock.` tokens are replaced by the core engine and HMAC tokens.
+      - The repo has no `LICENSE` file; a code license is a separate owner decision (media credits say third-party media isn't covered by any repo license).
 
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
@@ -379,6 +407,13 @@
   - `describe.each` with an early `return` creates an empty suite, which Vitest fails; filter the cases first.
   - Hono's `c.json(body, status, { "Content-Type": … })` overrides the default content type.
   - `gio trash` can't trash files on `/tmp` (tmpfs, "system internal mount"); scratch copies there vanish on reboot.
+- **Step 1.4a gotchas:**
+  - MSW captures the leading `*` of a path as param `"0"`; strip numeric keys before validating params with a strict schema.
+  - Vite's planned native config loader warns on extensionless relative imports in `vite.config.ts`/`vitest.config.ts`; import `./plugins/vertical-seed.ts` (with `allowImportingTsExtensions` in `tsconfig.node.json`).
+  - Our fetch tool refuses pexels.com, unsplash.com, api.coverr.co/docs, zillow.com, nominatim.org and github.com; a `curl` of a refused page is a workaround that auto mode denies. Use web search snippets, the official API itself (when approved) or ask the owner.
+  - `tsx` runs a `.ts` file outside a `"type": "module"` package as CommonJS (top-level `await` fails); use `.mts` for scratch scripts.
+  - Files written by scripts skip the formatter hook; run `pnpm biome check --write .` before `pnpm verify`.
+  - Slot lists are capped at 100 by the contract; tests that look days ahead pass a larger limit to `freeSlots`.
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -413,22 +448,20 @@
 
 ## 4. Exact Next Step
 
-**Step 1.3 is committed locally (not pushed).** Waiting for the owner to review the diff and summary and approve `git push` (CI then runs `pnpm verify` and `pnpm check:bundle`).
+**Step 1.4a is committed locally (not pushed).** Waiting for the owner to review the summary and approve `git push` (CI then runs `pnpm verify` and `pnpm check:bundle`).
 
-**Next step: 1.4 Synthetic real-estate fixtures and MSW** (`PLAN.md` Phase 1). Start only with the owner's go-ahead:
-1. Research first and raise any Recommended Upgrade.
-2. **Before fetching any media:** read the licenses (Pexels, Unsplash, Pixabay, Wikimedia Commons), add ledger rows, and agree the **agent-headshot approach** with the owner (implied-endorsement risk with real people's photos).
-3. Fixtures (≈ 8 docs, ≈ 24 listings for sale and rent, ≈ 30 leads, bookings) validated against the contracts; real UUIDs or slug keys; relative dates; fictional street addresses in real US places.
-4. Media: Full HD galleries (3–5 per listing), 2–3 walkthrough clips (8–15 s, muted H.264 + poster), agent headshots; inspected and optimized locally (WebP/AVIF sizes, intrinsic sizes, compressed clips); a license manifest.
-5. Config: optional `roleTitle`/`avatar` on `booking.resources`.
-6. MSW serves every `ENDPOINTS` entry (a test compares the handlers with the registry).
+**Next step: 1.4b Portfolio media** (`PLAN.md` Phase 1, revised plan). Start only after the 1.4a push and the owner's go-ahead:
+1. Confirm the live Unsplash and Coverr limits from response headers on the first call, and settle the two Coverr doc conflicts (ledger).
+2. Unsplash previews into `/tmp/` only → Claude's inspection → the owner's shortlist review on `127.0.0.1` → hotlinked variants, `download_location` pings, credits.
+3. Three Coverr clips (`is_ai_generated:false`) → originals in `~/orvix-archive/media-originals/` → `pnpm media:build` → self-hosted MP4s ≤ 4 MiB plus posters, with credit.
+4. Local review page with every listing, clip and credit; owner sign-off; one commit.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
 **Open owner decisions:**
-- The agent-headshot approach for 1.4 (licensed photos of real people vs. AI-generated portraits vs. another option).
 - A per-day cap on guest-upload embeddings (by 3.8; worst case about 4,300 neurons/day with bge-m3).
 - The hourly new-session cap mechanism (3.8, U5).
 - Later: whether to ship a live in-app Appearance customizer.
+- Later: a code license for the public repo (none yet).
 
 **Owner-approved for 3.2:** the env var name **`EMBEDDING_MODEL`** (value `@cf/baai/bge-m3`). Add it to `docs/env.md` before first use.

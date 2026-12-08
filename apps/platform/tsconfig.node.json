@@ -2,7 +2,9 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./tsconfig.node.tsbuildinfo",
-    "types": ["node"]
+    "types": ["node"],
+    // Vite's planned native config loader needs explicit extensions on relative imports.
+    "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "scripts/**/*.ts"]
+  "include": ["vite.config.ts", "vitest.config.ts", "scripts/**/*.ts", "plugins/**/*.ts"]
 }

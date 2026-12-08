@@ -15,7 +15,7 @@ import {
   WholeUnits,
 } from "./primitives";
 import { daysBetween, LlmLocalDate, LocalDate, TimeZone } from "./time";
-import { LIMITS, type TOOL_NAMES } from "./values";
+import { LIMITS, PRICE_INTERVALS, type TOOL_NAMES } from "./values";
 
 /**
  * Agent tool contracts (PLAN C2.4, 3.4; ADR-0014). For every tool:
@@ -126,11 +126,17 @@ export function searchCatalogInput(spec: CatalogSearchSpec) {
       .enum(spec.categories)
       .nullable()
       .describe("Only listings in this category, or null for any category."),
+    priceInterval: z
+      .enum(PRICE_INTERVALS)
+      .nullable()
+      .describe(
+        "one_time for a one-off price (a purchase), month for a monthly rent or fee, or null for either.",
+      ),
     priceMinWholeUnits: WholeUnits.nullable().describe(
-      "Lowest price in whole units of the business's currency (no decimals or separators; 500000 means 500,000), or null.",
+      "Lowest price in whole units of the business's currency (no decimals or separators; 500000 means 500,000; a monthly amount when priceInterval is month), or null.",
     ),
     priceMaxWholeUnits: WholeUnits.nullable().describe(
-      "Highest price in whole units of the business's currency (no decimals or separators; 500000 means 500,000), or null.",
+      "Highest price in whole units of the business's currency (no decimals or separators; 500000 means 500,000; a monthly amount when priceInterval is month), or null.",
     ),
   };
   const add = (key: string, schema: z.ZodType) => {
@@ -177,12 +183,14 @@ export function searchCatalogInput(spec: CatalogSearchSpec) {
 export type SearchCatalogBaseInput = {
   query: string | null;
   category: string | null;
+  priceInterval: (typeof PRICE_INTERVALS)[number] | null;
   priceMinWholeUnits: number | null;
   priceMaxWholeUnits: number | null;
 };
 export const SEARCH_CATALOG_BASE_KEYS = [
   "query",
   "category",
+  "priceInterval",
   "priceMinWholeUnits",
   "priceMaxWholeUnits",
 ] as const;

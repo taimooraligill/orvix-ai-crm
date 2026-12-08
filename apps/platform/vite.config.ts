@@ -1,13 +1,18 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { MOCK_VERTICAL_PACKAGES, verticalSeed } from "./plugins/vertical-seed.ts";
 
 // The Worker's Vite environment gets a fixed name, so its build settings don't depend on the
 // Worker's name in wrangler.jsonc (white-label copies rename it). PLAN 0.11, ADR-0001.
 const WORKER_ENV = "worker";
 
 export default defineConfig({
-  plugins: [react(), cloudflare({ viteEnvironment: { name: WORKER_ENV } })],
+  plugins: [
+    react(),
+    cloudflare({ viteEnvironment: { name: WORKER_ENV } }),
+    verticalSeed(MOCK_VERTICAL_PACKAGES),
+  ],
   environments: {
     [WORKER_ENV]: {
       build: {

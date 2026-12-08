@@ -11,6 +11,8 @@ import {
   type VerticalConfig,
   VerticalConfigSchema,
 } from "./schema";
+import { materializeSeed } from "./seed";
+import type { SeedSource } from "./seed-files";
 import { svgProblems } from "./svg";
 import { copyVoiceWarnings, countGraphemes } from "./text";
 
@@ -69,7 +71,9 @@ export async function validateVertical(dir: string, loaded?: unknown): Promise<V
     report.errors.push(`key: must match the folder name "${key}" (got "${config.key}")`);
   }
   await checkBrandFiles(dir, config.brand, report);
+  await checkResourceAvatars(dir, config, report);
   await checkSystemPrompt(dir, config, report);
+  await checkSeed(dir, config, report);
   for (const entry of copyEntries(config.copy)) {
     for (const warning of copyVoiceWarnings(entry.text)) {
       report.warnings.push(`${formatPath(["copy", ...entry.path])}: ${warning}`);
@@ -220,3 +224,91 @@ async function checkSystemPrompt(dir: string, config: VerticalConfig, report: Va
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/** Avatar photos stay small: they render at 40–96 px (2x for retina). */
+export const AVATAR_MAX_BYTES = 64 * 1024;
+
+async function checkResourceAvatars(dir: string, config: VerticalConfig, report: ValidationReport) {
+  for (const [r, resource] of config.booking.resources.entries()) {
+    if (resource.avatar === undefined) continue;
+    const label = `booking.resources[${r}].avatar`;
+    const file = await readInside(dir, resource.avatar, label, report);
+    if (file !== undefined && file.bytes > AVATAR_MAX_BYTES) {
+      report.errors.push(
+        `${label}: ${resource.avatar} is ${file.bytes} bytes; the limit is ${AVATAR_MAX_BYTES}`,
+      );
+    }
+  }
+}
+
+/**
+ * Fixed "now" values the fixtures must survive (ADR-0015, U6): both US DST switches, Sundays,
+ * holiday eves and a Saturday evening, plus the real now. Relative dates roll differently at each.
+ */
+export const FIXTURE_ANCHORS: readonly { label: string; ms: number }[] = [
+  { label: "fall-back Sunday 2026-11-01 08:00 EST", ms: Date.parse("2026-11-01T13:00:00Z") },
+  { label: "Saturday 2027-03-13 17:00 EST", ms: Date.parse("2027-03-13T22:00:00Z") },
+  { label: "spring-forward Sunday 2027-03-14 12:00 EDT", ms: Date.parse("2027-03-14T16:00:00Z") },
+  { label: "Christmas Eve 2026-12-24 15:00 EST", ms: Date.parse("2026-12-24T20:00:00Z") },
+  { label: "New Year's Eve 2026-12-31 18:30 EST", ms: Date.parse("2026-12-31T23:30:00Z") },
+  { label: "Saturday 2027-07-03 11:00 EDT", ms: Date.parse("2027-07-03T15:00:00Z") },
+];
+
+/** Read a vertical's seed files (`config.seed`) as raw JSON and Markdown. */
+export async function loadSeedSource(
+  dir: string,
+  config: VerticalConfig,
+  report: ValidationReport,
+): Promise<SeedSource | undefined> {
+  const readJson = async (relative: string, label: string) => {
+    const file = await readInside(dir, relative, label, report);
+    if (file === undefined) return undefined;
+    try {
+      return JSON.parse(file.text) as unknown;
+    } catch (error) {
+      report.errors.push(`${label}: ${relative} is not valid JSON (${messageOf(error)})`);
+      return undefined;
+    }
+  };
+  const catalog = await readJson(config.seed.catalogFile, "seed.catalogFile");
+  const leads = await readJson(config.seed.leadsFile, "seed.leadsFile");
+  const bookings = await readJson(config.seed.bookingsFile, "seed.bookingsFile");
+
+  const docs: { file: string; content: string }[] = [];
+  let names: string[] = [];
+  try {
+    names = (await readdir(path.join(dir, config.seed.docsDir))).filter((n) => n.endsWith(".md"));
+  } catch {
+    report.errors.push(`seed.docsDir: "${config.seed.docsDir}" not found`);
+  }
+  for (const name of names.sort()) {
+    const file = await readInside(dir, `${config.seed.docsDir}/${name}`, "seed.docsDir", report);
+    if (file !== undefined) docs.push({ file: name, content: file.text });
+  }
+  if (docs.length === 0 && names.length === 0) {
+    report.errors.push(`seed.docsDir: "${config.seed.docsDir}" has no .md documents`);
+  }
+  if (catalog === undefined || leads === undefined || bookings === undefined) return undefined;
+  return { catalog, leads, bookings, docs };
+}
+
+/** Materialize the fixtures at every anchor and at `now`; report each distinct problem once. */
+export async function checkSeed(
+  dir: string,
+  config: VerticalConfig,
+  report: ValidationReport,
+  now: number = Date.now(),
+): Promise<void> {
+  const source = await loadSeedSource(dir, config, report);
+  if (source === undefined) return;
+  const seen = new Set<string>();
+  for (const anchor of [{ label: "now", ms: now }, ...FIXTURE_ANCHORS]) {
+    const result = materializeSeed(config, source, anchor.ms);
+    if (result.ok) continue;
+    for (const error of result.errors) {
+      if (seen.has(error)) continue;
+      seen.add(error);
+      report.errors.push(anchor.label === "now" ? error : `${error} [at ${anchor.label}]`);
+    }
+  }
+}

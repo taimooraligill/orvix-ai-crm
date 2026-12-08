@@ -1,6 +1,9 @@
 import type { VerticalConfig } from "@orvix-ai-crm/config";
 
-/** Office hours in New York time. Agents are synthetic. */
+/**
+ * Office hours in Eastern Time (the Atlanta office; `America/New_York` is the IANA zone for US
+ * Eastern). Agents are synthetic and shown with monogram avatars (owner, 2026-12-08).
+ */
 export const booking: VerticalConfig["booking"] = {
   timezone: "America/New_York",
   slotStepMin: 15,
@@ -20,18 +23,21 @@ export const booking: VerticalConfig["booking"] = {
       key: "maya-chen",
       name: "Maya Chen",
       kind: "agent",
+      roleTitle: "Senior Buyer's Agent",
       services: ["in-person-showing", "virtual-showing", "buyer-consultation"],
     },
     {
       key: "daniel-ortiz",
       name: "Daniel Ortiz",
       kind: "agent",
+      roleTitle: "Leasing and Relocation Agent",
       services: ["in-person-showing", "virtual-showing"],
     },
     {
       key: "priya-raman",
       name: "Priya Raman",
       kind: "agent",
+      roleTitle: "Buyer Consultant",
       services: ["virtual-showing", "buyer-consultation"],
       // Works Tuesday to Saturday, with a lunch break.
       weeklyHours: {

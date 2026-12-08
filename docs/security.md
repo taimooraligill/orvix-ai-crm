@@ -21,7 +21,8 @@
 | Booking a fabricated time | HMAC slot tokens with expiry and tenant binding |
 | Approval-card spoofing (the model words the card one way while the token books another slot) | The card renders only the server-produced `SlotOffer` with the same token; with no match, Approve is disabled (ADR-0014, D3) |
 | Tenant or identity smuggled through a request or tool argument | No request or tool-input contract has a tenant, user, session, idempotency or version key; tests walk every endpoint and tool schema (ADR-0014) |
-| Unsafe media URLs in listings or avatars (`javascript:`, `data:`, traversal, credentials) | `MediaUrl` accepts only root-relative static paths or `https:` URLs with a dotted host name (ADR-0014); CSP `img-src`/`media-src` in 4.3 |
+| Unsafe media URLs in listings or avatars (`javascript:`, `data:`, traversal, credentials) | `MediaUrl` accepts only root-relative static paths or `https:` URLs with a dotted host name; credit links use `HttpsUrl` (ADR-0014). CSP in 4.3: `img-src 'self' https://images.unsplash.com` (hotlinked listing photos, 1.4b), `media-src 'self'` (self-hosted clips); no runtime Unsplash or Coverr API calls from browsers or the Worker |
+| Mock API or demo fixtures shipped to production | MSW and the seed plugin are dev/preview only: nothing in production code imports them, 1.4a grepped the build output (no `msw` or seed strings), and 1.6 gates the MSW boot (ADR-0015) |
 | Stack traces or internals in error bodies | Strict RFC 9457 problem contract: only `type`, `title`, `status`, `detail`, `code` and per-code extensions (ADR-0014) |
 | Display spoofing in names and notes (bidi overrides) | Text contracts reject control characters and bidi embeddings, overrides and isolates (ADR-0014) |
 | Double-booking | Exclusion constraint + race test |

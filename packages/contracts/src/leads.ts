@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { Booking } from "./booking";
 import { AttributeValue } from "./catalog";
-import { LeadSource, LeadStage, LeadUrgency } from "./enums";
+import { LeadSource, LeadStage, LeadUrgency, PriceInterval } from "./enums";
 import {
   Currency,
   Cursor,
@@ -33,6 +33,8 @@ const leadFields = {
   /** Minor units of `currency` (DB `budget_min_cents` / `budget_max_cents`). */
   budgetMinCents: MinorUnits.nullable(),
   budgetMaxCents: MinorUnits.nullable(),
+  /** A purchase budget (`one_time`) or a monthly one such as rent (`month`); `null` with no budget (U2). */
+  budgetInterval: PriceInterval.nullable(),
   currency: Currency,
   source: LeadSource,
   createdAt: Instant,
@@ -91,6 +93,9 @@ export const LeadExtractionBase = z.strictObject({
   ),
   budgetMaxWholeUnits: WholeUnits.nullable().describe(
     "Highest budget the visitor stated, in whole units of the business's currency (no decimals, no thousands separators).",
+  ),
+  budgetInterval: PriceInterval.nullable().describe(
+    "one_time if the stated budget is a one-off price (a purchase), month if it is a monthly amount such as rent, null if no budget was stated.",
   ),
 });
 export type LeadExtractionBase = z.infer<typeof LeadExtractionBase>;

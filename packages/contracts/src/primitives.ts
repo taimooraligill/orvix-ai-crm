@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { CITATION_HANDLE_SOURCE, LIMITS, utf8ByteLength } from "./values";
+import { CITATION_HANDLE_SOURCE, IMAGE_TYPES, LIMITS, utf8ByteLength } from "./values";
 
 /**
  * Shared field types (ADR-0014). Rules for every contract:
@@ -190,13 +190,65 @@ export const MediaUrl = z
     "must be a root-relative path such as `/media/…` or an https:// URL",
   );
 
-/** An image with its text alternative and, when known, its intrinsic size (avoids layout shift). */
-export const MediaImage = z.strictObject({
+/**
+ * An absolute `https:` link with the same safety rules as `MediaUrl` (no credentials, IP, port,
+ * fragment, whitespace or backslash), for links shown to visitors such as photo credits.
+ */
+export const HttpsUrl = z
+  .string()
+  .max(2048)
+  .refine((value) => HTTPS_URL.test(value), "must be an https:// URL");
+
+/**
+ * Who made a photo or clip and where it came from, rendered as visible attribution (owner,
+ * 2026-12-08: the Unsplash and Coverr APIs require it). `null` on the media when no credit is
+ * needed, e.g. a client's own photos.
+ */
+export const MediaCredit = z
+  .strictObject({
+    /** The photographer or videographer; `null` when the source lists none. */
+    authorName: singleLine(80).nullable(),
+    /** Their profile page (with any referral parameters the source requires). */
+    authorUrl: HttpsUrl.nullable(),
+    /** e.g. `Unsplash` or `Coverr`. */
+    sourceName: singleLine(40),
+    sourceUrl: HttpsUrl,
+  })
+  .refine((credit) => credit.authorUrl === null || credit.authorName !== null, {
+    message: "an author link needs an author name",
+    path: ["authorUrl"],
+  });
+export type MediaCredit = z.infer<typeof MediaCredit>;
+
+/** One responsive source for an image: a `<picture>` `<source>` entry. */
+export const MediaVariant = z.strictObject({
   url: MediaUrl,
-  alt: singleLine(160),
-  width: z.int().min(1).max(10_000).nullable(),
-  height: z.int().min(1).max(10_000).nullable(),
+  /** Intrinsic width in pixels (the `w` descriptor in `srcset`). */
+  width: z.int().min(1).max(10_000),
+  type: z.enum(IMAGE_TYPES),
 });
+export type MediaVariant = z.infer<typeof MediaVariant>;
+
+/**
+ * An image with its text alternative and, when known, its intrinsic size (avoids layout shift).
+ * `url` is a format every browser and link preview can show (WebP or JPEG); `variants` add
+ * responsive sizes and formats (U3). External images may have no variants.
+ */
+export const MediaImage = z
+  .strictObject({
+    url: MediaUrl,
+    alt: singleLine(160),
+    width: z.int().min(1).max(10_000).nullable(),
+    height: z.int().min(1).max(10_000).nullable(),
+    variants: z.array(MediaVariant).max(LIMITS.imageVariants),
+    credit: MediaCredit.nullable(),
+  })
+  .refine(
+    (image) =>
+      new Set(image.variants.map((variant) => `${variant.type} ${variant.width}`)).size ===
+      image.variants.length,
+    { message: "must not repeat a format and width", path: ["variants"] },
+  );
 export type MediaImage = z.infer<typeof MediaImage>;
 
 /** A short walkthrough clip with its poster frame (served with `preload="none"`, muted). */
@@ -205,6 +257,7 @@ export const MediaVideo = z.strictObject({
   posterUrl: MediaUrl,
   alt: singleLine(160),
   durationSec: z.int().min(1).max(600).nullable(),
+  credit: MediaCredit.nullable(),
 });
 export type MediaVideo = z.infer<typeof MediaVideo>;
 

@@ -7,6 +7,7 @@ export const catalog: VerticalConfig["catalog"] = {
     { key: "condo", label: "Condo" },
     { key: "townhouse", label: "Townhouse" },
     { key: "multi-family", label: "Multi-family" },
+    { key: "apartment", label: "Apartment" },
   ],
   attributes: [
     {

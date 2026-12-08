@@ -227,6 +227,10 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 ## 11. Patterns and components
 
+### Avatars: monograms by default (owner, 2026-12-08)
+- Team members without a consented photo (`avatarUrl: null`) get a **monogram**: up to two initials from the name on a disc drawn from the brand tokens, so it re-themes with the brand. Demo agents always use monograms; no photos of real people stand in for fictional agents (ADR-0015).
+- Sizes follow the slot picker, approval card and calendar (built in 1.8–1.11). The name stays visible next to the avatar, so the monogram is decorative (`aria-hidden`).
+
 ### Shell: floating rail, paired assistant drawer, settings sheet
 - **Floating rail** (12 px inset, panel radius).
   - Size: 268 px wide, collapsing to a 72 px icon rail. Collapsed, a glass tooltip shows label and count.
