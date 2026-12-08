@@ -106,6 +106,15 @@
   - The head-script hash test passes.
 
 ## Verification
+- **Step 1.5a (2026-12-09): PASS** (owner signed off the `127.0.0.1` gate).
+  - **Golden:** `generateBrandTheme` reproduces all 28 semantic tokens of the 6 presets in both modes exactly; the 197 legacy checks are present and pass, within 0.10 of the 1.1 ratios (1.1 measured unrounded OKLCH, 1.5 measures the emitted hex).
+  - **Totals:** 82 checks per brand (light 42, dark 40) + 5 status = **497 for the presets, 0 failures**. Tightest: Lagoon dark button label on the top stop 4.61; Harbour and Terracotta light primary 11 on 2 4.62 / 4.60; Brass & Pine dark primary 8 on 1 3.09 (min 3).
+  - **U1:** light-sidebar ring 2.33 → 4.39:1 (Lagoon, `#44a49d`) and 1.74 → 3.38:1 (Brass & Pine, `#ba8918`); a browser test checks a 2 px outline at ≥ 3:1 on canvas, card, raised and sidebar for every preset and mode, and the forced-colors outline.
+  - **Repairs:** with the chip refit and the dark-glass darkening (both only when a pair would fail), 27,220 seed triples (the 19³ cube of extreme colours, extreme dark primaries, 20,000 random) all fit; fast-check (300 runs) re-checks every pair from the emitted tokens with an independent WCAG implementation.
+  - **Nested scopes:** a browser test proves a nested `data-preset` re-themes only its subtree (colour, radius and heading font) in both modes and falls back when removed; planting `@theme` without `inline` fails it.
+  - **Gate:** the generator failure path, `white-label:validate` (exit 1 naming the pair) and the build (fails naming every brand's pair) were probed by temporarily tightening a threshold.
+  - **Head script:** applies exactly what the runtime would for 1,000 random stored values; hash `sha256-ReAphmRCY7FGE1KoVRKQJN5rA5h//yLe9iEcdrYgct8=` recorded in `docs/security.md` and checked in the build.
+  - **Brand-literal guard:** catches a planted name and seed colour in platform code.
 - **Step 1.1 (2026-12-08): PASS.**
   - **Contrast:** the preview generator (`tools/build-tokens.mjs`, local only) ran **197 checks across 6 presets × 2 modes plus status colours, with 0 failures**. Tightest pairs:
     - Lagoon: light button label on the top gloss stop 4.66:1, dark 4.63:1.

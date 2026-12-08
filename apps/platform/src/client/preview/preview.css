@@ -1,0 +1,9 @@
+/*
+ * Utilities used only by the /__preview pages (dev and ORVIX_PREVIEW=1 builds; ADR-0016 U6).
+ * The main stylesheet skips ./preview, so production CSS carries none of these.
+ */
+@import "tailwindcss/theme.css" layer(theme);
+@import "@orvix-ai-crm/ui/styles/theme.css";
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+@source "./";

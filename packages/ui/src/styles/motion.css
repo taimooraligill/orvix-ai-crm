@@ -1,0 +1,35 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: reduced motion must beat every component and utility transition (design-system §10). */
+/*
+ * Motion settings (design-system §10, ADR-0012 revision 1.5). Import after base.css.
+ */
+/* Mode changes cross-fade through a View Transition (U3). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Reduced motion: the OS setting or the in-app "Reduced"; functional progress keeps its timing. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.keep-motion, .keep-motion *),
+  *:not(.keep-motion, .keep-motion *)::before,
+  *:not(.keep-motion, .keep-motion *)::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+[data-motion="reduced"] *:not(.keep-motion, .keep-motion *),
+[data-motion="reduced"] *:not(.keep-motion, .keep-motion *)::before,
+[data-motion="reduced"] *:not(.keep-motion, .keep-motion *)::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}

@@ -45,6 +45,7 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
   - Seeds are opaque `#RRGGBB` only.
   - `roundness` is 0–1.
   - The wordmark spells `brand.name` (WCAG 2.5.3).
+  - **Contrast gate (1.5a, ADR-0012):** the generator fits the three seeds in both modes; any text or control pair under WCAG 2.2 AA (4.5:1 text, 3:1 large text, borders and focus rings, incl. the sidebar ring and the 12-step scales) is an error naming the mode, the pair and the ratio. The platform build fails on the same result.
   - **Logo SVGs:**
     - inside the folder (real path checked), ≤ 8 KB, with a `viewBox`
     - no `<script>`, `<style>`, `foreignObject`, event handlers, external links, `data:` or `javascript:` URLs, animation, or text
@@ -101,6 +102,7 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
 1. `pnpm white-label new <key> --from real-estate` copies the folder and renames the keys, including the package name.
 2. Edit brand, copy, terminology, services, rules, catalog, qualification, agent, prompt, and seed data.
 3. `pnpm white-label:validate <key>`: the checks above, plus the seed fixtures (`pnpm fixtures:validate <key>` runs only the fixture checks).
+   - To theme it in the app, add its import to `THEMED_BRANDS` in `apps/platform/plugins/theme-data.ts` (scope key = the vertical key). No component changes: the scope's tokens are generated at build time.
 4. `pnpm seed --vertical <key> --reset --embed`.
 5. `pnpm evals --mode=live --cases=<key>`. Record replays.
 6. `/visual-preview`, then owner review.

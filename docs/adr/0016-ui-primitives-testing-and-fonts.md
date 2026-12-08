@@ -1,6 +1,6 @@
 # ADR-0016: UI primitives, UI testing and fonts: shadcn on Base UI, Tailwind v4 locked to tokens, Vitest browser mode with axe, self-hosted Latin fonts, client budgets
 
-- **Status:** Accepted (owner, 2026-12-08: D2, D4, U2, U4–U7 of the step 1.5 plan). Pending verification in 1.5a (tooling, fonts, guards, budgets) and 1.5b (primitives).
+- **Status:** Accepted (owner, 2026-12-08: D2, D4, U2, U4–U7 of the step 1.5 plan). **Verified in 1.5a (2026-12-09)**: tooling, fonts, guards, budgets; the owner chose the Source Serif 4 optical-size file at the gate. Primitives pending in 1.5b.
 - **Date:** 2026-12-08
 - **Plan step:** 1.5a, 1.5b (theming and token decisions: ADR-0012, revision 1.5)
 
@@ -44,11 +44,11 @@
    - Both run in `pnpm verify` (through `turbo run test`) and CI. **CI caches `~/.cache/ms-playwright` keyed by the installed Playwright version** (owner) and installs Chromium only on a cache miss.
 5. **Fonts (U2).**
    - Our own `@font-face` rules for **Latin and Latin Extended only** (`unicode-range`), pointing at the Fontsource files so Vite emits just those; the Latin files are preloaded.
-   - **Inter: the weight-only file.** **Source Serif 4: optical-size or weight-only is the owner's choice at the 1.5a gate**, from a side-by-side specimen.
+   - **Inter: the weight-only file.** **Source Serif 4: the optical-size file** (owner, 1.5a gate, 2026-12-09, from a side-by-side specimen): the display cut refines headlines; first load with Inter 166.62 KiB, budgeted at 170 KiB in `check:bundle`.
    - Metric-matched fallback faces: Inter over Arial / Liberation Sans (metric-compatible), Source Serif 4 over Times New Roman / Liberation Serif. The override values are committed; a node test re-derives them from the installed font files with `@capsizecss/unpack` and fails on drift.
    - `font-display: swap`. The OFL licence files are emitted next to the fonts.
 6. **Preview code stays out of production (U6).** `/__preview/*` is compiled only in development and in builds with `ORVIX_PREVIEW=1` (a Vite `define`, an env var rather than `--mode`, per the 0.11 finding). `check:bundle` fails if a production build contains preview code.
-7. **Client budgets in `check:bundle` (U7)**, failing from 1.5a: client CSS ≤ 32 KiB gzip; initial JS (the entry chunk and its static imports, from Vite's manifest) ≤ 250 KiB gzip. First-load font bytes are reported; their budget is set from the owner's U2 choice. 1.15 still adds the landing-specific JS check and Lighthouse.
+7. **Client budgets in `check:bundle` (U7)**, failing from 1.5a: client CSS ≤ 32 KiB gzip; initial JS (the entry module and its modulepreloads, read from the built `index.html`) ≤ 250 KiB gzip; preloaded first-load fonts ≤ 170 KiB (owner, 1.5a). It also requires exactly one inline script matching the CSP hash, and refuses a deploy redirect outside the app's `dist/` (a preview build with `--outDir` repoints it). 1.15 still adds the landing-specific JS check and Lighthouse.
 
 ## Alternatives considered
 | Option | Why not |
@@ -78,5 +78,10 @@
 - **To verify:** see Verification.
 
 ## Verification
-- **1.5a (pending):** the browser project runs locally and in CI with the cached Chromium; the guards fail on planted violations (a seed colour in a component, `ml-2`, a second glowing action) and pass when reverted; the font-metric drift test passes against the installed files; `check:bundle` enforces the CSS and initial-JS budgets and fails on planted preview code in a production build.
+- **1.5a (2026-12-09): PASS** (CI's Chromium cache is exercised on the first push).
+  - **Browser project:** 35 tests in headless Chromium (Playwright 1.65.2, build 1255) inside `pnpm verify`; node project 23 tests.
+  - **Guards:** the brand-literal guard caught a planted `#E0A82E` and brand name; the logical-property guard caught a planted `ml-2`; both name file and literal. The glow budget is a 1.5b test (no glowing component exists yet).
+  - **Fonts:** fallback overrides re-derived from the installed files (Inter over Liberation Sans 107.12% / 90.44% / 22.52% / 0%, within 0.3 points of Chrome's published Inter-over-Arial example; Source Serif 4 optical size over Liberation Serif 110.77% / 93.53% / 30.24% / 0%). Gate page CLS 0; only Latin + Latin Extended files are emitted; both OFL licences ship in `fonts/`.
+  - **Budgets:** client CSS 6.46 KiB, initial JS 66.98 KiB (the appearance runtime adds 0.7 KB gzip), first-load fonts 166.62 KiB; planted preview code (`preview code in the build` FAIL), a changed head script (`inline scripts = CSP hash` FAIL) and a 160 KiB font limit each failed `check:bundle`.
+  - **Preview exclusion:** production CSS holds no preview utilities (6.46 KiB; it was 8.62 KiB before the split).
 - **1.5b (pending):** every primitive passes axe (0 serious or critical) in all presets × modes and the keyboard tests.

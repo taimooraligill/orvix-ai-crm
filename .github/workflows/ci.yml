@@ -38,7 +38,22 @@ jobs:
           key: ${{ runner.os }}-turbo-${{ github.sha }}
           restore-keys: ${{ runner.os }}-turbo-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm verify # Biome + turbo cf-typegen/typecheck/test
+      # packages/ui runs Vitest browser tests in headless Chromium (ADR-0016, D4). The binary is
+      # cached per Playwright version (owner) and downloaded only on a miss; on a hit the runner
+      # image's Chrome system libraries suffice.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @orvix-ai-crm/ui exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright Chromium
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}-headless-shell
+      - name: Install Chromium headless shell (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @orvix-ai-crm/ui exec playwright install --with-deps --only-shell chromium
+      - run: pnpm verify # Biome + turbo cf-typegen/typecheck/test (incl. browser tests)
       # Worker size + startup gate (PLAN 0.11): vite build, a dry-run upload and local
       # `wrangler check startup` profiles. Offline, no secrets; tune the repeat count here.
       - run: pnpm check:bundle

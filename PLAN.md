@@ -746,13 +746,29 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **U1–U8:** ring tokens and checks on every surface (`--sidebar-ring`, `outline` rings, `forced-colors`); Latin + Latin Extended fonts, Inter weight-only, fallbacks verified with `@capsizecss/unpack`, OFL licences shipped, the Source Serif 4 file chosen at the 1.5a gate; View Transition theme cross-fade; `--color-*: initial` plus brand-literal and logical-property guards; opt-in glow budget; `/__preview/*` only in dev and `ORVIX_PREVIEW=1` builds; client CSS ≤ 32 KiB and initial JS ≤ 250 KiB gzip in `check:bundle`; boundaries `ui → core, contracts` and `platform → agency`.
     - The package-boundary question from 1.2/1.3 is settled: `config → core` exists since 1.4a, and U8 adds the two new edges.
 
-- [ ] **1.5a Token engine, theming, fonts, CSS pipeline and guards**
+- [x] **1.5a Token engine, theming, fonts, CSS pipeline and guards**
   - **Files:** `packages/core/src/color/**` (maths, fitting, checks, scales, presets, golden and property tests); `packages/config` (the brand gate in `white-label:validate` and the agency test); `packages/ui/src/{styles,theme,appearance,fonts}/**` and its node + browser test projects; `apps/platform` (`plugins/theme.ts` → `virtual:orvix-theme.css`, the head script and font preloads in `index.html`, Tailwind via `@tailwindcss/vite`, `/__preview/tokens`, `scripts/check-bundle-size.ts`); `.github/workflows/ci.yml` (Chromium cache); `biome.json`.
   - **Tests:** golden match with 1.1 (28 tokens × 6 presets × 2 modes and the 197 ratios); fast-check (every seed triple either passes every check or reports the failing pairs; deterministic; achromatic seeds); scale and ring checks; browser tests (a nested scope re-themes only its subtree, mode switching, axe with 0 serious or critical issues across presets × modes, rings visible at ≥ 3:1, `data-motion="reduced"`); guards (brand literals, logical properties, no default Tailwind palette); the head-script hash; font-metric drift.
   - **Negative probes** (reverted byte for byte): an unfittable seed → `white-label:validate` exit 1 naming the pair; a seed colour in a component → the guard fails; `ml-2` → the logical-property guard fails; `@theme` without `inline` → the nested-scope test fails; a changed head script → the hash test fails; preview code in a production build → `check:bundle` fails.
   - **Gate:** an `ORVIX_PREVIEW=1` build in `/tmp/orvix-previews/step-1-5a/`, served on `127.0.0.1` only (0 external requests, 0 console errors checked first): modes, presets, the nested-scope demo, scales with live ratios, typography with the Source Serif 4 specimen (optical size vs weight only, with byte counts), the logo, surfaces and glass over the worst-case backdrop, rings on every surface, the cross-fade.
   - **Verify:** `pnpm verify && pnpm check:bundle && pnpm white-label:validate real-estate && pnpm fixtures:validate`; `/__preview/tokens` renders.
   - **Done when:** the owner signs off the gate, and switching a vertical's brand tokens re-themes its scope with no code change.
+  - **Owner decisions at the gate (2026-12-09):** signed off. **Source Serif 4 uses the optical-size file** (122 KB Latin; first load with Inter 166.62 KiB), budgeted at 170 KiB in `check:bundle`. CI caches the Playwright Chromium binary keyed by the Playwright version.
+  - **Result (2026-12-09): PASS.**
+    - **Built:**
+      - `packages/core/src/color/` (exact port of the 1.1 maths and fitting, `--sidebar-ring`, ring checks on every surface, 12-step scales, two repairs that only act on failing pairs, presets).
+      - `packages/config` `brandContrastProblems` in both validators.
+      - `packages/ui`: `themeCss`, the appearance runtime and head script (CSP hash recorded), fonts with measured fallbacks, `theme.css` / `base.css` / `motion.css`, guards, node + browser test projects, the DOM-free `./build` entry.
+      - `apps/platform`: `plugins/theme.ts` + `theme-data.ts` (run through tsx; Vite 8's config loader can't import workspace TypeScript), Tailwind 4.3.5, `/__preview/tokens`, `check:bundle` client budgets.
+      - CI Chromium cache.
+    - **Implementation choices (owner informed at the gate):** presets in `core`, not `config` (U8 boundaries); with the repairs no `#RRGGBB` seed triple fails (27,220 tried), so the gate's failure path is probed by tightening a threshold; preview utilities in their own stylesheet; `check:bundle` refuses a foreign deploy redirect; the head script sits right after `<meta charset>`.
+    - **Verify:**
+      - `pnpm verify` 21/21 (also with 0 cached): core 52, ui 58 (35 in Chromium), config 218, platform 252, agency 3, real estate 20, contracts 753.
+      - Golden: 6 presets × 2 modes × 28 tokens identical; the 197 checks within 0.10.
+      - `check:bundle` PASS: Worker 23.18 / 9.01 KiB unchanged; client CSS 6.46 KiB; initial JS 66.98 KiB; fonts 166.62 KiB first load; 0 preview code; 1 inline script matching its hash.
+      - `white-label:validate` and `fixtures:validate` valid.
+      - 7 negative probes failed as designed and were reverted byte for byte.
+      - Gate page: 0 external requests, 0 console errors, CLS 0, axe 0 serious or critical in 16 runs.
 
 - [ ] **1.5b Primitives and craft layer**
   - **Includes:** shadcn on Base UI, restyled to tokens and logical properties: Button (primary capsule, smoked, ghost, link, danger, icon, loading), status capsules (success, danger, warning, Replay, Demo, live dot), Card, Field, Input, Textarea, Checkbox, Switch, Radio, Select, Spotlight Tabs, the sliding glass switcher, Tooltip, Popover, Dialog, Sheet, Menu, Toast, Skeleton, Separator, monogram Avatar, Kbd, the Solar/Lunar theme switch, Logo, AmbientLight. Deferred to their steps: command menu (1.6), approval ring (1.8), board and table (1.9), hold-to-confirm, upload and stepper (1.10–1.11).

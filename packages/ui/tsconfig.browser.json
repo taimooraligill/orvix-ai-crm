@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./tsconfig.browser.tsbuildinfo",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "@vitest/browser-playwright"]
+  },
+  "include": ["src/**/*.browser.test.ts", "src/test/**/*.d.ts"]
+}

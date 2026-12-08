@@ -6,6 +6,7 @@ import {
   localeDirection,
   type MaterializedSeed,
   materializeSeed,
+  PRESETS,
   qualificationJsonSchema,
 } from "@orvix-ai-crm/config";
 import { loadSeedSource, validateVertical } from "@orvix-ai-crm/config/node";
@@ -19,6 +20,12 @@ describe("@orvix-ai-crm/vertical-real-estate", () => {
     const report = await validateVertical(here);
     expect(report.errors).toEqual([]);
     expect(report.warnings).toEqual([]);
+  });
+
+  it("uses the Brass & Pine preset seeds (design-system §5; no primaryDark, so dark reuses primary)", () => {
+    const pine = PRESETS.find((p) => p.key === "pine")?.seeds;
+    const { roundness: _r, heading: _h, ...tokens } = vertical.brand.tokens;
+    expect({ ...tokens, primaryDark: tokens.primary }).toEqual(pine);
   });
 
   it("is the US-market demo, left to right", () => {

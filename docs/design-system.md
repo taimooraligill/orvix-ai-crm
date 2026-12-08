@@ -30,7 +30,7 @@
 | Direction | **B · Assurance** | Classic serif headlines with a modern sans UI: an established-firm voice. Direction A (Modern headings, sans only) remains a supported `heading: "sans"` option |
 | Palette | **Lagoon** (owner) | Teal primary, espresso secondary, sea-glass tint (section 5) |
 | Logo mark | **1 · Orbit gap**, with the **Tile** variant for favicon and app icon | Placeholder until the final asset. To swap it, replace the files referenced by `brand.logo` |
-| Display font | Source Serif 4 (variable) | Headlines of 28 px and up only. Optical-size file (122 KB Latin) or weight-only (51 KB): the owner picks at the 1.5a gate (ADR-0016) |
+| Display font | Source Serif 4 (variable, **optical-size file**: owner, 1.5a gate, 2026-12-09) | Headlines of 28 px and up only. 122 KB Latin; first load with Inter 166.62 KiB, budget 170 KiB (ADR-0016) |
 | UI font | Inter (variable, weight-only file, 48 KB Latin; step 1.5 U2) | Everything else; tabular figures for numbers |
 
 ### Logo
@@ -126,7 +126,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 ## 6. Contrast (WCAG 2.2 AA; measured 2026-12-08)
 
-**197 checks across 6 palettes × 2 modes plus status colours, 0 failures** (1.1). Step 1.5a adds the ring checks on every surface (card, raised, sidebar, glass) and the scale checks; the TypeScript generator must reproduce these 197 ratios for the presets.
+**197 checks across 6 palettes × 2 modes plus status colours, 0 failures** (1.1). **Step 1.5a (2026-12-09): 497 checks, 0 failures**: 82 per brand (light 42, dark 40: the 1.1 pairs, the ring on card, raised, glass and sidebar, and the 12-step scales) plus 5 status. The 1.1 ratios below are reproduced within 0.10 (1.5a measures the emitted hex). New tightest pairs: Brass & Pine dark primary 8 on 1 3.09 (min 3); Harbour / Terracotta light primary 11 on 2 4.62 / 4.60; light-sidebar rings Lagoon 4.39, Brass & Pine 3.38 (were 2.33 / 1.74).
 - Glass is checked against its worst-case backdrop: pure black under light glass; the brightest ambient bloom and the brightest button under dark glass.
 - APCA is advisory only (WCAG 3's contrast method is undecided).
 
@@ -167,7 +167,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 | Eyebrow | 0.6875rem, uppercase | Inter 650 · +0.14em |
 | KPI figure | 1.75rem | Inter 680 · −0.03em · tabular figures |
 
-- **Fonts are self-hosted** (ADR-0016). Fontsource variable Inter 5.3.1 and Source Serif 4 5.3.2 (OFL), our own `@font-face` rules for Latin + Latin Extended only, Latin files preloaded, `font-display: swap`. Inter uses the weight-only file; Source Serif 4's file (optical size or weight only) is chosen at the 1.5a gate. Metric-matched fallbacks (Arial / Liberation Sans for Inter, Times New Roman / Liberation Serif for Source Serif 4) are verified against the font files by a test. The OFL licences ship with the fonts.
+- **Fonts are self-hosted** (ADR-0016). Fontsource variable Inter 5.3.1 and Source Serif 4 5.3.2 (OFL), our own `@font-face` rules for Latin + Latin Extended only, Latin files preloaded, `font-display: swap`. Inter uses the weight-only file; Source Serif 4 uses the optical-size file (owner, 1.5a gate). Preloaded first-load fonts: 166.62 KiB, budgeted at 170 KiB in `check:bundle`. Metric-matched fallbacks (Arial / Liberation Sans for Inter: 107.12% / 90.44% / 22.52% / 0%; Times New Roman / Liberation Serif for Source Serif 4: 110.77% / 93.53% / 30.24% / 0%) are re-derived from the font files by a test (CLS 0 on the 1.5a gate page). The OFL licences ship with the fonts.
 - Fallback stack: `ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic"`. Code uses the system monospace stack (no download).
 - **Text size** is a setting: S / M / L = 15 / 16 / 17 px root.
 - Headings use `text-wrap: balance`; paragraphs use `text-wrap: pretty`.

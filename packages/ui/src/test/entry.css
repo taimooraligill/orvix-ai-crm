@@ -1,0 +1,7 @@
+/* Tailwind entry for the browser tests: the same layers the app imports. */
+@import "tailwindcss" source(none);
+@import "../styles/theme.css";
+@import "../styles/base.css";
+@import "../styles/motion.css";
+
+@source "../";

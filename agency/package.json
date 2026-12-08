@@ -5,7 +5,8 @@
   "description": "Orvix Systems agency brand (the outer brand layer, ADR-0012).",
   "type": "module",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./assets/*": "./assets/*"
   },
   "scripts": {
     "typecheck": "tsc -b",

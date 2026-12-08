@@ -17,8 +17,12 @@ minimumReleaseAge: 2880
 
 # Shared tool versions (pnpm catalogs). Packages reference them as "catalog:".
 catalog:
+  "@tailwindcss/vite": 4.3.5
   "@types/node": 22.20.7
+  "@vitest/browser-playwright": 5.1.2
   fast-check: 4.11.0
+  playwright: 1.65.2
+  tailwindcss: 4.3.5
   tsx: 4.23.15
   typescript: 7.0.2
   vite: 8.4.1

@@ -13,7 +13,11 @@
  *      source maps (no dependencies).
  *
  * Budgets (ledger, owner decisions): own 3 MiB gzip (R3) and 400 ms startup (0.11); platform
- * 64 MiB uncompressed and 1 s startup. Client JS is reported only; 1.15 enforces the landing budget.
+ * 64 MiB uncompressed and 1 s startup. Client (1.5a, ADR-0016 U6/U7): CSS ≤ 32 KiB gzip and initial
+ * JS (the entry and its modulepreloads) ≤ 250 KiB gzip; no `/__preview` code in a production build;
+ * exactly one inline script, matching the CSP hash in docs/security.md; preloaded (first-load) fonts
+ * ≤ 170 KiB (owner, 1.5a gate: Inter weight-only + Source Serif 4 optical size = 166.62 KiB).
+ * 1.15 adds the landing-page checks.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -22,10 +26,12 @@
  * `<app>/.wrangler/check-bundle/` (report.json, worker.bundle, startup-*.cpuprofile).
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
+import { APPEARANCE_SCRIPT_CSP_HASH } from "@orvix-ai-crm/ui/build";
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
@@ -35,6 +41,9 @@ const LIMITS = {
   platformStartupMs: 1000, // Workers limits: global scope within 1 second (error 10021)
   ownGzipBytes: 3 * MIB, // owner decision R3 (2026-12-06)
   ownStartupMs: 400, // owner decision 0.11 (2026-12-08), local profile median
+  clientCssGzipBytes: 32 * KIB, // owner decision 1.5 U7 (2026-12-08)
+  initialJsGzipBytes: 250 * KIB, // owner decision 1.5 U7 (2026-12-08); PLAN 1.15's landing figure
+  firstLoadFontBytes: 170 * KIB, // owner, 1.5a gate (2026-12-09): optical-size serif, 166.62 KiB + ~2%
 } as const;
 
 type Module = { name: string; type: string; content: Buffer };
@@ -102,8 +111,18 @@ function stripAnsi(s: string): string {
 // ── 1. the exact upload ────────────────────────────────────────────────────────
 
 async function buildUpload(): Promise<{ upload: Upload; wranglerLine: string }> {
-  if (!existsSync(path.join(appDir, ".wrangler", "deploy", "config.json"))) {
+  const redirect = path.join(appDir, ".wrangler", "deploy", "config.json");
+  if (!existsSync(redirect)) {
     fail("no Vite build found (.wrangler/deploy/config.json is missing). Run `vite build` first.");
+  }
+  // A preview build with --outDir (1.5a gate) repoints the redirect outside the app; never measure
+  // (or deploy) that by mistake.
+  const { configPath } = JSON.parse(readFileSync(redirect, "utf8")) as { configPath: string };
+  const target = path.resolve(path.dirname(redirect), configPath);
+  if (target !== path.join(appDir, "dist", "worker", "wrangler.json")) {
+    fail(
+      `.wrangler/deploy/config.json points at ${target}, not this app's dist/worker. Run \`vite build\`.`,
+    );
   }
   const bundlePath = path.join(outDir, "worker.bundle");
   const out = wrangler(["deploy", "--dry-run", "--outfile", bundlePath]);
@@ -294,12 +313,14 @@ function attribute(upload: Upload) {
   return { mappedModules, ranked, duplicates };
 }
 
-// ── 4. client JS (report only until 1.15) ─────────────────────────────────────
+// ── 4. client (1.5a: CSS, initial JS, fonts, preview exclusion, inline script) ───
 
-function clientJs(): { files: number; raw: number; gzip: number } {
-  const dir = path.join(appDir, "dist", "client", "assets");
+const clientDir = path.join(appDir, "dist", "client");
+
+function clientAssets(ext: string): { files: number; raw: number; gzip: number } {
+  const dir = path.join(clientDir, "assets");
   if (!existsSync(dir)) return { files: 0, raw: 0, gzip: 0 };
-  const files = readdirSync(dir).filter((f) => f.endsWith(".js"));
+  const files = readdirSync(dir).filter((f) => f.endsWith(ext));
   let raw = 0;
   let gzip = 0;
   for (const f of files) {
@@ -308,6 +329,57 @@ function clientJs(): { files: number; raw: number; gzip: number } {
     gzip += gzipSync(content).length;
   }
   return { files: files.length, raw, gzip };
+}
+
+function clientShell() {
+  const htmlPath = path.join(clientDir, "index.html");
+  if (!existsSync(htmlPath)) fail("dist/client/index.html is missing. Run `vite build` first.");
+  const html = readFileSync(htmlPath, "utf8");
+  const attr = (tag: string, name: string) => new RegExp(`${name}="([^"]+)"`).exec(tag)?.[1];
+  const tags = [...html.matchAll(/<(script|link)\b[^>]*>/g)].map((m) => m[0]);
+  const initial = tags
+    .filter((t) =>
+      /^<script\b/.test(t)
+        ? /type="module"/.test(t) && attr(t, "src")
+        : /rel="modulepreload"/.test(t),
+    )
+    .map((t) => (attr(t, "src") ?? attr(t, "href")) as string);
+  let initialGzip = 0;
+  for (const href of initial)
+    initialGzip += gzipSync(readFileSync(path.join(clientDir, href))).length;
+  const preloads = tags
+    .filter((t) => /rel="preload"/.test(t) && /as="font"/.test(t))
+    .map((t) => attr(t, "href") as string);
+  const preloadBytes = preloads.reduce(
+    (n, href) => n + readFileSync(path.join(clientDir, href)).length,
+    0,
+  );
+  const inline = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
+    (m) => m[1] ?? "",
+  );
+  const hashes = inline.map(
+    (code) => `sha256-${createHash("sha256").update(code, "utf8").digest("base64")}`,
+  );
+  return { initial, initialGzip, preloads, preloadBytes, hashes };
+}
+
+/** Files in the production client build that contain preview-only code. */
+function previewLeaks(): string[] {
+  const leaks: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.(js|css|html)$/.test(entry.name)) {
+        const text = readFileSync(file, "utf8");
+        if (text.includes("data-orvix-preview") || text.includes("/__preview")) {
+          leaks.push(path.relative(clientDir, file));
+        }
+      }
+    }
+  };
+  if (existsSync(clientDir)) walk(clientDir);
+  return leaks;
 }
 
 // ── main ──────────────────────────────────────────────────────────────────────
@@ -328,7 +400,11 @@ const activeMedian = median(startup.map((r) => r.activeMs));
 const activeMax = Math.max(...startup.map((r) => r.activeMs));
 const lowSamples = startup.filter((r) => r.samples < 5).length;
 const attribution = attribute(upload);
-const client = clientJs();
+const clientJs = clientAssets(".js");
+const clientCss = clientAssets(".css");
+const fonts = clientAssets(".woff2");
+const shell = clientShell();
+const leaks = previewLeaks();
 
 const checks: Check[] = [
   {
@@ -358,6 +434,46 @@ const checks: Check[] = [
     limit: ms(LIMITS.platformStartupMs),
     ok: activeMax <= LIMITS.platformStartupMs,
     kind: "platform",
+  },
+  {
+    name: "client CSS gzip",
+    value: kib(clientCss.gzip),
+    limit: kib(LIMITS.clientCssGzipBytes),
+    ok: clientCss.gzip <= LIMITS.clientCssGzipBytes,
+    kind: "own",
+  },
+  {
+    name: "client initial JS gzip",
+    value: kib(shell.initialGzip),
+    limit: kib(LIMITS.initialJsGzipBytes),
+    ok: shell.initialGzip <= LIMITS.initialJsGzipBytes,
+    kind: "own",
+  },
+  {
+    name: "first-load fonts (preloaded)",
+    value: `${shell.preloads.length} · ${kib(shell.preloadBytes)}`,
+    limit: kib(LIMITS.firstLoadFontBytes),
+    ok: shell.preloadBytes <= LIMITS.firstLoadFontBytes,
+    kind: "own",
+  },
+  {
+    name: "preview code in the build",
+    value: leaks.length ? leaks.join(", ") : "none",
+    limit: "none",
+    ok: leaks.length === 0,
+    kind: "own",
+  },
+  {
+    name: "inline scripts = CSP hash",
+    value:
+      shell.hashes.length === 1
+        ? shell.hashes[0] === APPEARANCE_SCRIPT_CSP_HASH
+          ? "1, matches"
+          : "1, MISMATCH"
+        : `${shell.hashes.length}`,
+    limit: "1, matches",
+    ok: shell.hashes.length === 1 && shell.hashes[0] === APPEARANCE_SCRIPT_CSP_HASH,
+    kind: "own",
   },
 ];
 
@@ -393,7 +509,13 @@ if (attribution.mappedModules > 0) {
   console.log("  (no source maps in the upload, so no package attribution)");
 }
 console.log(
-  `  client JS (report only; 1.15 enforces the landing budget): ${client.files} file(s), ${kib(client.raw)} / gzip ${kib(client.gzip)}`,
+  `  client JS: ${clientJs.files} file(s), ${kib(clientJs.raw)} / gzip ${kib(clientJs.gzip)}; initial ${shell.initial.length} file(s), gzip ${kib(shell.initialGzip)}`,
+);
+console.log(
+  `  client CSS: ${clientCss.files} file(s), ${kib(clientCss.raw)} / gzip ${kib(clientCss.gzip)}`,
+);
+console.log(
+  `  fonts: ${fonts.files} file(s), ${kib(fonts.raw)}; preloaded on first load: ${shell.preloads.length} file(s), ${kib(shell.preloadBytes)}`,
 );
 
 const report = {
@@ -410,7 +532,12 @@ const report = {
   startup: { runs: startup, activeMedianMs: activeMedian, activeMaxMs: activeMax },
   packages: attribution.ranked,
   duplicates: attribution.duplicates,
-  clientJs: client,
+  clientJs,
+  clientCss,
+  initialJs: { files: shell.initial, gzipBytes: shell.initialGzip },
+  fonts: { ...fonts, preloaded: shell.preloads, preloadedBytes: shell.preloadBytes },
+  previewLeaks: leaks,
+  inlineScriptHashes: shell.hashes,
   checks,
 };
 writeFileSync(path.join(outDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

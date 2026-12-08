@@ -1,0 +1,13 @@
+/*
+ * Tailwind entry (ADR-0016). Sources are listed explicitly: workspace packages resolve through
+ * node_modules, which automatic detection skips. Fonts and the generated brand scopes are imported
+ * from main.tsx (fonts.css keeps its own relative URLs; the scopes come from virtual:orvix-theme.css).
+ */
+@import "tailwindcss" source(none);
+@import "@orvix-ai-crm/ui/styles/theme.css";
+@import "@orvix-ai-crm/ui/styles/base.css";
+@import "@orvix-ai-crm/ui/styles/motion.css";
+
+@source "./";
+@source not "./preview";
+@source "../../../../packages/ui/src";

@@ -5,6 +5,8 @@
  */
 export const PACKAGE_NAME = "@orvix-ai-crm/config";
 
+export { type BrandSeeds, type PalettePreset, PRESETS } from "@orvix-ai-crm/core";
+export { brandContrastProblems } from "./brand-theme";
 export { fairHousingProblems } from "./fair-housing";
 export {
   compileAttributes,

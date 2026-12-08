@@ -2,6 +2,7 @@ import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type * as z from "zod";
+import { brandContrastProblems } from "./brand-theme";
 import { checkMedia } from "./media";
 import { Slug } from "./primitives";
 import { renderSystemPrompt } from "./prompt";
@@ -72,6 +73,7 @@ export async function validateVertical(dir: string, loaded?: unknown): Promise<V
     report.errors.push(`key: must match the folder name "${key}" (got "${config.key}")`);
   }
   await checkBrandFiles(dir, config.brand, report);
+  report.errors.push(...brandContrastProblems(config.brand.tokens));
   await checkResourceAvatars(dir, config, report);
   await checkSystemPrompt(dir, config, report);
   await checkSeed(dir, config, report);
@@ -83,7 +85,7 @@ export async function validateVertical(dir: string, loaded?: unknown): Promise<V
   return report;
 }
 
-/** Validate the agency (Orvix Systems) folder: package name, schema and logo SVGs. */
+/** Validate the agency folder: package name, schema, logo SVGs and the brand contrast gate. */
 export async function validateAgency(
   dir: string = AGENCY_DIR,
   loaded?: unknown,
@@ -99,6 +101,7 @@ export async function validateAgency(
     return report;
   }
   await checkBrandFiles(dir, parsed.data.brand, report);
+  report.errors.push(...brandContrastProblems(parsed.data.brand.tokens));
   return report;
 }
 

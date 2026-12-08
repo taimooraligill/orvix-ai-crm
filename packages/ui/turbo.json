@@ -1,5 +1,17 @@
 {
   "$schema": "../../node_modules/turbo/schema.json",
   "extends": ["//"],
-  "tags": ["ui"]
+  "tags": ["ui"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/platform/src/**",
+        "$TURBO_ROOT$/apps/platform/index.html",
+        "$TURBO_ROOT$/agency/brand.ts",
+        "$TURBO_ROOT$/verticals/*/brand.ts",
+        "$TURBO_ROOT$/docs/security.md"
+      ]
+    }
+  }
 }

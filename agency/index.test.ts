@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { localeDirection } from "@orvix-ai-crm/config";
+import { localeDirection, PRESETS } from "@orvix-ai-crm/config";
 import { validateAgency } from "@orvix-ai-crm/config/node";
 import { describe, expect, it } from "vitest";
 import agency from "./index";
@@ -12,6 +12,11 @@ describe("@orvix-ai-crm/agency", () => {
     const report = await validateAgency(here);
     expect(report.errors).toEqual([]);
     expect(report.warnings).toEqual([]);
+  });
+
+  it("uses the Lagoon preset seeds exactly (the 1.1 golden output)", () => {
+    const { roundness: _r, heading: _h, ...tokens } = agency.brand.tokens;
+    expect(tokens).toEqual(PRESETS.find((p) => p.key === "lagoon")?.seeds);
   });
 
   it("is Orvix Systems in Lagoon, left to right", () => {

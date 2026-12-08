@@ -1,0 +1,34 @@
+import "@orvix-ai-crm/ui/styles/fonts-compare.css";
+import "./preview.css";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { TokensPage } from "./tokens-page";
+
+/** `/__preview/*` (dev and `ORVIX_PREVIEW=1` builds only; ADR-0016 U6). 1.13 adds the gallery. */
+const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = {
+  "/__preview/tokens": { title: "Tokens, theming and type (1.5a)", render: () => <TokensPage /> },
+};
+
+function PreviewIndex() {
+  return (
+    <main data-orvix-preview="" className="mx-auto grid max-w-[60ch] gap-4 px-6 py-16">
+      <h1 className="display text-page-title">Preview pages</h1>
+      <ul className="grid gap-2">
+        {Object.entries(PAGES).map(([path, page]) => (
+          <li key={path}>
+            <a href={path} className="text-link underline-offset-4 hover:underline">
+              {page.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+export function renderPreview(root: HTMLElement): void {
+  const path = location.pathname.replace(/\/+$/, "");
+  const page = PAGES[path];
+  document.title = page ? `${page.title} · preview` : "Preview pages";
+  createRoot(root).render(<StrictMode>{page ? page.render() : <PreviewIndex />}</StrictMode>);
+}
