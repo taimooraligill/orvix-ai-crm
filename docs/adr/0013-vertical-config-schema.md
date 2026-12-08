@@ -1,0 +1,133 @@
+# ADR-0013: VerticalConfig: config folders as workspace packages, fixed lead stages, declarative fields, locale rules and AI disclosure
+
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split)
+- **Date:** 2026-12-08
+- **Plan step:** 1.2 (U3, the package-boundary check, is recorded in ADR-0008)
+
+## Context
+- **What has to be configurable.** PLAN C2.6 defines `VerticalConfig`, the only thing a white-label fork edits:
+  - brand, copy, terminology, services, booking rules
+  - catalog, qualification and agent policy
+  - seed and eval files
+
+  ADR-0012 added two brand layers (agency + client) and the three-seed colour model. Design-system §12 sets copy limits.
+- **Config is TypeScript, not JSON.** It can't be read by packages that don't declare `@orvix-ai-crm/config`: pnpm only links workspace packages into the projects that depend on them.
+- **The database already fixes some vocabularies** (PLAN C2.1): `leads.stage` is `new|qualified|booked|won|lost`, and `resources.kind` is `agent|staff|room`. A free-form `pipeline.stages` list would let config disagree with the database.
+- **Four consumers need one field definition.** `qualification` and `catalog.attributes` feed:
+  - LLM extraction, which needs JSON Schema
+  - CRM card labels
+  - catalog filters (range, options or toggle, plus units)
+  - seed validation
+
+  Hand-written Zod would hide labels and units in `.meta()`, so the UI would have to read Zod internals. Transforms also break JSON Schema: `z.toJSONSchema` throws on them (checked on Zod 4.6.7).
+- **Locale facts (checked locally on Node 22.14, 2026-12-08):**
+  - `Intl.Locale#getTextInfo()` isn't Baseline, and Node 22 only has the deprecated `textInfo` getter ([MDN](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Locale/getTextInfo)).
+  - `Intl` has no `square-foot` or `square-meter` unit (RangeError).
+  - `Intl.DateTimeFormat` accepts `+05:00` and maps `EST` to `America/Panama`.
+  - `Intl.getCanonicalLocales` accepts `english` (a 5–8-letter language subtag is valid grammar).
+  - Whitespace word counts fail for scripts without spaces: a Japanese phrase counts as 1 word by spaces and 5 by `Intl.Segmenter`.
+- **AI disclosure.** EU AI Act Art. 50(1) requires telling people they're talking to an AI system, at the latest at the first interaction. It has applied since 2026-08-02, and the Digital Omnibus didn't delay it ([Goodwin, 2026-08](https://www.goodwinlaw.com/en/insights/publications/2026/08/alerts-technology-dpc-eu-ai-act-transparency-obligations-now-in-force), [Jones Walker](https://www.joneswalker.com/en/insights/blogs/ai-law-blog/yes-august-2-still-matters-the-eu-approved-a-high-risk-ai-delay-but-most-trans.html)). EEA visitors use the widget.
+- **CPU budget.** Workers Free gives 10 ms of CPU per request, so runtime code shouldn't parse config.
+
+## Decision
+1. **U1: config folders are workspace packages.**
+   - `verticals/<key>/` is `@orvix-ai-crm/vertical-<key>`, and `agency/` is `@orvix-ai-crm/agency`. Each depends on `@orvix-ai-crm/config`.
+   - Each folder has its own `index.test.ts`, so `turbo run test` (and CI) validates every vertical and the agency on every push, with per-package caching.
+   - `pnpm white-label:validate <key>` runs the same checks from the command line.
+2. **U2: fixed enums live in `packages/contracts`.**
+   - `LeadStage` and `ResourceKind` are the first contracts.
+   - `pipeline.stages` is an exhaustive record of labels over `LeadStage`: verticals rename stages and never add or remove them.
+   - `resource.kind` is a `ResourceKind`.
+3. **U4: declarative field lists.**
+   - `qualification.fields` and `catalog.attributes` are lists of `{ key, type, label, description, unit?, min/max, options, optional? }`.
+   - The types are `text`, `number`, `integer`, `boolean`, `enum`, `multiEnum` and `date`.
+   - Config compiles a list to Zod:
+     - catalog attributes are required unless marked `optional`
+     - qualification values are all nullable, with every key present (strict structured-output friendly)
+     - both reject unknown keys
+   - `qualificationJsonSchema()` emits JSON Schema with titles, descriptions and units.
+   - A filter's kind comes from its field type, so a mismatch can't be written.
+4. **U5: `agent.disclosure` is required.** It's a short string the widget shows when it opens. The assistant has no human name.
+5. **No defaults and no transforms.**
+   - A parsed config equals its source object (a type test asserts `z.input` = `z.output`).
+   - Runtime code imports the object without parsing.
+   - Validation runs in tests and the CLI only. The entry point `@orvix-ai-crm/config` has no Node APIs; file checks live in `@orvix-ai-crm/config/node`.
+6. **Validation rules** (owner-approved; full list in `docs/white-label.md`):
+   - Every object is strict (unknown keys and typos fail).
+   - Copy:
+     - limits from design-system §12, plus FAQ question ≤ 80 characters, 3–8 FAQs, eyebrow ≤ 32, CTA headline ≤ 8 words, buttons ≤ 3 words and ≤ 24 characters
+     - characters counted as graphemes, words with `Intl.Segmenter` in the config's locale
+     - copy must be NFC, trimmed, with no double spaces, control or bidi characters, or emoji
+     - hype words and "!" give warnings only
+   - Locale:
+     - `locale` is a canonical BCP 47 tag with a 2–3-letter language
+     - text direction comes from the locale's script, never configured
+     - terminology carries exactly the plural forms the locale uses (`Intl.PluralRules`)
+     - `currency` is a known ISO 4217 code; prices are minor units
+   - Brand:
+     - seeds are opaque `#RRGGBB` only
+     - the wordmark is text and must spell `brand.name` (WCAG 2.5.3)
+     - logo SVGs must be in the folder, ≤ 8 KB, with a `viewBox` and no script, `<style>`, `foreignObject`, event handlers, external links, `data:`/`javascript:` URLs, animation or text
+     - marks are `aria-hidden`: the text wordmark is the accessible name
+   - Booking:
+     - time zones are `UTC` or an IANA Area/Location name
+     - weekly hours are named `mon…sun` (all required, `[]` = closed), `HH:MM` and in order, with a break between intervals and no overnight intervals
+     - slot steps divide an hour; durations are multiples of 5; the horizon is ≤ 60 days
+     - holidays are `YYYY-MM-DD` or recurring `MM-DD`
+     - every resource names real services, and every service has a resource with opening hours
+   - Field keys can't reuse fixed `catalog_items` or `leads` column names, `budget` included.
+   - `system.md`:
+     - only allow-listed placeholders (`{{brand.name}}`, `{{terminology.lead.other}}`, …)
+     - ≤ 6,000 rendered characters (Groq's 8K tokens/minute, step 0.8)
+     - a literal brand name gives a warning
+   - Config paths are relative and inside the folder; real paths are checked too (symlinks).
+   - The CLI checks `<key>` is a slug before using it as a path. Exit codes: 0 valid, 1 invalid, 2 usage.
+7. **Markets (owner).**
+   - The agency layer is globally neutral, in US English (`en-US`).
+   - The real-estate flagship is US: `en-US`, USD, `America/New_York`, sq ft. Terminology is Buyer / Showing / Agent / Property; the brand is the fictional **Cairnfield Realty**, always badged "Demo".
+   - The second demo vertical uses a European or UK locale (£ or €, a European time zone), so switching verticals shows multi-region, multi-currency white-labeling.
+
+## Alternatives considered
+| Option | Why not |
+|---|---|
+| Verticals as plain folders imported by path | pnpm doesn't link `@orvix-ai-crm/config` for them; no per-vertical type-checking or cached validation in CI |
+| Config's own test validating every vertical | Turbo's cache for `config#test` doesn't see vertical files, so a broken vertical could pass from cache |
+| Free-form `pipeline.stages` (C2.6 as first written) | Can disagree with the `leads.stage` DB enum |
+| Hand-written Zod for `qualification` and attributes (C2.6 as first written) | Labels, units and filter kinds would hide in `.meta()`; transforms and refinements silently break JSON Schema |
+| Schema defaults (e.g. `roundness` 0.55, conventional seed paths) | Runtime readers of the raw object would miss them, or every consumer would have to parse (CPU) |
+| `Intl.Locale#getTextInfo()` for direction | Not Baseline; Node 22 has only the deprecated getter |
+| Word counts by splitting on spaces | Wrong for scripts without spaces |
+| A `<title>` with the brand name inside each SVG | Duplicates `brand.name` in an asset (renames take two edits); the visible wordmark already names the logo |
+
+## Consequences
+- **Positive:**
+  - A new vertical is one folder validated on every push.
+  - Config typos fail.
+  - Stage labels can't drift from the database.
+  - One field definition feeds extraction, cards, filters and seeds.
+  - RTL and plural-heavy locales work from config alone.
+  - Prompts never hard-code the brand.
+- **Negative:**
+  - Each vertical carries a `package.json`, `tsconfig.json` and `turbo.json` (`white-label new` copies and renames them).
+  - Field types are a fixed set, less expressive than arbitrary Zod.
+  - Cross-field rules run only after field shapes are valid (Zod's two-pass behaviour), so a fix can reveal new errors.
+  - Zod still runs cross-field rules after a field *refinement* fails, so every rule must tolerate refined-invalid values. A fuzz test guards this.
+- **Still to verify:**
+  - Provider-specific JSON Schema limits for extraction (Gemini's subset, Groq strict mode) in 3.6.
+  - Seed and eval file existence in 1.4 and Phase 3.
+  - SVG rendering, the contrast gate and the brand-literal guard in 1.5.
+  - Per-tenant full-text-search language for non-English verticals in 2.1 (`chunks.tsv` hard-codes `'english'`).
+
+## Verification
+- **Step 1.2 (2026-12-08): PASS.**
+  - `pnpm --filter @orvix-ai-crm/config test`: **151 tests passed**, including:
+    - one rejection test per rule (93 rows)
+    - property tests: copy limits, word counts, an opening-hours model, and a fuzz test (any single value corrupted or removed, 1,000 runs, never throws)
+    - temp-folder file and CLI tests
+  - **Bugs found by these tests and fixed:**
+    1. An invalid locale crashed the cross-field rules (`Intl.Segmenter` RangeError).
+    2. The SVG `href`/`url()` patterns rejected same-document `#fragment` links (regex backtracking).
+  - `pnpm white-label:validate real-estate` → `✔ verticals/real-estate: valid (0 warning(s))`, exit 0.
+  - **Exit 1 (real CLI):** a bad seed plus a 12-word headline reported both errors. The files were then restored byte for byte.
+  - **Exit 2:** `../../etc`, no argument and an unknown key, all through `pnpm`.
+  - Package tests: agency 2/2, real-estate 3/3, contracts 3/3.

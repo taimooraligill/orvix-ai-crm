@@ -1,8 +1,8 @@
 # ADR-0008: Toolchain — Node 22, pnpm 10 (pinned, supply-chain hardened), Biome v2, Turborepo, TypeScript 7, JIT packages
 
-- **Status:** Accepted (revised in step 0.2; notes from 0.4 and 0.11 below)
+- **Status:** Accepted (revised in step 0.2 and step 1.2; notes from 0.4 and 0.11 below)
 - **Date:** 2026-12-06
-- **Plan step:** 0.1, 0.2, 0.4, 0.11
+- **Plan step:** 0.1, 0.2, 0.4, 0.11, 1.2
 
 ## Context
 The monorepo needs a reproducible, $0 toolchain on the owner's existing machine: Node v22.14, with no pnpm installed and no changes to global CLIs if avoidable. Facts checked on 2026-12-06:
@@ -93,3 +93,45 @@ The monorepo needs a reproducible, $0 toolchain on the owner's existing machine:
 - **Step 0.4:** `vite` joined the pnpm catalog (8.4.1), next to `typescript` 7.0.2, `vitest` 5.1.2 and `@types/node` 22.20.7.
 - **Step 0.11:** **tsx 4.23.15** (published 2026-09-20, inside the 2-day rule) was added to `apps/platform` as the runner for `scripts/check-bundle-size.ts` (`pnpm check:bundle`). Node's native `.ts` execution was rejected: Node 22.14 needs `--experimental-strip-types` and prints a warning, while CI's Node 22.23 runs it unflagged, so local and CI would differ.
 - **Step 0.8 (spike branch only):** `agents` pulls in `core-js-pure`, whose postinstall is only a funding banner. It is denied with `allowBuilds: { core-js-pure: false }`, so `strictDepBuilds` stays on. `main` needs the same entry when 3.1 adds `agents` (PLAN 3.1).
+
+## Revision: step 1.2 (2026-12-08), package boundaries, new workspace packages, catalog additions (owner-approved U3)
+
+**Context.** Step 1.2 adds the first cross-package imports (`config → contracts`, `verticals/* → config`, `agency → config`). PLAN 1.3 asked for a boundary check when that happened. Two kinds of violation matter:
+- the wrong direction (for example `core` importing anything)
+- a relative import that reaches into another package's `src`, which TypeScript and pnpm don't catch
+
+Turborepo 2.11.13 ships an experimental `turbo boundaries` command ([reference](https://turborepo.dev/docs/reference/boundaries)) with tag rules (`boundaries.tags.<tag>.dependencies.allow`; the installed `schema.json` says an omitted `allow` permits every tag).
+
+**Decision.**
+- **Boundary check:**
+  - `pnpm verify` runs `biome check . && turbo boundaries && turbo run typecheck test`.
+  - Every workspace package has a package-level `turbo.json` (`"extends": ["//"]`, one tag).
+  - The root `turbo.json` encodes `docs/architecture.md`.
+  - **Allow lists are transitive:** turbo checks a package's whole dependency closure, so a vertical's list includes `contracts`, which it reaches through `config`.
+  - `ui` has no rule yet (its dependencies are decided in 1.5).
+- **Workspace:** the globs gain `agency` and `verticals/*`. The root Vitest `test.projects` includes them.
+- **pnpm catalog additions** (2-day rule checked 2026-12-08):
+
+  | Package | Version | Published | Used by | Notes |
+  |---|---|---|---|---|
+  | `zod` | 4.6.7 | 2026-10-12 | contracts, config | |
+  | `fast-check` | 4.11.0 | 2026-11-21 | config (dev) | its `pure-rand` 8.4.2 is from 2026-07-10 |
+  | `tsx` | 4.23.15 | — | platform and config | moved into the catalog |
+
+  No new build scripts.
+- **Root script:** `white-label:validate` is `pnpm --filter @orvix-ai-crm/config run white-label:validate`. It's a `pnpm --filter` call, like `deploy:platform`, because it takes an argument. Exit codes pass through `pnpm` unchanged.
+
+**Alternatives considered.**
+| Option | Why not |
+|---|---|
+| A Vitest test over each package's declared dependencies | Doesn't catch a relative import into another package's `src`; kept as the fallback if `turbo boundaries` changes |
+| dependency-cruiser or an ESLint import plugin | A new dependency for what turbo already does |
+| Biome `noRestrictedImports` per package | A nested config per package, and no transitive view |
+
+**Consequences.** `turbo boundaries` is experimental. The pinned turbo version protects us, and if a turbo upgrade changes its config, `pnpm verify` fails loudly rather than passing silently.
+
+**Verification (step 1.2).**
+- `turbo boundaries`: "Checked 48 files in 10 packages, no issues found".
+- Probe, reverted afterwards: `core` importing `@orvix-ai-crm/contracts` without declaring it, plus a vertical file importing `../../packages/contracts/src/enums`. Both were reported (`cannot import package … because it is not a …` and `import … leaves the package`), and turbo exited 1.
+- The first rule set also failed correctly on the transitive `vertical → config → contracts` path before `contracts` was added to the allow list.
+- `pnpm verify`: Biome 98 files clean, boundaries clean, turbo **21/21**.

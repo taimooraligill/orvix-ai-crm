@@ -84,3 +84,7 @@
   - **Behaviour:** a scripted headless-Chrome test confirmed that a nested `data-preset` re-themes only the widget (its `--primary` differs from the page's). All 8 interaction flows passed, with 0 runtime errors and 0 external requests.
   - **Owner sign-off:** recorded in `PROGRESS.md` (step 1.1).
   - **Full measured table:** `docs/design-system.md` → Contrast.
+- **Step 1.2 (2026-12-08): schema in place.**
+  - `BrandSchema` (`packages/config`) is shared by the agency and every vertical: opaque `#RRGGBB` seeds, optional `primaryDark`, `roundness` 0–1, `heading`, and a text wordmark that must spell the brand name.
+  - `agency/` (Lagoon) and `verticals/real-estate/` (Brass & Pine, Cairnfield Realty) both validate.
+  - Details in ADR-0013.

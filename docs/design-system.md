@@ -37,6 +37,8 @@
 
 The ink is `currentColor`. The node uses the brand's link colour (`--link`: Lagoon `#04746E` in light mode, `#46C1B9` in dark), so the mark follows any brand and either mode.
 
+**Asset files (1.2):** `agency/assets/mark.svg` and `tile.svg` hold the shapes below with `aria-hidden="true"` and no `role` or `aria-label`, so the brand name lives only in config. In the lockup, the text wordmark is the accessible name. Where the mark stands alone (the collapsed rail, the favicon link), the component labels it from `brand.name`.
+
 ```svg
 <!-- Mark 1 · Orbit gap (24 × 24 grid) -->
 <svg viewBox="0 0 24 24" role="img" aria-label="Orvix Systems">
@@ -64,7 +66,7 @@ The ink is `currentColor`. The node uses the brand's link colour (`--link`: Lago
 | Layer | Scope | What it styles | Example |
 |---|---|---|---|
 | Agency | `<html data-preset="lagoon">` | Landing page, page chrome | Orvix Systems |
-| Client / vertical | nested `data-preset="…"` on the widget root or the admin app root | The live assistant, the admin workspace, emails | Northfield Estates in Brass & Pine |
+| Client / vertical | nested `data-preset="…"` on the widget root or the admin app root | The live assistant, the admin workspace, emails | Cairnfield Realty (fictional demo) in Brass & Pine |
 | Mode | `<html data-mode="light \| dark">` | Everything; `System` follows `prefers-color-scheme` | — |
 
 - Tokens are plain CSS custom properties. A nested scope overrides only the colour tokens, so a client brand never leaks into the agency chrome, or the other way round.
@@ -296,17 +298,22 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 ## 12. Voice, tone and copy limits
 
 - **Voice:** calm, plain and specific. Write as "we", the firm. No hype words, no emoji, no idioms that don't translate.
-- **Spelling:** UK / international English in Orvix copy. Each vertical sets its own spelling.
+- **Spelling:** US English in Orvix copy, globally neutral (owner, 2026-12-08). Each vertical sets its own locale and spelling (real estate: `en-US`).
 - **Numbers:** show only what is measured. Never invent statistics. Sample data is labelled "Demo".
 - **Limits** (Zod in `VerticalConfig.copy`, U6):
 
   | Copy | Limit |
   |---|---|
-  | Hero headline | ≤ 8 words (~60 characters) |
+  | Hero eyebrow | ≤ 32 characters (1.2) |
+  | Hero headline | ≤ 8 words and ≤ 60 characters |
   | Subhead | ≤ 160 characters |
   | Value props | 3–4: title ≤ 32 characters, body ≤ 90 characters |
-  | FAQ answer | ≤ 280 characters |
-  | Button | ≤ 3 words |
+  | FAQ | 3–8 (1.2): question ≤ 80 characters (1.2), answer ≤ 280 characters |
+  | CTA headline | ≤ 8 words and ≤ 60 characters (1.2) |
+  | Button | ≤ 3 words and ≤ 24 characters (1.2) |
+
+  - Characters are user-perceived characters (graphemes); words are counted with `Intl.Segmenter` in the brand's locale, so scripts without spaces count correctly. A hyphenated word counts as two.
+  - Copy must also be NFC-normalised and trimmed, with no double spaces, line breaks, bidi controls or emoji. Hype words and "!" give warnings (ADR-0013).
 
 ## 13. Appearance tokens
 

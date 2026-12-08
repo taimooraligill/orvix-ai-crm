@@ -40,11 +40,18 @@ apps/platform ─► packages/{ai, db, contracts, config, ui, core}
 packages/ai   ─► packages/{db, contracts, config, core}
 packages/db   ─► packages/{contracts, core}
 packages/evals─► packages/{ai, db, contracts, config}
+packages/config ─► packages/contracts (+ zod)
+verticals/*, agency ─► packages/config
 packages/core ─► (nothing — pure TypeScript, no IO)
 packages/contracts ─► zod only
 ```
 
-This direction isn't enforced yet: as of 0.12 no internal package depends on another, and the packages have no project references. A check (a lint rule or a test over the packages' `dependencies`) is proposed to the owner when the first cross-package import lands (PLAN 1.2/1.3).
+**Enforced since 1.2** by `turbo boundaries`, which runs in `pnpm verify` (ADR-0008).
+- Each package's `turbo.json` carries one tag, and the root `turbo.json` lists what each tag may depend on.
+- Turbo checks the whole dependency closure, so allow lists are transitive (a vertical reaches `contracts` through `config`).
+- It also rejects relative imports into another package's files and imports of undeclared packages.
+- `ui` has no rule until 1.5 decides its dependencies.
+- Change this diagram and the tag rules together.
 
 ## Key flows
 

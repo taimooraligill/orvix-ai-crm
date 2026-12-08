@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+  <rect x=".5" y=".5" width="23" height="23" rx="7" fill="var(--primary)"/>
+  <rect x=".5" y=".5" width="23" height="11" rx="7" fill="rgba(255,255,255,.14)"/>
+  <g transform="translate(4.2 4.2) scale(.65)">
+    <path d="M20.21 9.8A8.5 8.5 0 1 1 14.2 3.79" fill="none" stroke="var(--primary-foreground)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="18.01" cy="5.99" r="2.4" fill="var(--primary-foreground)"/>
+  </g>
+</svg>

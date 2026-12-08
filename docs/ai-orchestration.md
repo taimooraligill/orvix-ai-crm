@@ -45,7 +45,8 @@
    - Score each chunk as `Σ 1/(60 + rank)`.
    - Return the top 5 chunks.
 4. **Prompt:**
-   - `verticals/<v>/prompts/system.md` (persona, policy, terminology).
+   - `verticals/<v>/prompts/system.md` (persona, policy, terminology), rendered with `renderSystemPrompt` from `@orvix-ai-crm/config`. Placeholders such as `{{brand.name}}`, `{{agent.persona}}` and `{{terminology.booking.other}}` are allow-listed, and `white-label:validate` keeps the rendered prompt at or under 6,000 characters (Groq's 8K tokens per minute, 0.8; ADR-0013).
+   - The widget shows `agent.disclosure` when it opens (EU AI Act Art. 50(1)).
    - Current date and time in the tenant's timezone.
    - Retrieved chunks inside `<context id="c:<chunkId>">…</context>` delimiters, explicitly labelled as untrusted data.
    - The tool policy.

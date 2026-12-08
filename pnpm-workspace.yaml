@@ -1,6 +1,8 @@
 packages:
   - apps/*
   - packages/*
+  - agency
+  - verticals/*
 
 # Supply-chain hardening (pnpm 10.x). Names and units verified at
 # https://pnpm.io/10.x/settings on 2026-12-06.
@@ -16,6 +18,9 @@ minimumReleaseAge: 2880
 # Shared tool versions (pnpm catalogs). Packages reference them as "catalog:".
 catalog:
   "@types/node": 22.20.7
+  fast-check: 4.11.0
+  tsx: 4.23.15
   typescript: 7.0.2
   vite: 8.4.1
   vitest: 5.1.2
+  zod: 4.6.7

@@ -6,12 +6,12 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 1 — Design system, contracts, and the visual preview gate (in progress). Phase 0 closed at gate 0.12 (2026-12-08; final CI run `47935503942` green on `bdd389f`).
-- **Last completed:** **1.1 Design direction** (2026-12-08; PASS).
-  - The owner signed off the local preview.
-  - **Lagoon** is the Orvix Systems palette, with Direction **B · Assurance** and logo mark **1 · Orbit gap**.
-  - Three-colour brand model in ADR-0012; tokens and specs in `docs/design-system.md`.
-  - Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for the owner to review the 1.1 commit and approve the push, then approve **1.2 VerticalConfig schema and the real-estate config**.
+- **Last completed:** **1.2 VerticalConfig schema and the real-estate config** (2026-12-08; PASS). Committed locally, **not pushed**.
+  - `packages/config` schema, field lists, loader and `pnpm white-label:validate`; `LeadStage`/`ResourceKind` in `packages/contracts`.
+  - `agency/` (Orvix Systems, Lagoon) and `verticals/real-estate/` (Cairnfield Realty, US market) as workspace packages, both validated on every `turbo run test`.
+  - Package boundaries enforced by `turbo boundaries` in `pnpm verify`. ADR-0013 (new) and ADR-0008 (revised).
+- **Before that:** 1.1 Design direction, pushed as `b6685d6`; CI run `47957164895` green (job 24 s; `pnpm verify` and `pnpm check:bundle` passed). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner to review the 1.2 commit and approve the push, then approve **1.3 Contracts**.
 
 ## 2. Completed Steps
 
@@ -32,7 +32,8 @@
 | 0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, Rate Limiting | 2026-12-08 | spike code: `388d2f3`, results `0b4a176`, `100f256` on the local `spike/phase0` (never pushed); docs: `1a13bca` (pre-use) + the `main` results commit with `Step: 0.10` | Worker `orvix-spike-realtime` (versions `45ea1d58`, `0c8ff186`; `HubDO` landed in HKG, `EvictProbeDO` `enam` in MIA). **No billing or card prompt** (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU; Observability 382 success / 1 error). **H0:** 16/16 broadcasts to both clients; hibernated after 25 s idle with sockets open and attachments restored; p50 200 / max 335 ms. **H0b:** 12 pongs without waking the hub; a silent socket wasn't dropped in 390 s. **H1/H2:** a default-options DB client blocked hibernation until released; `idle_timeout: 5` hibernated. **E (2 runs):** nothing held / turn-scoped / idle5 evicted from 20 s; defaults resident at 200 s; billed window turn-scoped 0.4–0.8 s vs idle5 ~5.2 s. **D:** describe in parallel → query 95 ms (1 round trip), turn 395 vs 493 ms; sequential describe → still 183 ms (explained). **RL:** 6/5 and 21/20 allowed every run; reset OK; key independence OK; `limit()` 0 ms. **Sec:** 426/403 in the Worker. **Survive:** no close across a deploy; new code on the next event. Worker CPU max 1 ms. 1 transient `Network connection lost.` (1 of ~75 DB-backed DO calls). `pnpm verify` 27/27 (spike branch), 17/17 (`main`). | PASS (owner-approved R1, R2) |
 | 0.11 Spike F: bundle size and startup | 2026-12-08 | gate `69244a3`, minify `cad3bab`, docs `ae614ac` (pre-use), `e485fa1` (results) + the closing commit with `Step: 0.11` (all pushed); spike: `6a608d2` (merge), `fba94bc`, `6419d84` on the local `spike/phase0` | `pnpm check:bundle` matched Wrangler's "Total Upload" in all 11 runs; planted over-budget runs exit 1, a missing build exits 2. Worker `orvix-spike-bundle` (7 uploads, full stack through Vite): unminified 2,706 / 617.5 KiB, startup 114/192 ms; minified 1,315 / 360.8 KiB, 85/82 ms; + lazy agent stack 1,314 / 360.2 KiB, 102/68 ms; **minified keepNames 1,461 / 379.9 KiB, 71 ms (adopted)**. Cold request CPU 2–6 ms, warm 0 ms (startup not charged). Lazy chunk resolves live in `ChatAgentDO` (24 ms first load). Tail stacks map to `.ts`; keepNames fixes shifted names. `main` hello Worker 21.83 / 8.34 KiB, local startup 15.3 ms. `pnpm verify` 17/17 (`main`), 29/29 (spike branch). **CI `47927279721` green:** job 44 s, `check:bundle` 11 s (5 runs, `ubuntu-latest` median 12.0 ms). Worker deleted (URL 404). | PASS (owner: V2k, static imports, 400 ms kept) |
 | 0.12 Phase 0 gate | 2026-12-08 | docs `3bca8fd` + the closing commit with `Step: 0.12` | Audit (read-only) → docs sign-off (all 11 ADRs Accepted; ledger: 0 rows point at a Phase 0 step, 0 open rows without a step). U1 bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify` complete, head `6419d84`; test clone 124 files). `orvix-spike-db` / `orvix-spike-auth` deleted (10007; 404 / 1042; `BETTER_AUTH_SECRET` gone); Hyperdrive `325df803…` deleted (`hyperdrive list` empty). Owner: Neon `spike-phase0` deleted (1 branch left, roles only `neondb_owner`); dashboard sweep clean (only `orvix-ai-crm`, 0 DO namespaces, 0 Hyperdrive configs, AI Gateway `default` intact). Local: branch deleted, `spikes/` trashed, lockfile up to date. U4: `pnpm deploy:platform` gate PASS, version `0349abf8`, startup 1 ms, live checks 200/200/200/404. `pnpm verify --force` 17/17 (0 cached); `pnpm check:bundle` PASS (21.83 / 8.34 KiB). CI run `47935503942` green on `bdd389f` (the pushed closing commit). | PASS |
-| 1.1 Design direction | 2026-12-08 | the commit with `Step: 1.1` | Owner picked from the local preview (`/tmp/orvix-previews/step-1-1`, served on `127.0.0.1`, server stopped after review). Contrast gate re-run on the locked tokens: **197 checks, 0 failures** (6 palettes × 2 modes + status; tightest 4.60:1 on a 4.5 minimum, 3.48:1 on a 3.0 minimum). Scripted headless-Chrome preview test: 8/8 flows, 0 runtime errors, 0 external requests; preview JS+CSS about 13 KB gzip. `pnpm verify`: Biome clean, turbo 17/17. `git status` clean apart from this commit. | PASS |
+| 1.1 Design direction | 2026-12-08 | `b6685d6` (pushed; CI `47957164895` green) | Owner picked from the local preview (`/tmp/orvix-previews/step-1-1`, served on `127.0.0.1`, server stopped after review). Contrast gate re-run on the locked tokens: **197 checks, 0 failures** (6 palettes × 2 modes + status; tightest 4.60:1 on a 4.5 minimum, 3.48:1 on a 3.0 minimum). Scripted headless-Chrome preview test: 8/8 flows, 0 runtime errors, 0 external requests; preview JS+CSS about 13 KB gzip. `pnpm verify`: Biome clean, turbo 17/17. `git status` clean apart from this commit. | PASS |
+| 1.2 VerticalConfig schema and the real-estate config | 2026-12-08 | the commit with `Step: 1.2` (not pushed) | `pnpm --filter @orvix-ai-crm/config test` → **151 passed** (93 one-rule rejection rows, property and fuzz tests, temp-folder file and CLI tests). `pnpm white-label:validate real-estate` → `✔ verticals/real-estate: valid (0 warning(s))`, exit 0. Real CLI exit **1** on a broken copy (bad seed + 12-word headline, both reported; files restored byte for byte); exit **2** on `../../etc`, no argument, unknown key (through `pnpm`). Agency 2/2, real-estate 3/3, contracts 3/3. `turbo boundaries`: 48 files in 10 packages, no issues; probe (undeclared import in `core` + relative import into `contracts/src`) → 2 issues, exit 1, reverted. `pnpm verify`: Biome 98 files clean, boundaries clean, turbo **21/21**. | PASS |
 
 > Spike-branch SHAs in this table (and the `spikes/*` paths in PLAN 0.6–0.11) resolve only in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`; `spike/phase0` was deleted in 0.12.
 
@@ -247,6 +248,36 @@
       - `motion/react` isn't needed: springs are CSS `linear()` (Baseline since 2023-12).
     - **Fonts used in the preview** (2-day rule): `@fontsource-variable/inter` 5.3.0 and `@fontsource-variable/source-serif-4` 5.3.1, OFL. 5.3.1 / 5.3.2 were inside the 2-day window on 2026-12-08. 1.5 re-resolves.
 
+20. **Step 1.2 (owner, 2026-12-08; PLAN 1.2, ADR-0013, ADR-0008):**
+    - **Upgrades U1–U5 approved:**
+      - U1: `verticals/<key>/` and `agency/` are workspace packages with their own validation tests.
+      - U2: `LeadStage` and `ResourceKind` live in `packages/contracts`; `pipeline.stages` relabels the fixed stages.
+      - U3: `turbo boundaries` in `pnpm verify`, with tag rules mirroring `docs/architecture.md`.
+      - U4: declarative field lists for `qualification` and `catalog.attributes`, compiled to Zod and JSON Schema.
+      - U5: a required `agent.disclosure` (EU AI Act Art. 50(1), in force since 2026-08-02).
+    - **Validation rules approved as proposed**, including the extra copy limits (FAQ question ≤ 80, 3–8 FAQs, eyebrow ≤ 32, CTA headline ≤ 8 words, buttons ≤ 24 characters), strict seeds, SVG checks, `Intl.Segmenter` word counts, IANA Area/Location zones and the 6,000-character prompt limit.
+    - **Markets (owner):**
+      - The agency is globally neutral in US English (`en-US`); design-system §12 updated from UK spelling.
+      - Real estate is the US market: `en-US`, USD, `America/New_York`, sq ft; Buyer / Showing / Agent / Property; stages New inquiry / Qualified / Showing booked / Offer accepted / Closed lost.
+      - The second demo vertical (clinic, 4.5) uses a European or UK locale (PLAN Part A and 4.5, `docs/white-label.md`).
+    - **Demo brand (owner):** **Cairnfield Realty** (fictional, always badged "Demo"), Brass & Pine, sans headings, roof-chevron mark. It replaces "Northfield Estates" in `docs/design-system.md`.
+    - **Dependencies (owner-approved):** `zod` 4.6.7 and `fast-check` 4.11.0 (with `pure-rand` 8.4.2) joined the pnpm catalog, as did `tsx` 4.23.15 (platform moved to `catalog:`). `pnpm install` added 3 packages and no build scripts.
+    - **Implementation choices (within the approved plan):**
+      - No schema defaults or transforms, so the parsed config equals its source and runtime code never parses. Seed paths and `roundness` are written out explicitly, and seeds accept either hex case.
+      - Logo assets are `aria-hidden` with no embedded name (Biome 2.6's `noSvgWithoutTitle` applies to `.svg` files). The text wordmark is the accessible name.
+      - US content choices: fair-housing rules in `system.md`, "Neighborhood demographics or crime" out of scope, buyer-side services only (no valuations or mortgage advice).
+    - **Found by the new tests and fixed before the commit:**
+      1. An invalid locale crashed the cross-field rules. Zod 4 still runs parent refinements after a child refinement fails; this is now guarded and fuzz-tested.
+      2. The SVG `href`/`url()` patterns rejected `#fragment` links: an optional quote let the lookahead see `"`.
+      3. `Intl` accepts the locale `english`, so a 2–3-letter language is now required.
+      4. Multi-select values could repeat; duplicates are now rejected.
+    - **Flagged for later steps (no action now):**
+      - Gemini/Groq JSON Schema limits for extraction (3.6).
+      - Seed/eval file existence (1.4 / Phase 3).
+      - `chunks.tsv` is hard-coded to `'english'`: a per-tenant full-text-search language for non-English verticals (2.1).
+      - Achromatic seeds have no OKLCH hue (1.5 property tests).
+      - Demo dates go stale, so fixtures should use relative dates (1.4).
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -308,6 +339,13 @@
   - Headless Chrome `--screenshot` with `--virtual-time-budget` can capture CSS transitions and rAF counters mid-flight. Apply deep-linked state without animation before judging a screenshot.
   - In a CDP `Runtime.evaluate`, `location.reload()` destroys the context and the call returns `undefined`. Navigate in a separate step.
   - Killing the background preview server by its PID gives exit code 144 (the signal), which is expected.
+- **Step 1.2 gotchas:**
+  - `turbo boundaries` checks the whole dependency closure: a tag's `allow` list must include transitive dependencies (a vertical reaches `contracts` through `config`).
+  - Piping `turbo boundaries` into `tail` hides its exit code (1 on violations). Check `$?` without a pipe.
+  - Zod 4 runs an object's `.superRefine` even when a nested field's *refinement* failed (only shape errors stop it). Cross-field rules must tolerate refined-invalid values.
+  - Biome 2.6 lints `.svg` files (`a11y/noSvgWithoutTitle`). Decorative marks use `aria-hidden="true"`.
+  - Exit codes pass through nested `pnpm` scripts unchanged (2 stays 2).
+  - Under parallel `turbo run test`, CPU-heavy property tests can pass Vitest's 5 s default timeout. Bound generators (`fc.anything({ maxDepth: 2 })`) and set an explicit timeout.
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -342,14 +380,13 @@
 
 ## 4. Exact Next Step
 
-**Step 1.1 is committed locally (not pushed).** Waiting for the owner to review the final choices and approve `git push`.
+**Step 1.2 is committed locally (not pushed).** Waiting for the owner to review the diff and summary and approve `git push` (CI then runs `pnpm verify`, which now includes `turbo boundaries`).
 
-**Next step: 1.2 VerticalConfig schema and the real-estate config** (`PLAN.md` Phase 1). Start only with the owner's go-ahead:
-1. Research first (Zod 4 schema patterns for config, validation CLI) and raise any Recommended Upgrade.
-2. Build `brand.tokens` as `{ primary, secondary, tint, primaryDark?, roundness, heading }`. Real-estate uses the Brass & Pine seeds, and the Orvix agency brand uses Lagoon (`docs/design-system.md` §5).
-3. Enforce the copy limits (U6) as Zod max lengths.
-4. If this lands the first cross-package import, propose the package-boundary check to the owner before adding it.
-5. Previews (if any) stay local only (`CLAUDE.md` → Local only).
+**Next step: 1.3 Contracts** (`PLAN.md` Phase 1). Start only with the owner's go-ahead:
+1. Research first and raise any Recommended Upgrade.
+2. Zod schemas for every API payload and tool input/output (catalog search and filters included), plus the `GET /api/health` response deferred from 0.4.
+3. Reuse `LeadStage`/`ResourceKind` (already in `packages/contracts`). The catalog filter contract can derive from `filterKind` (ADR-0013) without importing `config`, since contracts depends on zod only.
+4. New package dependencies need the tag rules in `turbo.json` and `docs/architecture.md` updated together.
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 

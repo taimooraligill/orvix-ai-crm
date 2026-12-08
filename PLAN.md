@@ -38,7 +38,7 @@
 | Topic | Decision |
 |---|---|
 | Hosting | One Cloudflare Worker (static assets + Hono API) on `*.workers.dev`; public GitHub repo (ADR-0001, ADR-0007) |
-| Flagship vertical | Real estate (property viewings, buyer qualification); clinic and salon added in Phase 4 |
+| Flagship vertical | Real estate, US market (property showings, buyer qualification); clinic and salon added in Phase 4. The second demo vertical uses a European locale, so switching verticals shows multi-region white-labeling (owner, 2026-12-08; ADR-0013) |
 | Auth | Better Auth: anonymous guest sessions plus owner GitHub OAuth. No passwords (ADR-0005) |
 | Guest scope | Per-visitor sandbox with zero-copy inheritance from the seed tenant, 24-hour TTL, reset button |
 | DB | Neon Postgres (pgvector + btree_gist) through Cloudflare Hyperdrive and the `postgres` driver (ADR-0002) |
@@ -144,11 +144,12 @@ orvix-ai-crm/
 │  ├─ db/         # drizzle schema, SQL migrations, scoped repos, inheritance reads, hybrid search SQL
 │  ├─ ai/         # provider router, agent loop, tools, prompt loader, ingest/retrieve, citation validator
 │  ├─ ui/         # tokens, shadcn components, chat/booking/property cards
-│  ├─ config/     # VerticalConfig schema, loader, validator CLI
+│  ├─ config/     # VerticalConfig schema, field lists, loader, validator CLI (`./node` = file checks)
 │  └─ evals/      # runner, YAML cases, assertions, reporters, record/replay fixtures
-├─ verticals/{real-estate,clinic,salon}/
-│  # brand.ts copy.ts terminology.ts services.ts booking-rules.ts qualification.ts
-│  # prompts/system.md  seed/{docs/*.md, catalog.json, leads.json, bookings.json}  evals/cases.yaml
+├─ agency/        # @orvix-ai-crm/agency: the Orvix Systems brand layer (brand.ts, assets/) (1.2)
+├─ verticals/{real-estate,clinic,salon}/   # each a workspace package @orvix-ai-crm/vertical-<key> (1.2, ADR-0013)
+│  # index.ts brand.ts copy.ts terminology.ts services.ts booking-rules.ts catalog.ts qualification.ts agent.ts
+│  # assets/mark.svg  prompts/system.md  seed/{docs/*.md, catalog.json, leads.json, bookings.json}  evals/cases.yaml
 ├─ scripts/   # seed.ts, neon-branch.ts, white-label-new.ts, record-replays.ts, free-tier-check.ts
 ├─ e2e/       # Playwright: visual.spec.ts, journeys/*.spec.ts
 ├─ docs/      # specs + free-tier-ledger.md + adr/
@@ -274,23 +275,25 @@ POST /api/chat (SSE)
 ### C2.6 White-label config (`packages/config`)
 
 ```ts
-VerticalConfig = {
-  key,
-  brand: { name, logo: { mark, wordmark }, tokens: { primary, secondary, tint, primaryDark?, roundness, heading: 'sans' | 'serif' } }, // 3 seeds → generated OKLCH tokens (ADR-0012, 1.1)
-  copy: { hero, valueProps /*3*/, faq, cta },            // zod max lengths enforce scannable copy
-  terminology: { lead, booking, resource, catalogItem, ... },   // e.g. Buyer / Viewing / Agent / Property
-  services: [{ key, name, durationMin, bufferMin, priceCents?, description }],
-  catalog: { category labels, attribute schema (zod), card fields, filter fields },
-  booking: { timezone, slotStepMin, leadTimeHours, horizonDays, resources, weeklyHours, holidays },
-  qualification: ZodObject,                               // drives extraction + CRM card fields
-  pipeline: { stages },
-  agent: { persona, systemPromptPath, escalationMessage, outOfScopeTopics },
+VerticalConfig = {                                       // as built in 1.2 (ADR-0013); every object strict, no defaults
+  key, locale /* canonical BCP 47; direction derived */, currency /* ISO 4217 */,
+  brand: { name, logo: { mark, tile?, wordmark: { lead, trail? } },   // wordmark is text and spells `name`
+           tokens: { primary, secondary, tint, primaryDark?, roundness, heading: 'sans' | 'serif' } }, // 3 seeds → OKLCH tokens (ADR-0012)
+  copy: { hero: { eyebrow?, headline, subhead, primaryAction, secondaryAction? }, valueProps /*3–4*/, faq /*3–8*/, cta },
+  terminology: { lead, booking, resource, catalogItem },  // plural forms per locale, e.g. Buyer / Showing / Agent / Property
+  pipeline: { stages: Record<LeadStage, label> },         // labels for the fixed leads.stage enum (contracts)
+  services: [{ key, name, description, durationMin, bufferMin, priceCents? }],
+  booking: { timezone, slotStepMin, leadTimeHours, horizonDays, weeklyHours /*mon…sun*/, resources: [{ key, name, kind, services, weeklyHours? }], holidays },
+  catalog: { categories, attributes: FieldSpec[], cardFields, filterFields },
+  qualification: { fields: FieldSpec[] },                 // compiled to Zod + JSON Schema; drives extraction + CRM card fields
+  agent: { persona, disclosure /* EU AI Act Art. 50(1) */, escalationMessage, outOfScopeTopics, systemPromptPath },
   seed: { docsDir, catalogFile, leadsFile, bookingsFile },
   evals: { casesFile }
 }
+AgencyConfig = { locale, brand }                          // landing copy (same CopySchema) joins in 1.7
 ```
 
-`pnpm white-label new <key> --from real-estate` runs scaffold → validate → seed → evals → previews. The target is 2 hours or less.
+`pnpm white-label new <key> --from real-estate` runs scaffold → validate → seed → evals → previews. The target is 2 hours or less. `pnpm white-label:validate <key>` checks one vertical (exit 0 valid, 1 invalid, 2 usage); the rules are listed in `docs/white-label.md`.
 
 ### C3. Free-tier budget ledger
 
@@ -638,7 +641,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - Deferred: whether to ship a live in-app Appearance customizer.
     - Verification: 197 contrast checks with 0 failures (`docs/design-system.md` §6), and a scripted preview test with 8/8 flows and 0 errors.
 
-- [ ] **1.2 VerticalConfig schema and the real-estate config**
+- [x] **1.2 VerticalConfig schema and the real-estate config**
   - **Files:** `packages/config/src/{schema.ts,load.ts,validate-cli.ts}`, `verticals/real-estate/*.ts`, `verticals/real-estate/prompts/system.md`.
   - **Brand schema (owner, 1.1; ADR-0012):**
     - `brand.tokens` = `{ primary, secondary, tint, primaryDark?, roundness (0–1), heading: 'sans' | 'serif' }`. This replaces `primary` + `accent`.
@@ -653,11 +656,21 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - button ≤ 3 words
   - **Verify:** `pnpm --filter @orvix-ai-crm/config test && pnpm white-label:validate real-estate`
   - **Done when:** the schema rejects invalid configs (tests) and real-estate validates.
+  - **Owner decisions (2026-12-08):**
+    - Upgrades U1–U5 approved: config folders as workspace packages (U1); fixed `LeadStage`/`ResourceKind` enums in contracts (U2); `turbo boundaries` in `pnpm verify` (U3, ADR-0008); declarative field lists (U4); `agent.disclosure` (U5). ADR-0013.
+    - All proposed validation rules and the extra copy limits approved.
+    - **Markets:** the agency is globally neutral in US English; real estate is the US market (`en-US`, USD, `America/New_York`, sq ft; Buyer / Showing / Agent / Property); the second demo vertical uses a European locale.
+    - **Demo brand:** the fictional **Cairnfield Realty**, always badged "Demo", in Brass & Pine with sans headings and a roof-chevron mark.
+  - **Result (2026-12-08): PASS.**
+    - **Built:** `packages/contracts` enums; `packages/config` (`schema.ts`, `fields.ts`, `primitives.ts`, `text.ts`, `prompt.ts`, `svg.ts`, `load.ts`, `validate-cli.ts`); `agency/` (Lagoon, Orbit-gap mark and tile); `verticals/real-estate/` (9 config files, mark, `prompts/system.md`).
+    - **Implementation choice:** no schema defaults or transforms, so a parsed config equals its source and runtime code never parses (a type test asserts it). Seeds accept either hex case.
+    - **Tests:** config 151 (93 one-rule rejection rows, property and fuzz tests, temp-folder file and CLI tests), contracts 3, agency 2, real-estate 3. They found two bugs, both fixed: an invalid locale crashed the cross-field rules, and the SVG check rejected `#fragment` links.
+    - **Verify:** `pnpm --filter @orvix-ai-crm/config test && pnpm white-label:validate real-estate` → 151 passed; `✔ verticals/real-estate: valid (0 warning(s))`, exit 0. Real CLI exit 1 on a broken copy (both errors reported; files restored byte for byte) and exit 2 on `../../etc`, no argument, an unknown key. `pnpm verify` 21/21 with boundaries clean; a boundary probe failed as expected (exit 1).
 
 - [ ] **1.3 Contracts**
   - **Goal:** Zod schemas for every API payload and every tool's input and output (including catalog search and filters). Include the `GET /api/health` response (`{ ok: true }`), which was deferred from 0.4.
   - **Files:** `packages/contracts/src/**`.
-  - **Package boundaries (0.12 finding):** nothing enforces the dependency direction in `docs/architecture.md` yet, because no internal package depends on another. When the first cross-package import lands (here or in 1.2), propose the check (a lint rule or a test over the packages' `dependencies`) to the owner before adding it.
+  - **Package boundaries:** enforced since 1.2 by `turbo boundaries` in `pnpm verify` (ADR-0008). New dependencies between packages need the tag rules in the root `turbo.json` and the arrows in `docs/architecture.md` updated together. `contracts` already exports `LeadStage` and `ResourceKind` (1.2).
   - **Verify:** `pnpm --filter @orvix-ai-crm/contracts test`
   - **Done when:** schemas are exported, inferred types are used, and round-trip tests are green.
 
@@ -950,6 +963,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **4.5 White-label proof 1: clinic**
   - **Goal:** `/white-label` builds the clinic vertical end to end (scaffold → validate → seed → evals → previews), **timed**.
   - **Copy:** avoid any HIPAA or medical claims; use disclaimers.
+  - **Market (owner, 2026-12-08):** this second demo vertical uses a European or UK locale (£ or €, a European time zone), so switching verticals on the landing page shows multi-region, multi-currency white-labeling next to the US real-estate demo (ADR-0013). Choose the country with the owner when the step starts; health copy must also respect that country's rules.
 
 - [ ] **4.6 White-label proof 2: salon**
   - **Goal:** the salon vertical, timed, plus a vertical switcher on the landing page.

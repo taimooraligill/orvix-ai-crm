@@ -1,0 +1,22 @@
+{
+  "name": "@orvix-ai-crm/vertical-real-estate",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Real-estate demo vertical (Cairnfield Realty, US market, 100% synthetic).",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@orvix-ai-crm/config": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

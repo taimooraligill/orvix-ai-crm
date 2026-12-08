@@ -5,6 +5,6 @@ import { defineConfig } from "vitest/config";
 // own `test` script through Turborepo so results are cached per package.
 export default defineConfig({
   test: {
-    projects: ["packages/*", "apps/*"],
+    projects: ["packages/*", "apps/*", "agency", "verticals/*"],
   },
 });

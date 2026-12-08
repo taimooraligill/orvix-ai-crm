@@ -1,0 +1,222 @@
+import { readdir, readFile, realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type * as z from "zod";
+import { Slug } from "./primitives";
+import { renderSystemPrompt } from "./prompt";
+import {
+  AgencyConfigSchema,
+  type Brand,
+  copyEntries,
+  type VerticalConfig,
+  VerticalConfigSchema,
+} from "./schema";
+import { svgProblems } from "./svg";
+import { copyVoiceWarnings, countGraphemes } from "./text";
+
+/**
+ * Node-only loading and file checks for `white-label:validate` (ADR-0013).
+ * Validation runs in tests and the CLI, never in a request path.
+ */
+
+export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+export const VERTICALS_DIR = path.join(REPO_ROOT, "verticals");
+export const AGENCY_DIR = path.join(REPO_ROOT, "agency");
+
+/** Rendered `system.md` budget: Groq's 8K tokens/minute allowed only 2–3 RAG requests a minute (0.8). */
+export const SYSTEM_PROMPT_MAX_CHARS = 6000;
+export const SVG_MAX_BYTES = 8192;
+
+export interface ValidationReport {
+  target: string;
+  errors: string[];
+  warnings: string[];
+}
+
+export const isVerticalKey = (key: string): boolean => Slug.safeParse(key).success;
+
+/** Vertical folders (by key) under `root`, sorted. */
+export async function listVerticals(root: string = VERTICALS_DIR): Promise<string[]> {
+  try {
+    const entries = await readdir(root, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory() && isVerticalKey(entry.name))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Validate one vertical folder: package name, schema, key = folder name, logo SVGs and the
+ * system prompt. Pass `loaded` (the folder's default export) to skip importing `index.ts`.
+ */
+export async function validateVertical(dir: string, loaded?: unknown): Promise<ValidationReport> {
+  const key = path.basename(dir);
+  const report: ValidationReport = { target: `verticals/${key}`, errors: [], warnings: [] };
+  await checkPackageName(dir, `@orvix-ai-crm/vertical-${key}`, report);
+  const source = loaded ?? (await importDefault(dir, report));
+  if (source === undefined) return report;
+
+  const parsed = VerticalConfigSchema.safeParse(source);
+  if (!parsed.success) {
+    report.errors.push(...formatIssues(parsed.error));
+    return report;
+  }
+  const config = parsed.data;
+  if (config.key !== key) {
+    report.errors.push(`key: must match the folder name "${key}" (got "${config.key}")`);
+  }
+  await checkBrandFiles(dir, config.brand, report);
+  await checkSystemPrompt(dir, config, report);
+  for (const entry of copyEntries(config.copy)) {
+    for (const warning of copyVoiceWarnings(entry.text)) {
+      report.warnings.push(`${formatPath(["copy", ...entry.path])}: ${warning}`);
+    }
+  }
+  return report;
+}
+
+/** Validate the agency (Orvix Systems) folder: package name, schema and logo SVGs. */
+export async function validateAgency(
+  dir: string = AGENCY_DIR,
+  loaded?: unknown,
+): Promise<ValidationReport> {
+  const report: ValidationReport = { target: "agency", errors: [], warnings: [] };
+  await checkPackageName(dir, "@orvix-ai-crm/agency", report);
+  const source = loaded ?? (await importDefault(dir, report));
+  if (source === undefined) return report;
+
+  const parsed = AgencyConfigSchema.safeParse(source);
+  if (!parsed.success) {
+    report.errors.push(...formatIssues(parsed.error));
+    return report;
+  }
+  await checkBrandFiles(dir, parsed.data.brand, report);
+  return report;
+}
+
+/** `copy.valueProps[1].title`-style paths. */
+export function formatPath(segments: readonly PropertyKey[]): string {
+  let out = "";
+  for (const segment of segments) {
+    out +=
+      typeof segment === "number" ? `[${segment}]` : `${out === "" ? "" : "."}${String(segment)}`;
+  }
+  return out === "" ? "(root)" : out;
+}
+
+export function formatIssues(error: z.ZodError): string[] {
+  return error.issues.map((issue) => `${formatPath(issue.path)}: ${issue.message}`);
+}
+
+async function checkPackageName(dir: string, expected: string, report: ValidationReport) {
+  try {
+    const pkg = JSON.parse(await readFile(path.join(dir, "package.json"), "utf8")) as {
+      name?: unknown;
+    };
+    if (pkg.name !== expected) {
+      report.errors.push(
+        `package.json: name must be "${expected}" (got ${JSON.stringify(pkg.name)})`,
+      );
+    }
+  } catch (error) {
+    report.errors.push(`package.json: missing or unreadable (${messageOf(error)})`);
+  }
+}
+
+async function importDefault(dir: string, report: ValidationReport): Promise<unknown> {
+  try {
+    const module = (await import(pathToFileURL(path.join(dir, "index.ts")).href)) as {
+      default?: unknown;
+    };
+    if (module.default === undefined) {
+      report.errors.push("index.ts: must `export default` the config");
+    }
+    return module.default;
+  } catch (error) {
+    report.errors.push(`index.ts: could not be loaded (${messageOf(error)})`);
+    return undefined;
+  }
+}
+
+/** Read a config-relative file, refusing anything whose real path leaves the folder. */
+async function readInside(
+  dir: string,
+  relative: string,
+  label: string,
+  report: ValidationReport,
+): Promise<{ text: string; bytes: number } | undefined> {
+  let root: string;
+  let file: string;
+  try {
+    root = await realpath(dir);
+    file = await realpath(path.join(dir, relative));
+  } catch {
+    report.errors.push(`${label}: "${relative}" not found`);
+    return undefined;
+  }
+  if (!file.startsWith(root + path.sep)) {
+    report.errors.push(`${label}: "${relative}" resolves outside the folder`);
+    return undefined;
+  }
+  const info = await stat(file);
+  if (!info.isFile()) {
+    report.errors.push(`${label}: "${relative}" is not a file`);
+    return undefined;
+  }
+  return { text: await readFile(file, "utf8"), bytes: info.size };
+}
+
+async function checkBrandFiles(dir: string, brand: Brand, report: ValidationReport) {
+  const assets: [string, string | undefined][] = [
+    ["brand.logo.mark", brand.logo.mark],
+    ["brand.logo.tile", brand.logo.tile],
+  ];
+  for (const [label, relative] of assets) {
+    if (relative === undefined) continue;
+    const file = await readInside(dir, relative, label, report);
+    if (file === undefined) continue;
+    if (file.bytes > SVG_MAX_BYTES) {
+      report.errors.push(
+        `${label}: ${relative} is ${file.bytes} bytes; the limit is ${SVG_MAX_BYTES}`,
+      );
+    }
+    for (const problem of svgProblems(file.text))
+      report.errors.push(`${label}: ${relative} ${problem}`);
+    if (file.text.includes(brand.name)) {
+      report.warnings.push(
+        `${label}: ${relative} contains the brand name; keep names in config so a rename is one edit`,
+      );
+    }
+  }
+}
+
+async function checkSystemPrompt(dir: string, config: VerticalConfig, report: ValidationReport) {
+  const label = "agent.systemPromptPath";
+  const relative = config.agent.systemPromptPath;
+  const file = await readInside(dir, relative, label, report);
+  if (file === undefined) return;
+  const rendered = renderSystemPrompt(file.text, config);
+  for (const name of new Set(rendered.unknown)) {
+    report.errors.push(`${label}: ${relative} uses unknown placeholder {{${name}}}`);
+  }
+  if (rendered.malformed) {
+    report.errors.push(`${label}: ${relative} has a stray "{{" or "}}"`);
+  }
+  const length = countGraphemes(rendered.text);
+  if (length > SYSTEM_PROMPT_MAX_CHARS) {
+    report.errors.push(
+      `${label}: ${relative} renders to ${length} characters; the limit is ${SYSTEM_PROMPT_MAX_CHARS}`,
+    );
+  }
+  if (file.text.includes(config.brand.name)) {
+    report.warnings.push(
+      `${label}: ${relative} contains the brand name; write {{brand.name}} so copies need no prompt edits`,
+    );
+  }
+}
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);

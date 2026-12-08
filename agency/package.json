@@ -1,0 +1,22 @@
+{
+  "name": "@orvix-ai-crm/agency",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Orvix Systems agency brand (the outer brand layer, ADR-0012).",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@orvix-ai-crm/config": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

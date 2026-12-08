@@ -1,6 +1,55 @@
 {
   "$schema": "./node_modules/turbo/schema.json",
   "ui": "stream",
+  "boundaries": {
+    "tags": {
+      "core": {
+        "dependencies": {
+          "allow": []
+        }
+      },
+      "contracts": {
+        "dependencies": {
+          "allow": []
+        }
+      },
+      "config": {
+        "dependencies": {
+          "allow": ["contracts"]
+        }
+      },
+      "db": {
+        "dependencies": {
+          "allow": ["contracts", "core"]
+        }
+      },
+      "ai": {
+        "dependencies": {
+          "allow": ["db", "contracts", "config", "core"]
+        }
+      },
+      "evals": {
+        "dependencies": {
+          "allow": ["ai", "db", "contracts", "config", "core"]
+        }
+      },
+      "platform": {
+        "dependencies": {
+          "allow": ["ai", "db", "contracts", "config", "ui", "core"]
+        }
+      },
+      "vertical": {
+        "dependencies": {
+          "allow": ["config", "contracts"]
+        }
+      },
+      "agency": {
+        "dependencies": {
+          "allow": ["config", "contracts"]
+        }
+      }
+    }
+  },
   "tasks": {
     "build": {
       "dependsOn": ["^build"],

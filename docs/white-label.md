@@ -4,26 +4,95 @@
 
 ## What a vertical is
 
-Each vertical is one folder, `verticals/<key>/`, validated against `VerticalConfig` (`packages/config`):
+Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@orvix-ai-crm/vertical-<key>`. It's validated against `VerticalConfig` (`packages/config`, ADR-0013).
 
 | File | Purpose |
 |---|---|
-| `brand.ts` | name, logo (mark + wordmark), three seed colours (`primary`, `secondary`, `tint`, optional `primaryDark`), roundness, heading style. Tokens are generated and contrast-checked at build time (ADR-0012, `docs/design-system.md`) |
-| `copy.ts` | hero, 3 value props, FAQ, CTA (length-limited) |
-| `terminology.ts` | lead / booking / resource / catalogItem labels (e.g. Buyer / Viewing / Agent / Property) |
-| `services.ts` | bookable services: duration, buffer, price |
-| `booking-rules.ts` | timezone, slot step, lead time, horizon, resources, weekly hours, holidays |
-| `catalog.ts` | catalog categories, attribute Zod schema, card and filter fields |
-| `qualification.ts` | Zod schema for lead extraction; also drives the CRM card fields |
-| `prompts/system.md` | persona, scope, escalation, out-of-scope topics |
-| `seed/` | `docs/*.md`, `catalog.json`, `leads.json`, `bookings.json` (all synthetic) |
-| `evals/cases.yaml` | vertical-specific eval cases |
+| `package.json`, `tsconfig.json`, `turbo.json` | Workspace package (depends on `@orvix-ai-crm/config`; boundary tag `vertical`) |
+| `index.ts` | `export default defineVertical({ key, locale, currency, … })`, assembling the files below |
+| `index.test.ts` | Runs the full validation in `turbo run test`, so CI checks every vertical on every push |
+| `brand.ts` | Name; logo (`mark` SVG, optional `tile`, text `wordmark` that spells the name); three seed colours (`primary`, `secondary`, `tint`, optional `primaryDark`); roundness; heading style. Tokens are generated and contrast-checked at build time (ADR-0012, `docs/design-system.md`) |
+| `assets/mark.svg` | The logo mark: `aria-hidden`, no text, no scripts or external links (checked) |
+| `copy.ts` | Hero, 3–4 value props, 3–8 FAQs, CTA (length-limited) |
+| `terminology.ts` | `terminology`: lead / booking / resource / catalogItem labels with the locale's plural forms (for example Buyer / Showing / Agent / Property). `pipeline`: labels for the five fixed lead stages |
+| `services.ts` | Bookable services: duration, buffer, price in minor units of `currency` |
+| `booking-rules.ts` | Time zone, slot step, lead time, horizon, weekly hours (`mon`…`sun`), resources, holidays |
+| `catalog.ts` | Categories, attribute field list, card fields, filter fields |
+| `qualification.ts` | Field list for lead extraction; also drives the CRM card fields |
+| `agent.ts` | Persona, AI disclosure, escalation message, out-of-scope topics, prompt path |
+| `prompts/system.md` | Persona, scope, policy. Uses placeholders such as `{{brand.name}}` instead of literals |
+| `seed/` | `docs/*.md`, `catalog.json`, `leads.json`, `bookings.json` (all synthetic; step 1.4) |
+| `evals/cases.yaml` | Vertical-specific eval cases (Phase 3) |
+
+**The agency layer** (Orvix Systems) lives in `agency/` (`@orvix-ai-crm/agency`): `{ locale, brand }` today, with landing copy added in 1.7. A fork that resells under its own name swaps that folder.
+
+## Markets (owner, 2026-12-08)
+
+- **Agency:** globally neutral, US English spelling.
+- **Real estate (flagship):** US market (`en-US`, USD, `America/New_York`, sq ft); the fictional brand **Cairnfield Realty**, always badged "Demo".
+- **Second demo vertical (clinic, 4.5):** a European or UK locale (£ or €, a European time zone). Switching verticals on the landing page then shows multi-region, multi-currency white-labeling.
+
+## What `pnpm white-label:validate <key>` checks
+
+Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage error. `<key>` must be a slug before it's used as a path.
+
+- **Structure:**
+  - Every object is strict: unknown keys and typos fail.
+  - `key` matches the folder name and the package name.
+  - There are no schema defaults, so the config file is exactly what runs.
+- **Brand:**
+  - Seeds are opaque `#RRGGBB` only.
+  - `roundness` is 0–1.
+  - The wordmark spells `brand.name` (WCAG 2.5.3).
+  - **Logo SVGs:**
+    - inside the folder (real path checked), ≤ 8 KB, with a `viewBox`
+    - no `<script>`, `<style>`, `foreignObject`, event handlers, external links, `data:` or `javascript:` URLs, animation, or text
+- **Copy (design-system §12):**
+
+  | Field | Limit |
+  |---|---|
+  | Hero headline | ≤ 8 words and ≤ 60 characters |
+  | Subhead | ≤ 160 |
+  | Eyebrow | ≤ 32 |
+  | Value props | 3–4: title ≤ 32, body ≤ 90 |
+  | FAQs | 3–8: question ≤ 80, answer ≤ 280 |
+  | CTA headline | ≤ 8 words |
+  | Buttons | ≤ 3 words and ≤ 24 characters |
+
+  - Characters are graphemes; words come from `Intl.Segmenter` in the vertical's locale.
+  - Text must be NFC and trimmed, with no double spaces, line breaks, bidi controls or emoji.
+  - Hype words and "!" are **warnings**.
+- **Locale:**
+  - `locale` is a canonical BCP 47 tag; direction (LTR or RTL) is derived from its script.
+  - Terminology has exactly the plural forms the locale uses.
+  - `currency` is a known ISO 4217 code.
+- **Booking:**
+  - **Time zone:** `UTC` or an IANA Area/Location name (no `EST` or `+05:00`).
+  - **Weekly hours:**
+    - all seven days are required; `[]` means closed
+    - times are `HH:MM`, in order, with a break between intervals and nothing past midnight
+  - **Steps and ranges:**
+    - the slot step divides an hour
+    - durations are multiples of 5
+    - the horizon is ≤ 60 days, and the lead time is shorter than the horizon
+  - **Holidays:** `YYYY-MM-DD` or recurring `MM-DD`, real dates only.
+  - Every resource offers real services, and every service has a resource with opening hours.
+- **Fields:**
+  - Keys are camelCase and unique, and never a fixed `catalog_items` or `leads` column (`price`, `email`, `budget`, …).
+  - Enum options are unique.
+  - Card and filter fields exist, and filters are numeric, enum or boolean (or `price`).
+  - Qualification fields are always nullable (no `optional`).
+- **Agent:**
+  - `disclosure` is required.
+  - `system.md` exists in the folder, uses only allow-listed placeholders, and renders to ≤ 6,000 characters.
+  - A literal brand name in the prompt is a warning.
+- **Paths:** seed and eval paths are relative and inside the folder. File existence is checked once 1.4 and Phase 3 create them.
 
 ## New vertical process (`/white-label`)
 
-1. `pnpm white-label new <key> --from real-estate` copies the folder and renames the keys.
-2. Edit brand, copy, terminology, services, rules, catalog, qualification, prompt, and seed data.
-3. `pnpm white-label:validate <key>`: Zod validation of the config, and fixtures checked against the contracts.
+1. `pnpm white-label new <key> --from real-estate` copies the folder and renames the keys, including the package name.
+2. Edit brand, copy, terminology, services, rules, catalog, qualification, agent, prompt, and seed data.
+3. `pnpm white-label:validate <key>`: the checks above, plus fixtures checked against the contracts (from 1.4).
 4. `pnpm seed --vertical <key> --reset --embed`.
 5. `pnpm evals --mode=live --cases=<key>`. Record replays.
 6. `/visual-preview`, then owner review.

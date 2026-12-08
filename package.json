@@ -10,9 +10,11 @@
     "format": "biome check --write .",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "verify": "biome check . && turbo run typecheck test",
+    "boundaries": "turbo boundaries",
+    "verify": "biome check . && turbo boundaries && turbo run typecheck test",
     "verify:fast": "turbo run typecheck test --affected",
     "check:bundle": "turbo run check:bundle",
+    "white-label:validate": "pnpm --filter @orvix-ai-crm/config run white-label:validate",
     "deploy:platform": "pnpm --filter @orvix-ai-crm/platform run deploy"
   },
   "devDependencies": {

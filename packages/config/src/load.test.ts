@@ -1,0 +1,239 @@
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validVertical } from "./__fixtures__/vertical";
+import { formatPath, listVerticals, validateAgency, validateVertical } from "./load";
+import { run, USAGE } from "./validate-cli";
+
+const MARK =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24"/></svg>';
+const PROMPT = "You are {{agent.persona}} for {{brand.name}}.\n";
+const TEMP_PREFIX = "orvix-config-test-";
+
+let root: string;
+let verticalsDir: string;
+
+beforeAll(async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), TEMP_PREFIX));
+  verticalsDir = path.join(root, "verticals");
+});
+
+afterAll(async () => {
+  // Only ever removes the folder this suite created.
+  if (path.basename(root).startsWith(TEMP_PREFIX)) await rm(root, { recursive: true, force: true });
+});
+
+interface Options {
+  config?: unknown;
+  files?: Record<string, string>;
+  packageName?: string;
+  index?: string;
+}
+
+/** Write a vertical folder under the temp `verticals/` and return its path. */
+async function writeVertical(key: string, options: Options = {}): Promise<string> {
+  const dir = path.join(verticalsDir, key);
+  const files: Record<string, string> = {
+    "assets/mark.svg": MARK,
+    "prompts/system.md": PROMPT,
+    "package.json": JSON.stringify({
+      name: options.packageName ?? `@orvix-ai-crm/vertical-${key}`,
+    }),
+    "index.ts":
+      options.index ??
+      `export default ${JSON.stringify(options.config ?? { ...validVertical(), key })};\n`,
+    ...options.files,
+  };
+  for (const [relative, content] of Object.entries(files)) {
+    await mkdir(path.dirname(path.join(dir, relative)), { recursive: true });
+    await writeFile(path.join(dir, relative), content);
+  }
+  return dir;
+}
+
+describe("validateVertical", () => {
+  it("passes a complete folder, importing index.ts", async () => {
+    const report = await validateVertical(await writeVertical("good-shop"));
+    expect(report).toEqual({ target: "verticals/good-shop", errors: [], warnings: [] });
+  });
+
+  it("requires the key to match the folder and package names", async () => {
+    const dir = await writeVertical("renamed-shop", {
+      config: validVertical(),
+      packageName: "@orvix-ai-crm/vertical-demo-shop",
+    });
+    const { errors } = await validateVertical(dir);
+    expect(errors).toEqual([
+      'package.json: name must be "@orvix-ai-crm/vertical-renamed-shop" (got "@orvix-ai-crm/vertical-demo-shop")',
+      'key: must match the folder name "renamed-shop" (got "demo-shop")',
+    ]);
+  });
+
+  it("reports schema issues with readable paths", async () => {
+    const config = { ...validVertical(), key: "bad-copy" };
+    config.copy.hero.headline = "one two three four five six seven eight nine";
+    const { errors } = await validateVertical(await writeVertical("bad-copy", { config }));
+    expect(errors).toEqual(["copy.hero.headline: must be at most 8 words (has 9)"]);
+  });
+
+  it("reports a missing default export and a module that fails to load", async () => {
+    const noDefault = await writeVertical("no-default", { index: "export const x = 1;\n" });
+    expect((await validateVertical(noDefault)).errors).toEqual([
+      "index.ts: must `export default` the config",
+    ]);
+    const broken = await writeVertical("broken-module", { index: "export default {;\n" });
+    expect((await validateVertical(broken)).errors[0]).toMatch(/^index\.ts: could not be loaded/);
+  });
+
+  it("checks logo files: present, small, safe and inside the folder", async () => {
+    const missing = await writeVertical("missing-mark");
+    await rm(path.join(missing, "assets/mark.svg"));
+    expect((await validateVertical(missing)).errors).toEqual([
+      'brand.logo.mark: "assets/mark.svg" not found',
+    ]);
+
+    const unsafe = await writeVertical("unsafe-mark", {
+      files: { "assets/mark.svg": MARK.replace("<path", '<path onclick="steal()"') },
+    });
+    expect((await validateVertical(unsafe)).errors).toEqual([
+      "brand.logo.mark: assets/mark.svg must not contain event-handler attributes",
+    ]);
+
+    const big = await writeVertical("big-mark", {
+      files: { "assets/mark.svg": MARK.replace("</svg>", `<!-- ${"x".repeat(9000)} --></svg>`) },
+    });
+    expect((await validateVertical(big)).errors[0]).toMatch(/is \d+ bytes; the limit is 8192$/);
+
+    const escaping = await writeVertical("escaping-mark");
+    const outside = path.join(root, "outside.svg");
+    await writeFile(outside, MARK);
+    await rm(path.join(escaping, "assets/mark.svg"));
+    await symlink(outside, path.join(escaping, "assets/mark.svg"));
+    expect((await validateVertical(escaping)).errors).toEqual([
+      'brand.logo.mark: "assets/mark.svg" resolves outside the folder',
+    ]);
+  });
+
+  it("checks the system prompt: placeholders, length and brand literals", async () => {
+    const unknown = await writeVertical("unknown-placeholder", {
+      files: { "prompts/system.md": "Hello {{brand.slogan}} and {{brand.name}\n" },
+    });
+    expect((await validateVertical(unknown)).errors).toEqual([
+      "agent.systemPromptPath: prompts/system.md uses unknown placeholder {{brand.slogan}}",
+      'agent.systemPromptPath: prompts/system.md has a stray "{{" or "}}"',
+    ]);
+
+    const long = await writeVertical("long-prompt", {
+      files: { "prompts/system.md": `${"word ".repeat(1200)}\n` },
+    });
+    expect((await validateVertical(long)).errors).toEqual([
+      "agent.systemPromptPath: prompts/system.md renders to 6001 characters; the limit is 6000",
+    ]);
+
+    const literal = await writeVertical("literal-brand", {
+      files: { "prompts/system.md": "You work for Test Studio.\n" },
+    });
+    const report = await validateVertical(literal);
+    expect(report.errors).toEqual([]);
+    expect(report.warnings).toEqual([
+      "agent.systemPromptPath: prompts/system.md contains the brand name; write {{brand.name}} so copies need no prompt edits",
+    ]);
+  });
+
+  it("turns voice problems into warnings, not errors", async () => {
+    const config = { ...validVertical(), key: "hype-shop" };
+    config.copy.hero.subhead = "A seamless way to book!";
+    const report = await validateVertical(await writeVertical("hype-shop", { config }));
+    expect(report.errors).toEqual([]);
+    expect(report.warnings).toEqual([
+      "copy.hero.subhead: hype word: seamless",
+      "copy.hero.subhead: exclamation mark (voice: calm, plain)",
+    ]);
+  });
+});
+
+describe("validateAgency", () => {
+  it("validates brand-only config and its logo files", async () => {
+    const dir = path.join(root, "agency");
+    await mkdir(path.join(dir, "assets"), { recursive: true });
+    await writeFile(path.join(dir, "assets/mark.svg"), MARK);
+    await writeFile(
+      path.join(dir, "package.json"),
+      JSON.stringify({ name: "@orvix-ai-crm/agency" }),
+    );
+    const brand = validVertical().brand;
+    expect(await validateAgency(dir, { locale: "en-US", brand })).toEqual({
+      target: "agency",
+      errors: [],
+      warnings: [],
+    });
+    expect((await validateAgency(dir, { locale: "en-US", brand, copy: {} })).errors).toEqual([
+      '(root): Unrecognized key: "copy"',
+    ]);
+  });
+});
+
+describe("white-label:validate CLI", () => {
+  const capture = () => {
+    const lines: string[] = [];
+    return { lines, io: { out: (l: string) => lines.push(l), err: (l: string) => lines.push(l) } };
+  };
+
+  it("exits 0 for a valid vertical and 1 for an invalid one", async () => {
+    await writeVertical("cli-good");
+    const config = { ...validVertical(), key: "cli-bad" };
+    config.brand.tokens.primary = "#abc";
+    await writeVertical("cli-bad", { config });
+
+    const good = capture();
+    expect(await run(["cli-good"], verticalsDir, good.io)).toBe(0);
+    expect(good.lines).toEqual(["✔ verticals/cli-good: valid (0 warning(s))"]);
+
+    const bad = capture();
+    expect(await run(["cli-bad"], verticalsDir, bad.io)).toBe(1);
+    expect(bad.lines).toEqual([
+      "  error    brand.tokens.primary: must be an opaque #RRGGBB colour (no #RGB shorthand, alpha, or rgb()/oklch())",
+      "✖ verticals/cli-bad: 1 error(s), 0 warning(s)",
+    ]);
+  });
+
+  it.each([
+    ["no argument", []],
+    ["two arguments", ["a", "b"]],
+    ["--help", ["--help"]],
+    ["a path instead of a key", ["../.."]],
+    ["an unknown vertical", ["no-such-vertical"]],
+  ])("exits 2 for %s", async (_name, argv) => {
+    const { io, lines } = capture();
+    expect(await run(argv, verticalsDir, io)).toBe(2);
+    expect(lines.join("\n")).toMatch(/Usage|No vertical/);
+  });
+
+  it("lists only slug-named folders", async () => {
+    await mkdir(path.join(verticalsDir, "Not A Key"), { recursive: true });
+    const keys = await listVerticals(verticalsDir);
+    expect(keys).toContain("cli-good");
+    expect(keys).not.toContain("Not A Key");
+  });
+
+  it("sets the process exit code when run as a program", () => {
+    const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const tsx = path.join(packageDir, "node_modules/.bin/tsx");
+    const result = spawnSync(tsx, ["src/validate-cli.ts", "../.."], {
+      cwd: packageDir,
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(USAGE);
+  });
+});
+
+describe("formatPath", () => {
+  it("formats nested paths", () => {
+    expect(formatPath(["copy", "valueProps", 1, "title"])).toBe("copy.valueProps[1].title");
+    expect(formatPath([])).toBe("(root)");
+  });
+});
