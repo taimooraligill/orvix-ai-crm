@@ -254,8 +254,16 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Shell rules:**
   - Below a 1680 px viewport, only one auxiliary panel is open at a time.
   - Esc closes the focused panel.
-  - Ctrl or ⌘ K opens the command menu; Ctrl or ⌘ J opens the assistant. Windows and Linux browsers may reserve Ctrl+J, but the button always works; 1.6 decides whether to add an Alt+J fallback.
+  - Ctrl or ⌘ K opens the command menu; Ctrl or ⌘ J opens the assistant. Windows and Linux browsers may reserve Ctrl+J, so **Alt+J** also works there (owner, 1.6; not on macOS, where Option+J types a character). Hints show the platform's keys, and the button always works. No single-key shortcuts.
   - Panel state is deep-linkable (`?panel=ai|appearance|none`) and applied without animation on load.
+- **Breakpoints and mobile (owner, 1.6; ADR-0017):**
+  - ≥ 1280 px: the rail is expanded; 768–1279 px: collapsed to 72 px by default (the user's choice is remembered).
+  - < 768 px: a compact top bar (mark, page title, search, assistant) and a bottom **floating action dock** with four destinations plus **More**, which opens a `start`-side sheet with the rest of the rail; panels open as sheets.
+  - The page scrolls as a whole (the rail is sticky), so scroll restoration stays reliable.
+- **Page header:** breadcrumb, the page `<h1>` (focused after each navigation, with a polite announcement), a per-page actions slot, and the Demo chip or sandbox timer. "Skip to main content" is the first Tab stop; `<main>` carries `data-view` (glow budget).
+- **Appearance sheet (owner, 1.6):** mode, surfaces, motion, density and text size. Brand, palette, heading, roundness and glow controls remain the deferred customizer (§13).
+- **Route changes** fade the main region in (opacity, `--d2`), with no motion under reduced motion; no View Transition (§10).
+- **Brand scopes:** the workspace (rail included) takes the session's vertical brand; the rail's footer link back to Orvix Systems sits in a nested `agency` scope.
 
 ### Navigation
 - **Sliding glass switcher** (segmented):
@@ -300,7 +308,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Stepper:** the value rolls in the direction pressed (old value out to −100%, new value in from +100%). At a limit it nudges 5 px instead.
 - **Skeleton:** shimmer over 1.6 s; static with reduced motion.
 - **Toast:** a glass capsule at the bottom centre that rises on `--spring` and stays 3.6 s. Role: `status`.
-- **Command menu:** a glass dialog with a combobox and listbox; arrows, Enter and Esc.
+- **Command menu:** a glass dialog with a combobox and listbox; arrows, Enter and Esc. Built in 1.6 from Base UI `Dialog` + `Autocomplete` (ADR-0017); grouped navigation and actions, record search from 1.9–1.10; focus returns where it was.
 - **Status capsules:** glossy success, danger and Replay; a pulsing live dot; a dashed "Demo" chip for sample rows.
 
 ### Primitives shipped in 1.5b (`packages/ui`, Base UI 1.9.0)
