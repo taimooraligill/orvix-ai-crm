@@ -2,6 +2,7 @@ import agency from "@orvix-ai-crm/agency";
 import agencyMark from "@orvix-ai-crm/agency/assets/mark.svg?raw";
 import agencyTile from "@orvix-ai-crm/agency/assets/tile.svg?raw";
 import { type BrandSeeds, PRESETS } from "@orvix-ai-crm/core";
+import type { LogoBrand } from "@orvix-ai-crm/ui";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
 import realEstateMark from "@orvix-ai-crm/vertical-real-estate/assets/mark.svg?raw";
 
@@ -67,3 +68,11 @@ export const AGENCY_SCOPE = SCOPES[0] as PreviewScope;
 export const AGENCY_TILE = agencyTile;
 export const scopeByKey = (key: string): PreviewScope =>
   SCOPES.find((s) => s.key === key) ?? AGENCY_SCOPE;
+
+/** The agency brand for `<Logo>` (mark, tile and text wordmark from config). */
+export const AGENCY_LOGO: LogoBrand = {
+  name: agency.brand.name,
+  mark: agencyMark,
+  tile: agencyTile,
+  wordmark: { lead: agency.brand.logo.wordmark.lead, trail: agency.brand.logo.wordmark.trail },
+};

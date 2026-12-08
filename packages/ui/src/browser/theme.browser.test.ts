@@ -1,7 +1,7 @@
 import "../test/entry.css";
 import { contrastRatio, generateBrandTheme, PRESETS, type TokenMap } from "@orvix-ai-crm/core";
 import axe from "axe-core";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { applyAppearance, setAppearance } from "../appearance/appearance";
 import { APPEARANCE_DEFAULTS, APPEARANCE_STORAGE_KEY } from "../appearance/preferences";
@@ -246,12 +246,16 @@ describe("rendered contrast (axe-core)", () => {
 });
 
 describe("appearance runtime", () => {
-  it("stores a change and applies it; cross-fades through a View Transition at full motion", async () => {
+  it("stores a change and applies it (instantly here: tests run in an iframe, which never cross-fades)", async () => {
+    const start = vi.spyOn(document, "startViewTransition");
     applyAppearance({ ...APPEARANCE_DEFAULTS });
     expect(html.getAttribute("data-mode")).toBe("dark");
     setAppearance({ mode: "light" });
     expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? "{}").mode).toBe("light");
     await expect.poll(() => html.getAttribute("data-mode")).toBe("light");
+    expect(window.self).not.toBe(window.top);
+    expect(start).not.toHaveBeenCalled();
+    start.mockRestore();
   });
 
   it("switches instantly (no transition) with reduced motion", () => {

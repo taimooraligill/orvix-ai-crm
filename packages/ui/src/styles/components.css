@@ -1,0 +1,298 @@
+/*
+ * Craft layer for the 1.5b primitives (design-system §9–11, ADR-0016): gloss stops, sheens, the
+ * Spotlight beam, the Solar/Lunar switch, the skeleton shimmer and hit areas. Logical properties
+ * only. Import after base.css. Recipes that take variants (`data-checked:btn-gloss`) are
+ * `@utility`; the rest live in `@layer components`, so utilities still win.
+ *
+ * Hit area (U1): at least 24 px, 44 px on a coarse pointer, without changing the visual size.
+ */
+@utility hit-area {
+  position: relative;
+  --hit: 24px;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: min(0px, calc(50% - var(--hit) / 2));
+  }
+  @media (pointer: coarse) {
+    --hit: 44px;
+  }
+}
+
+/* Capsules share the gloss recipe; each tone sets its three stops. */
+@utility btn-gloss {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--btn-mid);
+  background-image: linear-gradient(to bottom, var(--btn-top), var(--btn-mid) 55%, var(--btn-base));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.34),
+    inset 0 -1px 0 rgb(0 0 0 / 0.14),
+    0 1px 2px rgb(0 0 0 / 0.16);
+  /* The top-half sheen spans the whole capsule and fades out by 50%, so its corners follow the
+     capsule's (a half-height box would have tighter corners that poke out of the curve). */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: linear-gradient(to bottom, rgb(255 255 255 / 0.26), rgb(255 255 255 / 0) 50%);
+    pointer-events: none;
+  }
+  /* The underglow is opt-in (`glow`) and scaled by the ambient setting; one per view (§9). */
+  &[data-glow] {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.34),
+      inset 0 -1px 0 rgb(0 0 0 / 0.14),
+      0 12px 28px -6px
+      color-mix(in srgb, var(--glow-color) clamp(0%, calc(var(--glow) * 285%), 100%), transparent);
+  }
+}
+@utility btn-primary {
+  --btn-top: var(--primary-hi);
+  --btn-mid: var(--primary);
+  --btn-base: var(--primary-lo);
+  color: var(--primary-foreground);
+  @variant hover {
+    --btn-top: var(--primary-hover);
+    --btn-mid: var(--primary-hover);
+  }
+}
+@utility btn-danger {
+  --btn-top: color-mix(in oklab, var(--danger) 92%, white);
+  --btn-mid: var(--danger);
+  --btn-base: color-mix(in oklab, var(--danger) 82%, black);
+  color: #ffffff;
+  @variant hover {
+    --btn-top: color-mix(in oklab, var(--danger) 90%, black);
+    --btn-mid: color-mix(in oklab, var(--danger) 90%, black);
+  }
+}
+
+/* Smoked capsule (secondary action). */
+@utility btn-smoked {
+  color: var(--foreground);
+  background-color: #f4f6f9;
+  background-image: linear-gradient(to bottom, #ffffff, #eef1f5);
+  border: 1px solid rgb(20 24 33 / 0.11);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.9),
+    0 1px 2px rgb(20 24 33 / 0.08);
+  @variant hover {
+    background-image: linear-gradient(to bottom, #ffffff, #e6eaf0);
+  }
+  @variant dark {
+    background-color: #1d222c;
+    background-image: linear-gradient(to bottom, #262b37, #151922);
+    border-color: rgb(255 255 255 / 0.09);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      0 1px 2px rgb(0 0 0 / 0.4);
+    @variant hover {
+      background-image: linear-gradient(to bottom, #2d3341, #1a1f29);
+    }
+  }
+}
+
+/* Glossy status capsules: a sheen of at most 8% keeps white labels ≥ 4.5:1 at the top edge. */
+@utility status-gloss {
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0) 55%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    inset 0 -1px 0 rgb(0 0 0 / 0.12);
+}
+
+@layer components {
+  .live-dot {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 999px;
+    background-color: var(--live);
+  }
+  .live-dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: var(--live);
+    animation: orvix-live-pulse 1.8s var(--ease-standard) infinite;
+  }
+
+  /* Spotlight tabs (§11): a 2 px light bar on the active tab's top edge and a soft cone below. */
+  /* The list scrolls when it overflows; its top gutter keeps the bar's glow inside the clip. */
+  .spotlight-beam {
+    position: absolute;
+    inset-block: var(--spotlight-gutter, 0px) 0;
+    inset-inline-start: 0;
+    inline-size: var(--active-tab-width);
+    translate: var(--active-tab-left) 0;
+    pointer-events: none;
+    transition:
+      translate 465ms var(--ease-spring),
+      inline-size 465ms var(--ease-spring);
+  }
+  /* RTL by the `dir` attribute: Lightning CSS (the build) rewrites `:dir()` into `:lang()` lists. */
+  :where([dir="rtl"]) .spotlight-beam {
+    translate: calc(var(--active-tab-right) * -1) 0;
+  }
+  .spotlight-beam::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 18%;
+    block-size: 2px;
+    border-radius: 999px;
+    background-color: var(--link);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--link) 70%, transparent);
+  }
+  .spotlight-beam::after {
+    content: "";
+    position: absolute;
+    inset-block: 2px 0;
+    inset-inline: 0;
+    clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--link) 30%, transparent),
+      transparent
+    );
+    opacity: calc(0.35 + 0.65 * var(--glow));
+  }
+
+  /* Solar / Lunar theme switch (§11). */
+  .theme-switch {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    inline-size: 3.5rem;
+    block-size: 1.875rem;
+    border-radius: 999px;
+    border: 1px solid var(--input);
+    background-image: linear-gradient(to bottom, #8ecbf0, #d9eefa);
+    cursor: pointer;
+    transition: background-color var(--d3) var(--ease-standard);
+  }
+  .theme-switch[data-checked] {
+    background-image: linear-gradient(to bottom, #0b1330, #1d2a50);
+  }
+  .theme-switch-stars {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+    background:
+      radial-gradient(1px 1px at 22% 32%, #ffffff 98%, transparent),
+      radial-gradient(1.4px 1.4px at 38% 66%, #ffffff 98%, transparent),
+      radial-gradient(1px 1px at 52% 28%, #ffffff 98%, transparent);
+    transition: opacity var(--d3) var(--ease-standard);
+  }
+  .theme-switch[data-checked] .theme-switch-stars {
+    opacity: 0.9;
+  }
+  .theme-switch-knob {
+    position: absolute;
+    inset-block-start: 3px;
+    inset-inline-start: 3px;
+    inline-size: 1.375rem;
+    block-size: 1.375rem;
+    border-radius: 999px;
+    background-image: radial-gradient(circle at 35% 32%, #fff6cf, #ffc93c 55%, #f29a0b);
+    box-shadow:
+      0 0 0 3px rgb(255 205 90 / 0.28),
+      0 1px 3px rgb(0 0 0 / 0.25);
+    transition:
+      translate 685ms var(--ease-spring-soft),
+      box-shadow var(--d3) var(--ease-standard);
+  }
+  .theme-switch[data-checked] .theme-switch-knob {
+    translate: calc(3.5rem - 1.375rem - 8px) 0;
+    background-image: radial-gradient(circle at 38% 34%, #f8fafc, #cdd5e0 72%);
+    box-shadow:
+      0 0 10px 2px rgb(205 215 230 / 0.35),
+      inset -3px -2px 0 rgb(148 160 180 / 0.45);
+  }
+  :where([dir="rtl"]) .theme-switch[data-checked] .theme-switch-knob {
+    translate: calc((3.5rem - 1.375rem - 8px) * -1) 0;
+  }
+
+  /* Skeleton: a 1.6 s shimmer, static under reduced motion (it ends off-surface). */
+  .skeleton {
+    background-color: var(--neutral-3);
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--neutral-1) 55%, transparent),
+      transparent
+    );
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: orvix-shimmer 1.6s linear infinite;
+  }
+  :where([dir="rtl"]) .skeleton {
+    animation-direction: reverse;
+  }
+}
+
+@keyframes orvix-live-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes orvix-shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* Forced colours: system colours replace gloss, glass and decorative light. */
+@media (forced-colors: active) {
+  .btn-gloss,
+  .btn-smoked {
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid ButtonText;
+    box-shadow: none;
+  }
+  .btn-gloss::before,
+  .spotlight-beam::after,
+  .theme-switch-stars {
+    display: none;
+  }
+  .spotlight-beam::before {
+    background-color: Highlight;
+    box-shadow: none;
+  }
+  .theme-switch {
+    background: ButtonFace;
+    border-color: ButtonText;
+  }
+  .theme-switch-knob {
+    background: ButtonText;
+    box-shadow: none;
+  }
+  .skeleton {
+    background: GrayText;
+  }
+  /* Checked controls: system highlight colours (gloss utilities sit behind a variant). */
+  :is([data-slot="checkbox"], [data-slot="radio"], [data-slot="switch"])[data-checked],
+  [data-slot="checkbox"][data-indeterminate] {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
+}

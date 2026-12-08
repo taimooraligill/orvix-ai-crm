@@ -61,12 +61,14 @@
     text-wrap: pretty;
   }
   /* Focus (U1): an outline survives forced colours; the sidebar has its own fitted ring. */
-  :focus-visible {
+  :focus-visible,
+  [data-force-state~="focus"] {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
   [data-surface="sidebar"] :focus-visible,
-  [data-surface="sidebar"]:focus-visible {
+  [data-surface="sidebar"]:focus-visible,
+  [data-surface="sidebar"] [data-force-state~="focus"] {
     outline-color: var(--sidebar-ring);
   }
   ::selection {
@@ -174,7 +176,8 @@
   .ambient::before {
     display: none;
   }
-  :focus-visible {
+  :focus-visible,
+  [data-force-state~="focus"] {
     outline-color: Highlight;
   }
 }

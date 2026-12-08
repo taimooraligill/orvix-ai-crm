@@ -2,11 +2,16 @@ import "@orvix-ai-crm/ui/styles/fonts-compare.css";
 import "./preview.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { PrimitivesPage } from "./primitives-page";
 import { TokensPage } from "./tokens-page";
 
 /** `/__preview/*` (dev and `ORVIX_PREVIEW=1` builds only; ADR-0016 U6). 1.13 adds the gallery. */
 const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = {
   "/__preview/tokens": { title: "Tokens, theming and type (1.5a)", render: () => <TokensPage /> },
+  "/__preview/primitives": {
+    title: "Primitives and craft layer (1.5b)",
+    render: () => <PrimitivesPage />,
+  },
 };
 
 function PreviewIndex() {

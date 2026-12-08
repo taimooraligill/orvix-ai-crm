@@ -6,6 +6,30 @@
  */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
+/*
+ * Forced states (1.5b, owner): `data-force-state="hover"` / `"focus"` renders a hover or keyboard-
+ * focus state statically, for the preview gallery and the 1.14 visual baselines. The built-in
+ * `hover` keeps its `(hover: hover)` guard; one override here covers every component.
+ */
+@custom-variant hover {
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+  &[data-force-state~="hover"] {
+    @slot;
+  }
+}
+@custom-variant focus-visible {
+  &:focus-visible {
+    @slot;
+  }
+  &[data-force-state~="focus"] {
+    @slot;
+  }
+}
+
 @theme {
   --color-*: initial;
   --color-white: #ffffff;

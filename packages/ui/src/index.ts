@@ -25,6 +25,111 @@ export {
   type ResolvedMode,
   resolveMode,
 } from "./appearance/preferences";
+// Primitives and craft layer (1.5b; ADR-0016). Base UI underneath, styled to the tokens.
+export { AmbientLight, type AmbientLightProps } from "./components/ambient-light";
+export { Avatar, type AvatarProps } from "./components/avatar";
+export {
+  Button,
+  type ButtonProps,
+  type ButtonVariant,
+  buttonVariants,
+  IconButton,
+  type IconButtonProps,
+} from "./components/button";
+export {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "./components/card";
+export { Checkbox } from "./components/checkbox";
+export {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  type DialogContentProps,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "./components/dialog";
+export {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Input,
+  Textarea,
+  type TextareaProps,
+} from "./components/field";
+export { Kbd, KbdGroup } from "./components/kbd";
+export { Logo, type LogoBrand, type LogoProps } from "./components/logo";
+export {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  type MenuItemProps,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "./components/menu";
+export {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "./components/popover";
+export { Radio, RadioGroup } from "./components/radio";
+export {
+  Segmented,
+  type SegmentedOption,
+  type SegmentedProps,
+} from "./components/segmented";
+export {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectGroupLabel,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "./components/select";
+export { Separator } from "./components/separator";
+export {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  type SheetContentProps,
+  SheetDescription,
+  SheetHeader,
+  type SheetSide,
+  SheetTitle,
+  SheetTrigger,
+} from "./components/sheet";
+export { Skeleton } from "./components/skeleton";
+export { LiveDot, StatusBadge, type StatusBadgeProps, type StatusTone } from "./components/status";
+export { Switch } from "./components/switch";
+export { Tabs, TabsList, TabsPanel, TabsTab } from "./components/tabs";
+export { ThemeSwitch, type ThemeSwitchProps } from "./components/theme-switch";
+export {
+  createToastManager,
+  TOAST_TIMEOUT_MS,
+  Toaster,
+  ToastProvider,
+  useToast,
+} from "./components/toast";
+export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/tooltip";
 export {
   FALLBACK_REFERENCE,
   type FallbackOverrides,
@@ -35,6 +140,10 @@ export {
   fallbackOverrides,
   PRELOAD_FONT_STEMS,
 } from "./fonts/fonts";
+export { cn } from "./lib/cn";
+export { GLOW_LIMIT, glowCounts, glowViewOf, glowViolations } from "./lib/glow";
+export { initials, type MonogramTone, monogramTone } from "./lib/monogram";
+export { BrandScope, type BrandScopeProps, usePortalContainer } from "./lib/scope";
 export {
   HEADING_TOKENS,
   type HeadingStyle,

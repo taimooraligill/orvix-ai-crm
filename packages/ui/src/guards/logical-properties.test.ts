@@ -22,9 +22,14 @@ const TAILWIND = new RegExp(
   ].join("|"),
   "g",
 );
-/** CSS declarations with a physical side. */
+/**
+ * CSS declarations with a physical side, and `:dir()`: Lightning CSS (Tailwind's build step)
+ * rewrites `:dir(rtl)` into a `:lang(ar, he, …)` list that ignores the `dir` attribute (found in
+ * 1.5b), so RTL rules select `[dir="rtl"]` ancestors instead.
+ */
 const CSS = new RegExp(
   [
+    String.raw`:dir\(`,
     String.raw`(?:margin|padding|border|scroll-margin|scroll-padding)-(?:left|right)\b`,
     "border-(?:top|bottom)-(?:left|right)-radius",
     String.raw`(?<![\w-])(?:left|right)\s*:`,
@@ -66,6 +71,7 @@ describe("logical-properties guard", () => {
         "css",
       ),
     ).toEqual(["margin-left", "left:", "text-align: right", "border-top-left-radius"]);
+    expect(violations(".beam:dir(rtl) { translate: 0 }", "css")).toEqual([":dir("]);
     expect(
       violations(
         '<div className="ms-2 pe-4 start-0 text-start rounded-s-lg border-s inset-x-0">',

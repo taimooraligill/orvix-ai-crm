@@ -7,7 +7,11 @@
 @import "@orvix-ai-crm/ui/styles/theme.css";
 @import "@orvix-ai-crm/ui/styles/base.css";
 @import "@orvix-ai-crm/ui/styles/motion.css";
+@import "@orvix-ai-crm/ui/styles/components.css";
 
 @source "./";
 @source not "./preview";
 @source "../../../../packages/ui/src";
+@source not "../../../../packages/ui/src/browser";
+@source not "../../../../packages/ui/src/test";
+@source not "../../../../packages/ui/src/**/*.test.ts";

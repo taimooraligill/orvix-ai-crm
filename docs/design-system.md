@@ -2,7 +2,7 @@
 
 > **Status:** direction locked in step 1.1 (owner sign-off, 2026-12-08). Decisions: ADR-0012.
 > - **Source of truth:** the values below. They were measured from the step 1.1 preview, which was local only, served from `/tmp/orvix-previews/step-1-1` on `127.0.0.1` and is not in the repo.
-> - **1.5a builds the real token generator** in `packages/core` (revision 1.5 of ADR-0012: 12-step scales, ring tokens) and the CSS pipeline; **1.5b** builds the components in `packages/ui` (ADR-0016).
+> - **1.5a built the token generator** in `packages/core` (revision 1.5 of ADR-0012: 12-step scales, ring tokens) and the CSS pipeline; **1.5b built the primitives and craft layer** in `packages/ui` (ADR-0016, "1.5b additions"; owner sign-off 2026-12-09).
 
 ## 1. Principles
 
@@ -73,6 +73,7 @@ The ink is `currentColor`. The node uses the brand's link colour (`--link`: Lago
 - The six named presets (Lagoon, Navy, Cobalt, Brass & Pine, Harbour, Terracotta) are scopes only in preview builds; production emits `agency` and the configured verticals.
 - Tailwind utilities must read the variable where it's used (the shadcn `@theme inline` pattern) so nested scopes work. 1.5 proves this with a test.
 - **Hard-coded brand guard (U7):** a test fails if a brand name or brand colour literal appears in components outside the brand config.
+- **Overlays keep the scope (1.5b):** a nested brand is opened with `<BrandScope preset dir>`, which also owns a body-level portal host carrying the same `data-preset` and `dir`. Dialogs, sheets, popovers, menus, selects, tooltips and toasts opened inside render there, so they keep the client brand and direction (a browser test checks every overlay in both modes).
 
 ## 4. Colour model: three seeds per brand
 
@@ -220,7 +221,8 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 - **Motion is pure CSS** (`linear()` is Baseline since 2023-12) plus small Web Animations calls for FLIP card moves and particles. No motion library.
 - **Only transform and opacity move**, except the shell's panel widths (three elements).
-- **Theme changes** cross-fade for 420 ms through a same-document View Transition (1.5, U3); instant under reduced motion or without the API. Nothing animates on first load.
+- **Theme changes** cross-fade for 420 ms through a same-document View Transition (1.5, U3); instant under reduced motion, without the API, or inside an iframe (1.5b: Chromium 159 crashed the renderer when an iframe started one alongside a CSS transition). Nothing animates on first load.
+- **Enter and exit** use Base UI's `data-starting-style` / `data-ending-style` with CSS transitions (popups on `--spring`, dialogs and sheets on `--spring-soft`, exits on `--ease` at `--d1`–`--d3`).
 - **Reduced motion:**
   - Applies under `prefers-reduced-motion` and the user's "Reduced" setting.
   - Transitions collapse to 1 ms, loops stop and particles are skipped.
@@ -301,6 +303,13 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Command menu:** a glass dialog with a combobox and listbox; arrows, Enter and Esc.
 - **Status capsules:** glossy success, danger and Replay; a pulsing live dot; a dashed "Demo" chip for sample rows.
 
+### Primitives shipped in 1.5b (`packages/ui`, Base UI 1.9.0)
+- **Base:** Button (primary capsule with opt-in `glow`, smoked, ghost, link, danger, icon via `IconButton`, `loading` that stays focusable and `aria-busy`), `StatusBadge` (success, danger, warning, Replay, dashed Demo, live, neutral), Card, Field (label, help, error), Input, Textarea, Checkbox, Switch, Radio, Select.
+- **Craft:** Spotlight Tabs (scroll sideways when they overflow), the sliding glass switcher (`Segmented`), Tooltip, Popover, Dialog, Sheet (`end`, `start`, `bottom`; logical), Menu, Toast (`ToastProvider`, `Toaster`, `useToast`), Skeleton, Separator, monogram Avatar, Kbd, the Solar / Lunar `ThemeSwitch`, Logo (mark, lockup, tile; SVGs from brand config), `AmbientLight`.
+- **Targets:** marks stay 18 px and get a 24 px hit area (44 px on touch); buttons, fields, tabs and segments grow to 44 px on touch. Heights scale with density and never drop under 24 px.
+- **RTL:** logical properties only; RTL-specific rules select `[dir="rtl"]` ancestors, never `:dir()` (the build rewrites it into `:lang()` lists; the guard test bans it).
+- Deferred to their steps: command menu (1.6), approval ring (1.8), board and table (1.9), hold-to-confirm, upload and stepper (1.10–1.11).
+
 ## 12. Voice, tone and copy limits
 
 - **Voice:** calm, plain and specific. Write as "we", the firm. No hype words, no emoji, no idioms that don't translate.
@@ -357,3 +366,5 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 4. The owner signs off in `docs/design-signoff.md` (date, commit SHA, notes).
 
 States are registered in a single state registry, which drives both the `/__preview` gallery and the Playwright matrix. A test asserts that the counts match.
+
+**Forced states (owner, 1.5b):** `data-force-state="hover"` or `"focus"` on a control renders its hover or keyboard-focus style statically (the `hover` and `focus-visible` variants and the base ring honour it), so galleries and baselines need no pointer or focus tricks.

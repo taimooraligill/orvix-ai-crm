@@ -770,12 +770,17 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
       - 7 negative probes failed as designed and were reverted byte for byte.
       - Gate page: 0 external requests, 0 console errors, CLS 0, axe 0 serious or critical in 16 runs.
 
-- [ ] **1.5b Primitives and craft layer**
+- [x] **1.5b Primitives and craft layer**
   - **Includes:** shadcn on Base UI, restyled to tokens and logical properties: Button (primary capsule, smoked, ghost, link, danger, icon, loading), status capsules (success, danger, warning, Replay, Demo, live dot), Card, Field, Input, Textarea, Checkbox, Switch, Radio, Select, Spotlight Tabs, the sliding glass switcher, Tooltip, Popover, Dialog, Sheet, Menu, Toast, Skeleton, Separator, monogram Avatar, Kbd, the Solar/Lunar theme switch, Logo, AmbientLight. Deferred to their steps: command menu (1.6), approval ring (1.8), board and table (1.9), hold-to-confirm, upload and stepper (1.10–1.11).
   - **Tests:** axe 0 serious or critical for every primitive across presets × modes; keyboard behaviour; the glow budget (at most one glowing action per view); target sizes ≥ 24 px (44 px on touch).
   - **Gate:** `/tmp/orvix-previews/step-1-5b/` on `127.0.0.1`: every primitive in every state, a keyboard focus tour, spring demos.
   - **Verify:** `pnpm verify && pnpm check:bundle`.
   - **Done when:** the owner signs off the gate.
+  - **Owner decisions (2026-12-09; ADR-0016 "1.5b additions"):** static hover and focus states through `data-force-state` (for the gallery and the 1.14 baselines); at the gate, signed off and **accepted the Select focus-guard axe finding** as Base UI's intended focus management, with `aria-hidden-focus` kept active everywhere else (a test allows it only on `[data-base-ui-focus-guard]` while a Select is open).
+  - **Result (2026-12-09): PASS.**
+    - **Built:** `packages/ui/src/components/` (the 25 primitives listed above), `lib/` (`cn()` taught our theme, `BrandScope` with per-scope portal hosts, glow budget, monograms), `styles/components.css` (gloss, smoked, hit-area utilities; Spotlight beam, Solar / Lunar switch, skeleton), forced-state variants in `theme.css`; browser tests for primitives, overlays and craft; `apps/platform` `/__preview/primitives` (deep links `?workspace=&dir=&density=`).
+    - **Implementation choices:** the pinned CLI only printed the Base UI sources into `/tmp` (nothing installed in the repo); Sheet is a Base UI Dialog with logical sides; the Toaster keeps the dismiss button out of the tab order while Base UI hides it; the appearance runtime cross-fades only top-level (a Chromium 159 iframe crash); RTL rules use `[dir="rtl"]` because the build rewrites `:dir()`; `lucide-react` 1.88.0 (2-day rule) also in the platform.
+    - **Verify:** `pnpm verify` 21/21 (ui 129: node 40, browser 89); `pnpm check:bundle` 9/9 PASS (client CSS 12.36 KiB, initial JS 67.13 KiB, Worker unchanged); `white-label:validate` and `fixtures:validate` valid; 5 negative probes failed as designed. Gate page: 0 external requests, 0 console errors, CLS 0, axe 0 serious or critical apart from the accepted Select guards, glow ≤ 1 per view.
 
 - [ ] **1.6 App shell and routing**
   - **Goal:** TanStack Router; public layout and admin layout (sidebar on desktop, bottom nav on mobile); MSW boots in dev and preview.

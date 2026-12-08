@@ -43,6 +43,19 @@ function motionAllowed(appearance: Appearance): boolean {
   return appearance.motion === "full" && !window.matchMedia(REDUCED_MOTION_QUERY).matches;
 }
 
+/**
+ * Cross-fades run only in a top-level document. Found in 1.5b: in Chromium 159 a View Transition
+ * started inside an iframe while a CSS transition starts (a switch knob) crashes the renderer
+ * (5 of 5 runs; 0 of 5 at top level), so an embedded widget switches instantly instead.
+ */
+function topLevel(): boolean {
+  try {
+    return window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
 /** Keeps `<meta name="theme-color">` equal to the painted canvas (mobile browser chrome). */
 function syncThemeColor(): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -52,7 +65,8 @@ function syncThemeColor(): void {
 
 /**
  * Sets the attributes for `appearance`. With `animate`, a mode change cross-fades through a View
- * Transition when motion is allowed and the API exists; otherwise it switches instantly.
+ * Transition when motion is allowed, the document is top-level and the API exists; otherwise it
+ * switches instantly.
  */
 export function applyAppearance(appearance: Appearance, { animate = false } = {}): void {
   const root = document.documentElement;
@@ -62,7 +76,13 @@ export function applyAppearance(appearance: Appearance, { animate = false } = {}
     for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
     syncThemeColor();
   };
-  if (animate && modeChanges && motionAllowed(appearance) && "startViewTransition" in document) {
+  if (
+    animate &&
+    modeChanges &&
+    motionAllowed(appearance) &&
+    topLevel() &&
+    "startViewTransition" in document
+  ) {
     document.startViewTransition(apply);
   } else {
     apply();
