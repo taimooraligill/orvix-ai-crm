@@ -22,6 +22,7 @@ Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@or
 | `agent.ts` | Persona, AI disclosure, escalation message, out-of-scope topics, prompt path |
 | `prompts/system.md` | Persona, scope, policy. Uses placeholders such as `{{brand.name}}` instead of literals |
 | `seed/` | `docs/*.md`, `catalog.json`, `leads.json`, `bookings.json`, `market-notes.md` (all synthetic; 1.4a). Rows use slug keys (IDs are derived), whole currency units and relative dates; contacts use `example.com` and 555-0100–0199 numbers (ADR-0015) |
+| `media/` | Self-hosted listing clips and posters (content-hashed, served at `/media/<key>/`), `clips.json` (clip sources, trims and credits; input to `pnpm media:build`) and `credits.json` (provenance of every hotlinked photo). Listing photos themselves are hotlinked, so they take 0 bytes here (1.4b) |
 | `evals/cases.yaml` | Vertical-specific eval cases (Phase 3) |
 
 **The agency layer** (Orvix Systems) lives in `agency/` (`@orvix-ai-crm/agency`): `{ locale, brand }` today, with landing copy added in 1.7. A fork that resells under its own name swaps that folder.
@@ -88,6 +89,12 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
   - A literal brand name in the prompt is a warning.
 - **Paths:** seed and eval paths are relative and inside the folder. Seed files are parsed, cross-checked and materialized at now and six anchor dates (1.4a); the eval cases file is checked from Phase 3.
 - **Team photos:** `booking.resources[].avatar` is optional (a consented photo inside `media/`, ≤ 64 KiB). Without it the UI draws a monogram from the name and brand tokens; demo verticals always use monograms.
+- **Listing media (1.4b):**
+  - Photos are hotlinked only from allow-listed hosts (`images.unsplash.com`, mirrored by the CSP), keep `ixid`, carry their intrinsic size and a credit, appear in `media/credits.json`, and aren't reused across listings.
+  - Only featured listings may carry a clip: 10–12 s, ≤ 4 MiB, with a bright mid-clip poster ≤ 300 KiB.
+  - Files in `media/` that the catalog doesn't reference fail validation.
+  - New clips: download the original to `~/orvix-archive/media-originals/`, add an entry to `media/clips.json` (source, SHA-256, trim, poster time, alt, credit), then run `pnpm media:build <key>`.
+  - Alt text is fair-housing scanned like the rest of the listing copy.
 
 ## New vertical process (`/white-label`)
 

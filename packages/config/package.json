@@ -12,7 +12,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "white-label:validate": "tsx src/validate-cli.ts",
-    "fixtures:validate": "tsx src/fixtures-cli.ts"
+    "fixtures:validate": "tsx src/fixtures-cli.ts",
+    "media:build": "tsx src/media-cli.ts"
   },
   "dependencies": {
     "@orvix-ai-crm/contracts": "workspace:*",

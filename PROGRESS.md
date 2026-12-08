@@ -6,11 +6,11 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 1 — Design system, contracts, and the visual preview gate (in progress). Phase 0 closed at gate 0.12 (2026-12-08; final CI run `47935503942` green on `bdd389f`).
-- **Last completed:** **1.4a Fixtures, contract and config revisions, MSW** (2026-12-08; PASS). Committed locally, **not pushed**.
-  - Contracts U1–U3 plus the owner's `credit` field (ADR-0014 revised); config `roleTitle`/`avatar` and rentals U4 (ADR-0013 revised); fixtures with UUIDv5 keys and relative time, the fair-housing scan and MSW 3 against the registry (new ADR-0015).
-  - Atlanta demo data: 24 listings, 30 leads, 5 Replay transcripts, 10 bookings, 2 exceptions, 8 config-grounded docs, `seed/market-notes.md`.
-- **Before that:** 1.3 Contracts, pushed as `34b1f73` (owner-approved); CI run `47975250795` green (job `verify` 40 s: Biome 120 files clean, `turbo boundaries` 70 files in 10 packages with no issues, turbo 21/21 with 10 cached; `pnpm check:bundle` passed at 23.18 / 9.01 KiB, startup median 9.8 ms on `ubuntu-latest`). 1.2 pushed as `9313470` (CI `47966593378`), 1.1 as `b6685d6` (CI `47957164895`). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for the owner to review the 1.4a commit and approve the push, then start **1.4b Portfolio media** (Unsplash photos hotlinked, Coverr clips self-hosted).
+- **Last completed:** **1.4b Portfolio media** (2026-12-08; PASS, owner signed off both local gates). Committed locally, **not pushed**.
+  - 74 hotlinked Unsplash photos (5/3/1, layout B: the farmhouse, the corner condo and the Midtown 2-bed apartment are featured) and 2 self-hosted Coverr clips (the farmhouse and the 2-bed apartment; the corner condo is a photo-only flagship, owner).
+  - Credit manifests (`media/credits.json`, `media/clips.json`), `checkMedia` in both validators, `pnpm media:build` (ADR-0015 revised).
+- **Before that:** 1.4a, pushed as `29ccd99` (owner-approved); CI run `48054263041` green (job `verify` 1 m 8 s: Biome 143 files clean, `turbo boundaries` 90 files in 10 packages clean, turbo 21/21 with 0 cached; `pnpm check:bundle` passed at 23.18 / 9.01 KiB, startup median 9.8 ms on `ubuntu-latest`; client JS 214.11 / 66.26 KiB gzip). 1.3 pushed as `34b1f73` (CI `47975250795`); 1.2 as `9313470` (CI `47966593378`); 1.1 as `b6685d6` (CI `47957164895`). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner to approve pushing the 1.4b commit to `origin/main`, then start **1.5 UI foundation**.
 
 ## 2. Completed Steps
 
@@ -34,7 +34,8 @@
 | 1.1 Design direction | 2026-12-08 | `b6685d6` (pushed; CI `47957164895` green) | Owner picked from the local preview (`/tmp/orvix-previews/step-1-1`, served on `127.0.0.1`, server stopped after review). Contrast gate re-run on the locked tokens: **197 checks, 0 failures** (6 palettes × 2 modes + status; tightest 4.60:1 on a 4.5 minimum, 3.48:1 on a 3.0 minimum). Scripted headless-Chrome preview test: 8/8 flows, 0 runtime errors, 0 external requests; preview JS+CSS about 13 KB gzip. `pnpm verify`: Biome clean, turbo 17/17. `git status` clean apart from this commit. | PASS |
 | 1.2 VerticalConfig schema and the real-estate config | 2026-12-08 | `9313470` (pushed; CI `47966593378` green) | `pnpm --filter @orvix-ai-crm/config test` → **151 passed** (93 one-rule rejection rows, property and fuzz tests, temp-folder file and CLI tests). `pnpm white-label:validate real-estate` → `✔ verticals/real-estate: valid (0 warning(s))`, exit 0. Real CLI exit **1** on a broken copy (bad seed + 12-word headline, both reported; files restored byte for byte); exit **2** on `../../etc`, no argument, unknown key (through `pnpm`). Agency 2/2, real-estate 3/3, contracts 3/3. `turbo boundaries`: 48 files in 10 packages, no issues; probe (undeclared import in `core` + relative import into `contracts/src`) → 2 issues, exit 1, reverted. `pnpm verify`: Biome 98 files clean, boundaries clean, turbo **21/21**. | PASS |
 | 1.3 Contracts | 2026-12-08 | `34b1f73` (pushed; CI `47975250795` green) | `pnpm --filter @orvix-ai-crm/contracts test` → **741 passed, 0 skipped** (contracts 527: every exported schema's valid examples round-trip through JSON unchanged, invalid ones fail at the expected path, unknown keys rejected, input = output JSON Schema; endpoints 158; tools 31 incl. 200 random vertical filter specs; properties 12 (fast-check); values 10 incl. the Zod-free load under a throwing `zod` mock; index 3). **Negative probe:** `tenantId` added to `book_appointment`'s input → 4 failures ("derived by the server"), reverted byte for byte (`cmp`), 741 again. Config **151/151**, real estate 3/3, agency 2/2, platform 3/3; `white-label:validate real-estate` valid. `pnpm verify`: Biome 120 files clean, boundaries 70 files in 10 packages clean, turbo **21/21**. `pnpm check:bundle` PASS: **23.18 / 9.01 KiB** (was 21.83 / 8.34; the problem 404's error maps), startup median 16.5 ms, no Zod in the Worker. Client (esbuild): `import type` 0 B; `LEAD_STAGES` 254 B gzip from `/values` or the index (was 18.3 KB). | PASS |
-| 1.4a Fixtures, contract/config revisions, MSW | 2026-12-08 | the commit with `Step: 1.4a` (not pushed) | `pnpm fixtures:validate` → `✔ verticals/real-estate: fixtures valid at now + 6 anchor dates (24 listings: 16 for sale, 8 for rent, 2 inactive; 30 leads (booked 7, qualified 8, new 8, won 3, lost 4); 5 transcripts; 10 bookings; 2 exceptions; 8 docs / 40 sections)`. `pnpm verify`: Biome 143 files clean, `turbo boundaries` 90 files in 10 packages clean, turbo **21/21** (0 cached). Tests: contracts **753** (was 741), core **18** (was 1; DST properties in 9 zones, SHA-1 vs WebCrypto, RFC 9562 UUIDv5 vector), config **187** (was 151), real estate **12** (was 3), platform **248** (mocks 245: registry parity for all **31** endpoints, every endpoint's valid request parsed with its contract, input validation, every declared and implicit error as a valid problem, booking/catalog/pipeline/knowledge/chat/realtime flows, Sunday and DST anchors). **Negative probes** (reverted byte for byte, `cmp`): wrong response body → TS2322; missing route → TS2741 + parity test fails; overlapping fixture booking → `fixtures:validate` exit 1 at now and every anchor. `pnpm white-label:validate real-estate` → valid, 0 warnings. `pnpm check:bundle` PASS: **23.18 / 9.01 KiB** (unchanged), startup median 15.3 ms; client bundle hash unchanged; no `msw` or seed strings in `dist/`. | PASS |
+| 1.4a Fixtures, contract/config revisions, MSW | 2026-12-08 | `29ccd99` (pushed; CI `48054263041` green) | `pnpm fixtures:validate` → `✔ verticals/real-estate: fixtures valid at now + 6 anchor dates (24 listings: 16 for sale, 8 for rent, 2 inactive; 30 leads (booked 7, qualified 8, new 8, won 3, lost 4); 5 transcripts; 10 bookings; 2 exceptions; 8 docs / 40 sections)`. `pnpm verify`: Biome 143 files clean, `turbo boundaries` 90 files in 10 packages clean, turbo **21/21** (0 cached). Tests: contracts **753** (was 741), core **18** (was 1; DST properties in 9 zones, SHA-1 vs WebCrypto, RFC 9562 UUIDv5 vector), config **187** (was 151), real estate **12** (was 3), platform **248** (mocks 245: registry parity for all **31** endpoints, every endpoint's valid request parsed with its contract, input validation, every declared and implicit error as a valid problem, booking/catalog/pipeline/knowledge/chat/realtime flows, Sunday and DST anchors). **Negative probes** (reverted byte for byte, `cmp`): wrong response body → TS2322; missing route → TS2741 + parity test fails; overlapping fixture booking → `fixtures:validate` exit 1 at now and every anchor. `pnpm white-label:validate real-estate` → valid, 0 warnings. `pnpm check:bundle` PASS: **23.18 / 9.01 KiB** (unchanged), startup median 15.3 ms; client bundle hash unchanged; no `msw` or seed strings in `dist/`. | PASS |
+| 1.4b Portfolio media | 2026-12-08 | the commit with `Step: 1.4b` (not pushed) | **Sources:** Unsplash 45 API calls + **74/74 `download_location` pings** (45 at 16:00, 29 at 17:00 UTC; all 200, never a 429; `X-Ratelimit-Limit: 50`, top-of-hour reset); 0 of 1,045 results were Unsplash+; `fm=avif` works. Coverr 49 GETs + 3 PATCHes (`x-api-key`; download stats 204, one retry after a 403 from the rolling 50/hour limit). **Renditions:** 296 hotlinked URLs fetched, all 200 with the expected type and width (960 px AVIF covers mean 85 KB, max 187 KB). **Clips:** 12.01 s / 3.37 MiB and 12.00 s / 2.99 MiB at CRF 25 (H.264 High 1080p, no audio, faststart); posters luma 137 / 95, WebP 73 / 40 KiB, AVIF 41 / 16 KiB; rebuild byte-identical. `pnpm fixtures:validate` → `✔ … (24 listings: 16 for sale, 8 for rent, 2 inactive, 3 featured; 74 photos, 2 clips; …)`; `white-label:validate` valid, 0 warnings. `pnpm verify`: Biome 149 files clean, `turbo boundaries` 94 files in 10 packages clean, turbo **21/21 (0 cached)**: config **216** (was 187; 29 media tests), real estate **19** (was 12), platform 248, contracts 753, core 18. `pnpm check:bundle` PASS 23.18 / 9.01 KiB (unchanged), client JS 214.11 / 66.26 KiB (unchanged). **Negative probes** (reverted): an orphaned `media/` file → exit 1; a credit mismatch → exit 1; missing originals → `media:build` exit 1 with no file changed; an unknown key → exit 2. Owner signed off Gate 1 (shortlist) and Gate 2 (final page) on `127.0.0.1`. | PASS |
 
 > Spike-branch SHAs in this table (and the `spikes/*` paths in PLAN 0.6–0.11) resolve only in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`; `spike/phase0` was deleted in 0.12.
 
@@ -328,6 +329,24 @@
       - 2.4/2.5: the mock slot engine and unsigned `mock.` tokens are replaced by the core engine and HMAC tokens.
       - The repo has no `LICENSE` file; a code license is a separate owner decision (media credits say third-party media isn't covered by any repo license).
 
+23. **Step 1.4b (owner, 2026-12-08; PLAN 1.4b, ADR-0015 revised):**
+    - **Approved at the start:** about 74 photos in a 5/3/1 layout; read the rate limit from headers and cache every search in `/tmp/`; probe `fm=avif` (it works); strictly exclude Unsplash+; notes for 1.7–1.15; Coverr via REST only (`x-api-key`, `is_ai_generated:false`), keyframes inspected before downloading originals; two local sign-off gates.
+    - **Gate 1:**
+      - D1 **layout B**: featured listings are the farmhouse, the corner condo and `midtown-two-bedroom-apartment`.
+      - D2: the Raleigh NC farmhouse set.
+      - D3: `TOW873` → `MOD364`.
+      - Delegated swaps: `ROO447` (Space Needle) → `ATL913`; the condo clip `YHI6C5bKcq` (downtown Los Angeles) was dropped.
+      - Posters must be a bright mid-clip frame.
+    - **Clips: two (owner, via a question after 48 Coverr searches).** The farmhouse and the 2-bed apartment get clips; the corner condo is a photo-only flagship. The media rule became "clips only on featured listings".
+    - **Implementation choices (within the approved plan):**
+      - 3:2 centre crops (`w`/`h`/`fit=crop`), AVIF q50 / WebP q70 at 960 and 1920 px, WebP 1920 `url`.
+      - Alt text written per photo and added to the fair-housing scan.
+      - `media/credits.json` (photo provenance) and `media/clips.json` (clip sources, trims, credits).
+      - `checkMedia` in both `fixtures:validate` and `white-label:validate`.
+      - `pnpm media:build`: SHA-256-checked originals, CRF raised until ≤ 4 MiB, poster in the middle half of the clip with luma ≥ 80, content-hashed names; reproducible, and the catalog changes only after every clip builds.
+      - Clip URLs use the avatar convention `/media/<key>/<file>`; serving them is a 1.6 note.
+    - **Gate 2 (owner, 2026-12-08):** signed off the final page (cards, galleries, clips, credits); one local commit approved, with the push asked for separately.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -414,6 +433,13 @@
   - `tsx` runs a `.ts` file outside a `"type": "module"` package as CommonJS (top-level `await` fails); use `.mts` for scratch scripts.
   - Files written by scripts skip the formatter hook; run `pnpm biome check --write .` before `pnpm verify`.
   - Slot lists are capped at 100 by the contract; tests that look days ahead pass a larger limit to `freeSlots`.
+- **Step 1.4b gotchas:**
+  - **Coverr's Demo limit is 50 requests per rolling 60 minutes** and answers **403 `Exceeded query limit`** (not 429), with no rate-limit headers. Unsplash resets at the top of the UTC hour. Count Coverr calls yourself and leave headroom for the `PATCH …/stats/downloads` calls. CDN fetches (previews, originals) don't count.
+  - Unsplash search ANDs every word: 3–4-word queries return 1–8 results. Use 1–2-word queries, then a photographer's `/users/:username/photos` for a cohesive same-home set.
+  - Judge skylines at full preview size, not on contact sheets: the condo clip's "hazy skyline" was downtown Los Angeles, and a rooftop photo showed the Space Needle. House numbers also only become legible at 800 px.
+  - This sandbox rejects curl's `-K`/`--config`; fetch in parallel with `xargs -P` instead. Unsplash IDs can start with `-`, so pass paths as `./<id>.jpg` (`file -9…` treated an ID as an option).
+  - Biome suppressions must *precede* the node; a trailing `// biome-ignore` does nothing.
+  - `fixtures:validate` and `white-label:validate` now fail on any orphaned file in `media/` and on a missing `media/credits.json` when photos are hotlinked.
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -448,13 +474,19 @@
 
 ## 4. Exact Next Step
 
-**Step 1.4a is committed locally (not pushed).** Waiting for the owner to review the summary and approve `git push` (CI then runs `pnpm verify` and `pnpm check:bundle`).
+**Step 1.4b is committed locally (not pushed).** Waiting for the owner to approve `git push` to `origin/main` (CI then runs `pnpm verify` and `pnpm check:bundle`). The Gate 2 review server is stopped.
 
-**Next step: 1.4b Portfolio media** (`PLAN.md` Phase 1, revised plan). Start only after the 1.4a push and the owner's go-ahead:
-1. Confirm the live Unsplash and Coverr limits from response headers on the first call, and settle the two Coverr doc conflicts (ledger).
-2. Unsplash previews into `/tmp/` only → Claude's inspection → the owner's shortlist review on `127.0.0.1` → hotlinked variants, `download_location` pings, credits.
-3. Three Coverr clips (`is_ai_generated:false`) → originals in `~/orvix-archive/media-originals/` → `pnpm media:build` → self-hosted MP4s ≤ 4 MiB plus posters, with credit.
-4. Local review page with every listing, clip and credit; owner sign-off; one commit.
+**Next step: 1.5 UI foundation** (`PLAN.md` Phase 1). Start only after the push and the owner's go-ahead. Carry-overs from 1.4b:
+- 1.6 serves `verticals/<key>/media/` at `/media/<key>/`.
+- 1.7: `preconnect` and a high-priority hero image; one flagship has no clip.
+- 1.8–1.10: a fallback for withdrawn photos.
+- 1.14: a local Unsplash cache for screenshots.
+- 1.15: the heavy covers.
+
+**Media upkeep:**
+- Originals: `~/orvix-archive/media-originals/coverr/`.
+- Scratch: `/tmp/orvix-1.4b/` (tmpfs; not needed again).
+- To rebuild the clips, run `pnpm media:build` (it needs the originals and the system ffmpeg).
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 

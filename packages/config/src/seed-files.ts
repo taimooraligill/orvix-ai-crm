@@ -54,11 +54,11 @@ export const CatalogFixture = z.strictObject({
   description: multiLine(4000),
   highlights: z.array(singleLine(80)).max(8),
   location: Location.nullable(),
-  /** Cover image first. Galleries and clips arrive in step 1.4b. */
+  /** Cover image first (1.4b: hotlinked photos, self-hosted clips; files checked by `checkMedia`). */
   media: CatalogMedia,
   attributes: FieldValues,
   active: z.boolean(),
-  /** A flagship listing: gets a walkthrough clip and leads the landing page. */
+  /** A flagship listing: leads the landing page; the only kind that may carry a walkthrough clip. */
   featured: z.boolean(),
   listedDaysAgo: DaysAgo,
   updatedDaysAgo: DaysAgo,

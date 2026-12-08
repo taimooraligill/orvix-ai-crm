@@ -2,6 +2,7 @@ import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type * as z from "zod";
+import { checkMedia } from "./media";
 import { Slug } from "./primitives";
 import { renderSystemPrompt } from "./prompt";
 import {
@@ -12,7 +13,7 @@ import {
   VerticalConfigSchema,
 } from "./schema";
 import { materializeSeed } from "./seed";
-import type { SeedSource } from "./seed-files";
+import { CatalogFixtureFile, type SeedSource } from "./seed-files";
 import { svgProblems } from "./svg";
 import { copyVoiceWarnings, countGraphemes } from "./text";
 
@@ -310,5 +311,10 @@ export async function checkSeed(
       seen.add(error);
       report.errors.push(anchor.label === "now" ? error : `${error} [at ${anchor.label}]`);
     }
+  }
+  const catalogFile = CatalogFixtureFile.safeParse(source.catalog);
+  if (catalogFile.success) {
+    const avatars = config.booking.resources.flatMap((r) => r.avatar ?? []);
+    await checkMedia(dir, config.key, catalogFile.data.items, report, avatars);
   }
 }

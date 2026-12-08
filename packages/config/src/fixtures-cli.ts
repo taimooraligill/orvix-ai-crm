@@ -7,8 +7,10 @@ import {
   loadSeedSource,
   VERTICALS_DIR,
 } from "./load";
+import { checkMedia } from "./media";
 import { VerticalConfigSchema } from "./schema";
 import { materializeSeed } from "./seed";
+import { CatalogFixtureFile } from "./seed-files";
 
 /**
  * `pnpm fixtures:validate [key…]` (PLAN 1.4, ADR-0015): every vertical's seed files (or the named
@@ -79,6 +81,11 @@ export async function run(
           summary = describe(result.seed);
         }
       }
+      const catalogFile = CatalogFixtureFile.safeParse(source.catalog);
+      if (catalogFile.success) {
+        const avatars = config.booking.resources.flatMap((r) => r.avatar ?? []);
+        await checkMedia(dir, key, catalogFile.data.items, report, avatars);
+      }
     }
     if (report.errors.length > 0) {
       for (const error of report.errors) io.err(`  error    ${error}`);
@@ -98,11 +105,14 @@ function describe(seed: import("./seed").MaterializedSeed): string {
   const rent = seed.catalog.length - sale;
   const inactive = seed.catalog.filter((c) => !c.active).length;
   const chunks = seed.documents.reduce((n, d) => n + d.chunks.length, 0);
+  const photos = seed.catalog.reduce((n, c) => n + c.media.images.length, 0);
+  const clips = seed.catalog.filter((c) => c.media.video !== null).length;
   const stages = new Map<string, number>();
   for (const lead of seed.leads) stages.set(lead.stage, (stages.get(lead.stage) ?? 0) + 1);
   const stageText = [...stages].map(([stage, n]) => `${stage} ${n}`).join(", ");
   return [
-    `${seed.catalog.length} listings: ${sale} for sale, ${rent} for rent, ${inactive} inactive`,
+    `${seed.catalog.length} listings: ${sale} for sale, ${rent} for rent, ${inactive} inactive, ${seed.featured.length} featured`,
+    `${photos} photos, ${clips} clips`,
     `${seed.leads.length} leads (${stageText})`,
     `${seed.conversations.length} transcripts`,
     `${seed.bookings.length} bookings`,

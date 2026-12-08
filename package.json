@@ -16,6 +16,7 @@
     "check:bundle": "turbo run check:bundle",
     "white-label:validate": "pnpm --filter @orvix-ai-crm/config run white-label:validate",
     "fixtures:validate": "pnpm --filter @orvix-ai-crm/config run fixtures:validate",
+    "media:build": "pnpm --filter @orvix-ai-crm/config run media:build",
     "deploy:platform": "pnpm --filter @orvix-ai-crm/platform run deploy"
   },
   "devDependencies": {

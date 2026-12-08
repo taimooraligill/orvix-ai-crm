@@ -169,6 +169,11 @@ export function materializeSeed(
       ...item.highlights.map((h, n): [string, string] => [`highlights[${n}]`, h]),
     ];
     if (item.subtitle !== null) texts.push(["subtitle", item.subtitle]);
+    // Alt text is listing copy too: screen readers announce it and link previews show it (1.4b).
+    for (const [n, image] of item.media.images.entries()) {
+      texts.push([`media.images[${n}].alt`, image.alt]);
+    }
+    if (item.media.video !== null) texts.push(["media.video.alt", item.media.video.alt]);
     for (const [field, text] of texts) {
       for (const problem of fairHousingProblems(text)) errors.push(`${at}.${field}: ${problem}`);
     }

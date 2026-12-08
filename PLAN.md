@@ -698,7 +698,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** every fixture parses at now and at 6 anchor dates; MSW serves every registry endpoint with its contract, declared errors and flows; the Worker bundle is unchanged and contains no mock code.
   - **Result (2026-12-08): PASS.** See `PROGRESS.md` (1.4a row) for the numbers.
 
-- [ ] **1.4b Portfolio media: listing photos and walkthrough clips** (revised by the owner, 2026-12-08; starts after the 1.4a push)
+- [x] **1.4b Portfolio media: listing photos and walkthrough clips** (revised by the owner, 2026-12-08; starts after the 1.4a push)
   - **Why revised:** Pexels paused new API keys. The owner set up `UNSPLASH_ACCESS_KEY` and `COVERR_API_KEY` in the local shell (never printed or committed; names in `docs/env.md`).
   - **Ledger first** (rows recorded in 1.4a, `docs/free-tier-ledger.md` → "Demo content sources"): Unsplash API (photos, hotlinked), Coverr REST API (3 clips, self-hosted), Pexels (excluded: key issuance paused), Pixabay and Wikimedia (excluded), Zillow Research (price calibration, used in 1.4a), Nominatim (street check, used in 1.4a). Re-confirm the live limits from response headers on the first call.
   - **Listing photos: Unsplash API, hotlinked (0 MB in git):**
@@ -715,6 +715,25 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Visual sign-off gate:** a local `127.0.0.1` review page with every listing card, gallery, the 3 clips and the credits, for the owner's sign-off before the 1.4b commit.
   - **Verify:** `pnpm fixtures:validate && pnpm verify && pnpm check:bundle`, plus a media test (every featured listing has a clip; every image has alt text, size and credit; clip and poster budgets hold).
   - **Done when:** the owner signs off the review page and every check passes.
+  - **Owner decisions at the gates (2026-12-08; ADR-0015 revised):**
+    - **Approved before the start:** about 74 photos in a 5/3/1 layout (featured / other active / inactive); read the limit from `X-Ratelimit-Remaining` and cache every search in `/tmp/`; probe `fm=avif` once (it works, so no `auto=format` fallback); strictly exclude Unsplash+; two local sign-off gates.
+    - **Gate 1 (shortlist):** **layout B**, so the featured listings are the farmhouse, the corner condo and `midtown-two-bedroom-apartment` (the mill loft is no longer featured). The Raleigh NC farmhouse set. `TOW873` swapped for a townhouse-row exterior.
+    - **Delegated to Claude:** keep or swap `ROO447` and the condo clip. Both were swapped: `ROO447` showed the Space Needle, so it became a Midtown skyline view (`ATL913`). The condo clip showed downtown Los Angeles.
+    - **Clips: two, not three (owner, after 48 Coverr searches):** the farmhouse and the 2-bed apartment get clips; the corner condo is a **photo-only flagship**. The media test therefore checks "every clip belongs to a featured listing" instead of "every featured listing has a clip".
+    - **Posters (owner):** a clean, bright mid-clip frame, never frame 0. `media:build` enforces the middle half of the clip and a mean luma of at least 80.
+  - **Result (2026-12-08): PASS** (owner signed off Gate 2). See `PROGRESS.md` (1.4b row) for the numbers.
+    - **Built:**
+      - 74 hotlinked Unsplash photos in `seed/catalog.json`, with `media/credits.json`.
+      - 2 self-hosted clips plus WebP/AVIF posters in `verticals/real-estate/media/`, with `media/clips.json`.
+      - `packages/config/src/media.ts` (`checkMedia`, manifests, budgets) and `media-cli.ts` (`pnpm media:build`).
+      - Media checks run in `fixtures:validate` and `white-label:validate`; alt text is fair-housing scanned.
+      - Featured flags set to layout B.
+    - **Verify:**
+      - `pnpm fixtures:validate` → valid (74 photos, 2 clips).
+      - `pnpm verify` → turbo 21/21 with 0 cached (config 216, real estate 19).
+      - `pnpm check:bundle` → 23.18 / 9.01 KiB (unchanged).
+      - The media test passes in `verticals/real-estate/media.test.ts`.
+      - Negative probes (an orphaned file, a credit mismatch) → exit 1, reverted.
 
 - [ ] **1.5 UI foundation**
   - **Goal:** Tailwind v4, tokens generated from `brand.tokens`, shadcn primitives, theme toggle, and fonts self-hosted.
@@ -732,16 +751,19 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **1.6 App shell and routing**
   - **Goal:** TanStack Router; public layout and admin layout (sidebar on desktop, bottom nav on mobile); MSW boots in dev and preview.
+  - **Note (1.4b):** serve `verticals/<key>/media/` at `/media/<key>/` in dev, preview and the production build (Workers Static Assets; long-lived immutable caching suits the content-hashed names). Clip URLs in the fixtures already use this path.
   - **Verify:** `pnpm --filter @orvix-ai-crm/platform dev` and all routes load.
   - **Done when:** there's no console error on any route.
 
 - [ ] **1.7 Landing page** (prerendered)
   - **Sections:** hero, live widget slot, scenario chips, proof strip (eval stats), vertical switcher, how-it-works, FAQ, CTA. Copy is concise.
   - **Done when:** it renders at 390 px and 1440 px with no horizontal scroll.
+  - **Note (1.4b, owner-approved):** `<link rel="preconnect" href="https://images.unsplash.com">` and `fetchpriority="high"` (no lazy loading) on the hero or first featured cover image, the LCP element. Render covers as `<picture>` from `variants` (AVIF, then WebP) with `width`/`height` set to avoid layout shift. One flagship is photo-only, so featured cards must look complete without a clip.
 
 - [ ] **1.8 Chat widget, all states**
   - **States:** idle, streaming, citations, property cards, slot picker, approval card, booked, `SLOT_TAKEN` alternatives, replay banner, rate-limited, Turnstile, error, offline.
   - **Done when:** each state is reachable at `/__preview/chat/<state>`.
+  - **Note (1.4b, owner-approved; also 1.9 and 1.10):** a graceful fallback for a withdrawn or failed hotlinked photo. On `error`, swap in a brand-tinted placeholder of the same size with the alt text, and keep the credit. Clips use `preload="none"`, `muted`, `playsinline` and the WebP `posterUrl`; a `<picture>` overlay can serve the AVIF sibling (same file stem) until play.
 
 - [ ] **1.9 Pipeline**
   - **Includes:** Kanban (dnd-kit, keyboard accessible), table view, filters, lead drawer (qualification, transcript, citations, booking), and a live-update toast slot.
@@ -771,11 +793,13 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Contact sheet:** `pnpm preview:sheet` builds `e2e/.sheet/index.html` (the contact sheet).
   - **Verify:** `pnpm e2e:visual && pnpm preview:sheet`
   - **Done when:** baselines are committed and the run is stable twice in a row.
+  - **Note (1.4b, owner-approved):** route `https://images.unsplash.com/**` to a local, git-ignored cache in Playwright (`page.route`, filled once per variant URL), so baselines don't depend on the CDN, its encoders or the network. Clips show their posters (no autoplay) in screenshots.
 
 - [ ] **1.15 Performance budget**
   - **Targets:** landing Lighthouse mobile ≥95 (Performance, Accessibility, Best Practices, SEO); landing JS under 250 KB gzipped.
   - **Verify:** `pnpm lighthouse:landing && pnpm check:bundle`
   - **Note (0.11):** `check:bundle` already reports client JS gzip; this step turns the landing JS line into a failing budget (250 KB gzip) in `apps/platform/scripts/check-bundle-size.ts`.
+  - **Note (1.4b):** the Lighthouse run hits the live Unsplash CDN. Measured in 1.4b: the 960 px AVIF cover is 35–73 KB and the 1920 px WebP fallback 310–510 KB, so `sizes` must let mobile pick the 960 px variant.
   - **Done when:** both budgets pass and are recorded.
 
 - [ ] **1.16 DESIGN GATE (G1)**

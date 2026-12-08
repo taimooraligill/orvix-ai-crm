@@ -94,7 +94,8 @@ pnpm preview:sheet     # contact sheet of all screenshots
 pnpm e2e:journeys      # end-to-end user journeys
 pnpm evals --mode=replay|live [--k=3] [--cases=smoke]
 pnpm seed --vertical <key> [--reset] [--embed]
-pnpm fixtures:validate [key]  # seed fixtures at now + 6 anchor dates, parsed with the contracts
+pnpm fixtures:validate [key]  # seed fixtures at now + 6 anchor dates, parsed with the contracts; media checks
+pnpm media:build [key]        # clips from archived originals → hashed MP4 + posters (system ffmpeg)
 pnpm white-label new <key> --from <key>
 pnpm check:bundle      # Worker: own 3 MiB gzip + 400 ms startup; platform 64 MiB/1 s; landing JS (1.15)
 ```

@@ -1,6 +1,6 @@
 # ADR-0015: Demo fixtures and API mocks: slug keys with UUIDv5 IDs, relative time, honesty labels, MSW 3 against the registry, and the media plan
 
-- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr)
+- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips)
 - **Date:** 2026-12-08
 - **Plan step:** 1.4a (built), 1.4b (media), 1.6 (MSW boots in dev and preview), 2.2 (seed script), 2.4 (slot engine), 2.10 (sandbox clone)
 
@@ -22,7 +22,12 @@
 7. **MSW 3.0.9 against the registry.** Handlers are generated from `ENDPOINTS` (paths prefixed with `*` so they match any origin, in browsers and in Node). Each request is checked like the Worker will: forced scenario → params, query and body schemas (`VALIDATION_FAILED` with issues) → a typed route (`{ [K in EndpointId]: MockRoute<K> }`, responses typed by the contract). An in-memory store holds the materialized seed and the session's changes (sandbox on first write, reset, realtime events over a `ws` handler with ping/pong). The chat route streams the AI SDK UI message stream format. Vertical seed files reach the browser through a small Vite plugin (`virtual:orvix-seed`, standard seed layout).
 8. **Agent avatars are monograms** from initials and brand tokens (owner). `booking.resources[].avatar` stays for clients' consented photos.
 9. **Market: Atlanta metro** (owner). Prices are synthetic, calibrated against Zillow figures (`seed/market-notes.md`); street names are invented and checked against Nominatim; ZIP codes are real.
-10. **Media (1.4b):** listing photos are **hotlinked** from Unsplash via its API (Imgix `variants`, `ixid` kept, `download_location` pinged, `credit` with UTM links, 0 MB in git); three walkthrough clips come from Coverr's API (`is_ai_generated:false`), are transcoded locally and self-hosted with credit.
+10. **Media (1.4b; built and revised by the owner at the two sign-off gates, 2026-12-08):**
+    - **Photos:** 74 Unsplash photos, **hotlinked** (0 MB in git), in a 5/3/1 layout (featured / other active / inactive). Cohesive sets where one photographer shot the whole home; otherwise style-matched. Each image is a centre-cropped 3:2 `1920×1280` WebP `url` plus AVIF and WebP `variants` at 960 and 1920 px (Imgix `w`, `h`, `fit=crop`, `fm`, `q`; AVIF q50, WebP q70), always keeping the API's `ixid`. Every photo has `download_location` triggered once, a `credit` with UTM links, and an entry in `media/credits.json` (provider ID, CDN path, page, author, tracked date).
+    - **Featured listings (layout B, owner):** the Decatur farmhouse, the Midtown corner condo and the Midtown 2-bed apartment (the mill loft was featured in 1.4a).
+    - **Clips: two, not three (owner).** Coverr has no loft footage, and the corner condo's candidate turned out to show downtown Los Angeles, so it is a **photo-only flagship**. The farmhouse and the 2-bed apartment have self-hosted Coverr clips (`is_ai_generated:false`), credited "Video from Coverr" (no creator is listed on Coverr's in-house clips).
+    - **`pnpm media:build`** (`packages/config/src/media-cli.ts`, system ffmpeg) reads `media/clips.json`, verifies the archived original's SHA-256 (`~/orvix-archive/media-originals/`, never in git), and trims it to 10–12 s of muted 1080p H.264 (`+faststart`, metadata stripped), raising the CRF until the file fits 4 MiB. It cuts a **bright mid-clip poster** (middle half of the clip, mean luma ≥ 80) as WebP plus an AVIF sibling, writes content-hashed files to `verticals/<key>/media/` (served at `/media/<key>/`), deletes that listing's stale outputs and updates the catalog fixture.
+    - **`checkMedia`** (run by `pnpm fixtures:validate` and the tests) enforces the image-host allowlist (mirrors CSP `img-src`), `ixid`, intrinsic sizes, credits, same-photo variants, no photo in two listings, clips only on featured listings, budgets, both manifests and no orphaned files. Alt text joins the fair-housing scan.
 
 ## Alternatives considered
 | Option | Why not |
@@ -48,11 +53,14 @@
   - The mock slot engine and unsigned `mock.` slot tokens duplicate rules that 2.4 (core) and 2.5 (HMAC) will own; they are replaced, not reused.
   - The Vite plugin reads the standard seed layout only; a vertical with custom seed paths needs it updated (the mock store checks).
   - Hotlinked photos depend on Unsplash at runtime: visual tests (1.14) should route `images.unsplash.com` to a local cache for stable screenshots, and the UI needs a graceful fallback if a photo is withdrawn.
+  - One flagship has no clip, so the landing page and cards must look complete without one (1.7, 1.8).
+  - `media:build` needs the archived originals and a system ffmpeg; CI only checks the committed outputs. Re-encoding on another ffmpeg build changes the hashed file names.
+  - Clips are static assets of the Worker (25 MiB per file, 20,000 files; ledger), so 1.6 must serve `verticals/<key>/media/` at `/media/<key>/` in dev, preview and the build.
 - **To verify:**
   - 1.6: how MSW boots in `vite preview` (the `msw/vite` plugin is a no-op in production builds; `worker-only` mode or `msw init` may be needed for preview).
   - 2.2/2.10: seed bookings written to Neon are materialized at seed time and go stale there; re-anchor them when a sandbox clones them, or re-seed on deploy.
   - 3.5: the chat stream chunk shapes against the installed `ai` version.
-  - 1.4b: live Unsplash and Coverr limits and the two Coverr doc conflicts (ledger).
+  - ~~1.4b: live Unsplash and Coverr limits and the two Coverr doc conflicts~~ settled 2026-12-08 (ledger "Demo content sources").
 
 ## Verification
 - **Step 1.4a (2026-12-08): PASS.**
@@ -60,3 +68,19 @@
   - Core 18 tests (DST property tests across 9 zones, SHA-1 vs WebCrypto, UUIDv5 RFC vector); config 187; real estate 12; platform 248 (mocks 245: registry parity, 31 endpoints answering valid requests with their contract, input validation, every declared and implicit error as a valid problem, booking flows, catalog, pipeline, knowledge, chat, realtime, DST/Sunday anchors).
   - **Negative probes** (each reverted byte for byte): a route returning `{ ok: false }` → TS2322; a missing route → TS2741 and the parity test fails; an overlapping fixture booking → `fixtures:validate` exit 1 at now and at every anchor.
   - `pnpm check:bundle`: Worker 23.18 / 9.01 KiB (unchanged); the client bundle hash is unchanged; no `msw`, seed or mock strings in `dist/`.
+- **Step 1.4b (2026-12-08): PASS** (owner signed off both local gates).
+  - **Sources, live:**
+    - Unsplash: 45 API calls (`X-Ratelimit-Limit: 50`, reset at the top of the UTC hour) and 74 `download_location` pings in two windows (45 + 29), all HTTP 200, never a 429.
+    - Unsplash+: 0 of 1,045 results.
+    - Coverr: 49 GETs and 3 `PATCH …/stats/downloads` (204, then a 403 from the rolling 50/hour limit, retried to 204). 2 originals archived with their SHA-256.
+  - **Renditions:** 296 unique hotlinked URLs fetched, all HTTP 200 with the expected type and width. 960 px AVIF covers average 85 KB (max 187 KB).
+  - **Clips:** 12.01 s / 3.37 MiB and 12.00 s / 2.99 MiB at CRF 25 (H.264 High, 1080p, no audio, `moov` before `mdat`). Posters: luma 137 and 95; WebP 73 / 40 KiB, AVIF 41 / 16 KiB. A second `media:build` run is byte-identical.
+  - **Checks:**
+    - `pnpm fixtures:validate` → valid (3 featured; 74 photos, 2 clips); `white-label:validate` → 0 warnings.
+    - `pnpm verify` → 21/21 with 0 cached (config 216 incl. 29 media tests; real estate 19).
+    - `pnpm check:bundle` → 23.18 / 9.01 KiB; client JS 214.11 / 66.26 KiB (both unchanged).
+  - **Negative probes** (reverted byte for byte):
+    - an orphaned `media/` file → exit 1;
+    - a credit that differs from the manifest → exit 1;
+    - missing originals → `media:build` exit 1 with no files changed;
+    - an unknown key → exit 2.

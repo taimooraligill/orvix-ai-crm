@@ -1,0 +1,52 @@
+{
+  "clips": [
+    {
+      "listing": "decatur-modern-farmhouse",
+      "source": {
+        "provider": "coverr",
+        "id": "pEeGts0hP9",
+        "pageUrl": "https://coverr.co/videos/empty-room-with-a-window-peegts0hp9",
+        "original": "coverr/pEeGts0hP9.mp4",
+        "sha256": "4f090ff2cc8e78be8d077bb8474294d4ea9ede28a6172ff4248fe7283e088f4d",
+        "downloadStatRecordedAt": "2026-12-08"
+      },
+      "trim": {
+        "startSec": 0.5,
+        "durationSec": 12
+      },
+      "posterAtSec": 4.5,
+      "alt": "Walkthrough of a sunlit bedroom with light oak floors and a tall window onto the front lawn",
+      "credit": {
+        "authorName": null,
+        "authorUrl": null,
+        "sourceName": "Coverr",
+        "sourceUrl": "https://coverr.co/videos/empty-room-with-a-window-peegts0hp9"
+      },
+      "crf": 23
+    },
+    {
+      "listing": "midtown-two-bedroom-apartment",
+      "source": {
+        "provider": "coverr",
+        "id": "tHLihgx1i6",
+        "pageUrl": "https://coverr.co/videos/hotel-room-tour-thlihgx1i6",
+        "original": "coverr/tHLihgx1i6.mp4",
+        "sha256": "d3d140d5def9e6f2127a85f48893b3c57039cc202c01a38bd4cb97d58a548498",
+        "downloadStatRecordedAt": "2026-12-08"
+      },
+      "trim": {
+        "startSec": 3.5,
+        "durationSec": 12
+      },
+      "posterAtSec": 6.5,
+      "alt": "Evening walkthrough of a bedroom with a lit headboard wall and a window onto the city lights",
+      "credit": {
+        "authorName": null,
+        "authorUrl": null,
+        "sourceName": "Coverr",
+        "sourceUrl": "https://coverr.co/videos/hotel-room-tour-thlihgx1i6"
+      },
+      "crf": 23
+    }
+  ]
+}

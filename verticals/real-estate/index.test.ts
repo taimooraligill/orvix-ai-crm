@@ -156,10 +156,4 @@ describe("demo listings and leads (1.4)", () => {
     expect(seed.bookings).toHaveLength(10);
     expect(seed.exceptions.map((e) => e.kind).sort()).toEqual(["blackout", "extra"]);
   });
-
-  it("keeps galleries empty until step 1.4b", () => {
-    expect(seed.catalog.every((c) => c.media.images.length === 0 && c.media.video === null)).toBe(
-      true,
-    );
-  });
 });
