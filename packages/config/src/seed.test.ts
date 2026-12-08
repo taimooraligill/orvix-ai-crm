@@ -45,7 +45,10 @@ describe("materializeSeed", () => {
     expect(seed.ids["chunk:faq#alterations"]).toBeDefined();
   });
 
-  it("keeps upcoming bookings in the future and past ones in the past, for any now", () => {
+  // ~1.2 s alone; past Vitest's 5 s default under parallel `turbo run test` on 4 cores (1.2 gotcha).
+  it("keeps upcoming bookings in the future and past ones in the past, for any now", {
+    timeout: 30_000,
+  }, () => {
     const nows = fc.integer({ min: Date.parse("2026-01-01"), max: Date.parse("2028-12-31") });
     fc.assert(
       fc.property(nows, (now) => {
