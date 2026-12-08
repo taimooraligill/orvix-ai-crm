@@ -71,9 +71,9 @@
 
 1. **Exclusion constraint.** `EXCLUDE USING gist (tenant_id WITH =, resource_id WITH =, during WITH &&) WHERE (status='confirmed')`. A single `INSERT` is race-proof, and SQLSTATE `23P01` maps to `SLOT_TAKEN` plus three alternatives. Scoping by `tenant_id` keeps guest sandboxes fully isolated from each other (see C2.3).
 2. **Opaque HMAC slot tokens.** `book_appointment` accepts only a token issued by `check_availability`, so the model can't invent a time.
-3. **Human-in-the-loop writes.** `book_appointment` and `reschedule_or_cancel` require approval. The UI shows a confirmation card, and the visitor's click executes the write.
+3. **Human-in-the-loop writes.** `book_appointment`, `reschedule_booking` and `cancel_booking` require approval (split from `reschedule_or_cancel` in 1.3, U6, ADR-0014). The UI shows a confirmation card built only from server-verified slot data (D3), and the visitor's click executes the write.
 4. **Pre-retrieval.** Hybrid retrieval runs in parallel with session load and its results are injected with chunk IDs. This saves one LLM round-trip per turn (quota and TTFT). `search_knowledge_base` stays available for refinement.
-5. **Validated citations.** The model cites `[[c:<chunkId>]]`. The server removes IDs that weren't retrieved, and evals assert this.
+5. **Validated citations.** The model cites short handles, `[[c3]]` (1.3, U5, ADR-0014): handles are assigned per conversation and map to chunk or catalog-item IDs on the server. The server removes handles that weren't retrieved in the turn, and evals assert this.
 6. **Lead extraction at milestones only.** Regex picks up email and phone. One `generateText` call with `output: Output.object({ schema })` runs on booking or after 3 minutes idle, never on every turn. (`generateObject` is `@deprecated` in AI SDK 7.1.1: "Use `generateText` with an `output` setting instead"; 0.12.)
 7. **Multi-tenant from day one.** `tenant_id` comes from the session, never from LLM arguments. The `scoped(db, tenantId)` repository wrapper is tested.
 8. **Guest sandbox with zero-copy inheritance** (see C2.3).
@@ -140,7 +140,7 @@ orvix-ai-crm/
 │  └─ scripts/check-bundle-size.ts  # `pnpm check:bundle` gate, co-located with the Worker it measures (owner, 0.11 U9)
 ├─ packages/
 │  ├─ core/       # PURE domain (no IO): slots, date resolver, slot tokens, lead scoring
-│  ├─ contracts/  # Zod schemas: every API payload + every tool input/output
+│  ├─ contracts/  # Zod schemas: every API payload, tool input/output, chat part, realtime event; Zod-free `/values` for clients (ADR-0014)
 │  ├─ db/         # drizzle schema, SQL migrations, scoped repos, inheritance reads, hybrid search SQL
 │  ├─ ai/         # provider router, agent loop, tools, prompt loader, ingest/retrieve, citation validator
 │  ├─ ui/         # tokens, shadcn components, chat/booking/property cards
@@ -166,12 +166,14 @@ tenants(id uuid pk, slug uniq, vertical_key, display_name, timezone, is_sandbox 
 memberships(user_id, tenant_id, role[owner|admin|viewer], pk(user_id, tenant_id))
 
 services(id, tenant_id, key, name, duration_min, buffer_min, price_cents null, currency, active)
-resources(id, tenant_id, name, kind[agent|staff|room])
+resources(id, tenant_id, key, name, kind[agent|staff|room], role_title null, avatar_url null)   -- key, role_title, avatar_url: 1.3 (ADR-0014)
 availability_rules(id, tenant_id, resource_id, weekday 0-6, start_local time, end_local time, valid_from, valid_to)
 availability_exceptions(id, tenant_id, resource_id, during tstzrange, kind[blackout|extra])
 
-catalog_items(id, tenant_id, title, subtitle, category, price_cents, currency, attributes jsonb,
-              summary, active, created_at, updated_at)
+catalog_items(id, tenant_id, title, subtitle, category, price_cents, currency,
+              price_interval[one_time|month], attributes jsonb, summary, description, highlights text[],
+              location jsonb null, media jsonb, active, created_at, updated_at)
+  -- price_interval, description, highlights, location, media: 1.3 (ADR-0014; owner portfolio-realism rule)
   GIN(attributes jsonb_path_ops); btree(tenant_id, category, price_cents)
   -- hot filters may get typed generated columns (e.g. bedrooms int GENERATED ALWAYS AS ((attributes->>'bedrooms')::int) STORED)
 
@@ -182,7 +184,8 @@ bookings(id, tenant_id, resource_id, service_id, lead_id, catalog_item_id null, 
   UNIQUE(tenant_id, idempotency_key); UNIQUE(tenant_id, ref_code)
 
 leads(id, tenant_id, name, email, phone, stage[new|qualified|booked|won|lost], intent,
-      urgency[low|med|high], budget_min, budget_max, score, qualification jsonb, source,
+      urgency[low|med|high], budget_min_cents, budget_max_cents, score, qualification jsonb,
+      source[agent|widget|admin|seed],
       conversation_id, created_at, updated_at)
 conversations(id, tenant_id, lead_id null, mode[live|replay], ip_hash, turnstile_ok, turn_count, created_at)
 messages(id, conversation_id, role, content, parts jsonb, citations jsonb, created_at)
@@ -190,7 +193,7 @@ agent_events(id, conversation_id, trace_id, step, kind[llm|tool|retrieval], prov
              status, tokens_in, tokens_out, ttft_ms, latency_ms, error_code, created_at)
 
 documents(id, tenant_id, title, source_type[upload|seed|catalog], catalog_item_id null,
-          content_text, checksum, version, status, created_at)
+          content_text, checksum, version, status[pending|ready|failed], created_at)
 chunks(id, tenant_id, document_id, catalog_item_id null, ordinal, heading_path, content, token_count,
        embedding halfvec(1024), embedding_model,
        tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED)
@@ -211,7 +214,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 ### C2.2 Booking and concurrency
 
 1. `check_availability(service, range)` calls `core.generateSlots(rules, exceptions, bookings, tz)` (pure). It returns at most 6 HMAC tokens over `{tenant, resource, service, start, end, exp=15m}`.
-2. The visitor approves the card, which sends `POST /api/bookings {slotToken, contact, idempotencyKey}`.
+2. **One booking service, two entry points (D1, ADR-0014).** In chat, the visitor approves the card and `book_appointment` runs with the tool-call ID as its idempotency key. Without the LLM (the widget slot picker fed by `GET /api/availability`, or admin), the client sends `POST /api/bookings {slotToken, contact, catalogItemId, idempotencyKey}` with a client UUID.
 3. The server verifies the HMAC and expiry, then runs `INSERT … ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *`.
    - `23P01` returns 409 `SLOT_TAKEN` with 3 nearest alternatives.
    - A replayed idempotency key returns the original booking.
@@ -246,7 +249,7 @@ POST /api/chat (SSE)
  ├─ prompt: verticals/<v>/prompts/system.md + now/tenant tz + <context id=…> chunks (data, not instructions) + tool policy
  ├─ [in ChatAgentDO, ADR-0010] router.streamText(tools, stopWhen: isStepCount(4), maxOutputTokens: 600)
  │    tools: search_knowledge_base · search_catalog · check_availability
- │           book_appointment (needs approval) · reschedule_or_cancel (needs approval)
+ │           book_appointment · reschedule_booking · cancel_booking (each needs approval; U6, ADR-0014)
  │    router (ADR-0009, runs in ChatAgentDO per ADR-0010): LLM_CHAIN = gemini-3.5-flash-lite → gemini-3.8-flash → groq gpt-oss-120b → gpt-oss-20b → workers-ai glm-4.7-flash → Replay
  │            on 429 | 5xx | TTFT>4s; EEA/CH/UK (request.cf.country) → LLM_CHAIN_GEO_RESTRICTED (no Gemini); per-isolate circuit breaker
  ├─ stream parts → UI: text, citation chips, property cards, slot picker, approval card
@@ -667,16 +670,41 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Tests:** config 151 (93 one-rule rejection rows, property and fuzz tests, temp-folder file and CLI tests), contracts 3, agency 2, real-estate 3. They found two bugs, both fixed: an invalid locale crashed the cross-field rules, and the SVG check rejected `#fragment` links.
     - **Verify:** `pnpm --filter @orvix-ai-crm/config test && pnpm white-label:validate real-estate` → 151 passed; `✔ verticals/real-estate: valid (0 warning(s))`, exit 0. Real CLI exit 1 on a broken copy (both errors reported; files restored byte for byte) and exit 2 on `../../etc`, no argument, an unknown key. `pnpm verify` 21/21 with boundaries clean; a boundary probe failed as expected (exit 1).
 
-- [ ] **1.3 Contracts**
+- [x] **1.3 Contracts**
   - **Goal:** Zod schemas for every API payload and every tool's input and output (including catalog search and filters). Include the `GET /api/health` response (`{ ok: true }`), which was deferred from 0.4.
   - **Files:** `packages/contracts/src/**`.
   - **Package boundaries:** enforced since 1.2 by `turbo boundaries` in `pnpm verify` (ADR-0008). New dependencies between packages need the tag rules in the root `turbo.json` and the arrows in `docs/architecture.md` updated together. `contracts` already exports `LeadStage` and `ResourceKind` (1.2).
   - **Verify:** `pnpm --filter @orvix-ai-crm/contracts test`
   - **Done when:** schemas are exported, inferred types are used, and round-trip tests are green.
+  - **Owner decisions (2026-12-08; ADR-0014):**
+    - **U1–U7 approved:** endpoint registry (U1); Zod-free `/values` entry, with the client using `import type` (U2); RFC 9457 problems, including the Worker's 404 (U3); LLM-portable tool inputs, with money in **whole units of the tenant's currency**, never a named currency (U4, owner refinement); `[[c3]]` citation handles (U5); `reschedule_booking` + `cancel_booking` (U6); shared field types moved from config (U7).
+    - **D1–D3 approved:** one booking service with chat and REST entry points (D1); the server resolves dates from `when` + optional `fromDate`/`toDate` (D2); approval cards show only server-verified `SlotOffer`s (D3).
+    - **Portfolio realism (owner):** listings carry a gallery, an optional walkthrough clip, a display address, a rich description, highlights and a sale/rent `priceInterval`; resources carry `roleTitle` and `avatarUrl`; media URLs are root-relative paths or `https:` only. Media is fetched in 1.4, not here.
+  - **Result (2026-12-08): PASS.**
+    - **Built:** `packages/contracts/src/` `values.ts` (Zod-free), `enums.ts`, `primitives.ts`, `time.ts`, `errors.ts`, `system.ts`, `booking.ts`, `catalog.ts`, `leads.ts`, `knowledge.ts`, `calendar.ts`, `insights.ts`, `chat.ts`, `tools.ts`, `llm-schema.ts`, `realtime.ts`, `endpoints.ts` (32 endpoints), and test examples for every schema. Config re-exports the moved field types; the Worker's health check and 404 use the contracts.
+    - **Verify:** `pnpm --filter @orvix-ai-crm/contracts test` → **741 passed, 0 skipped** (round trips, strictness, no defaults or transforms, registry integrity, LLM portability incl. 200 random vertical specs, tenant-key guards, fast-check properties, Zod-free `values.ts`). A temporary `tenantId` in `book_appointment`'s input failed 4 tests, then was reverted byte for byte. Config 151/151, real estate 3/3, agency 2/2, platform 3/3. `pnpm verify` 21/21 with boundaries clean. `pnpm check:bundle` PASS (23.18 / 9.01 KiB; no Zod in the Worker). Client: `import type` costs 0 bytes and `LEAD_STAGES` 254 B gzip (was 18.3 KB).
 
 - [ ] **1.4 Synthetic real-estate fixtures and MSW**
   - **Fixtures:** about 8 SOP/FAQ docs, about 24 catalog properties, about 30 leads, and bookings, all validated against the contracts.
   - **Files:** `verticals/real-estate/seed/**`, `apps/platform/src/client/mocks/**`.
+  - **Portfolio realism (owner, 2026-12-08):** Cairnfield Realty must read like a real, operating US brokerage: homes and apartments for sale **and rent** (`priceInterval`), believable US locations, market-accurate prices and rents, rich descriptions and highlights, galleries, walkthrough clips and real-looking agent profiles. It always carries the discreet "Demo" badge, and Orvix eval numbers stay strictly honest.
+  - **Media, fetched and prepared locally by Claude (owner, 2026-12-08):**
+    - **Sources:** commercially free, royalty-free media only (for example Pexels, Unsplash, Pixabay, Wikimedia Commons). No MLS or brokerage scraping, no watermarks, no copyrighted listing photos.
+    - **Galleries:** 3–5 cohesive Full HD shots per listing (exterior, living room, kitchen, bedroom or bath).
+    - **Walkthroughs:** 2–3 short Full HD clips for the featured listings, 8–15 s, muted H.264 MP4 with a poster frame, served with `preload="none"`.
+    - **Agent headshots** for the booking team (`avatarUrl`, with `roleTitle` such as "Senior Buyer's Agent").
+    - **Inspect locally:** check every image and the video keyframes so each property's set is consistent.
+    - **Optimize locally:** WebP/AVIF at card size plus a Full HD lightbox size; record `width`/`height` (no layout shift); compress the clips. Lighthouse ≥ 95 (1.15) and the repo and static-asset budgets must still hold; flag R2 only if the clips exceed the static budget (R2 needs a card, B1).
+    - **License manifest:** a lightweight per-asset manifest (source URL, author, license, date fetched), so every asset is cleared for portfolio and outreach use.
+    - **Guardrails (Claude, flagged at 1.3 for the owner):**
+      - Read each source's license **before** use and add a ledger row (`docs/free-tier-ledger.md`). Check in particular whether committing files to a public repo counts as redistribution, and the rules on identifiable people.
+      - Headshots of real, identifiable people presented as named agents of a brokerage may conflict with "no implied endorsement" terms. Raise the options with the owner before choosing (for example licensed AI-generated portraits, or photos whose terms allow it).
+      - Street addresses stay fictional ("100% synthetic data", Part A): real places with fictional house numbers.
+  - **From 1.3 (ADR-0014):**
+    - MSW serves every entry in `ENDPOINTS` (a test compares the handler list with the registry), and every fixture parses with its contract schema.
+    - Fixture UUIDs must be real RFC 9562 IDs (`z.uuid()` rejects hand-made ones like `00000000-…-0001`), or keyed by slug and mapped at seed time. Choose stable keys for eval citations such as `catalog:maple-st-3bed` (also 2.2).
+    - Config `booking.resources` needs optional `roleTitle` and `avatar` fields so seeds can fill `resources.role_title` and `avatar_url`.
+    - Fixtures use relative dates (1.2 note).
   - **Verify:** `pnpm fixtures:validate`
   - **Done when:** every fixture parses and MSW serves every contract endpoint.
 
@@ -835,6 +863,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.11 API routes**
   - **Goal:** Hono routes for pipeline, catalog, knowledge (text CRUD), calendar, and bookings, validated by the contracts and exported as `hono/client` types.
+  - **From 1.3 (ADR-0014):** a test checks that every `ENDPOINTS` entry is mounted with its method and path. Request schemas are validated once in the route; response bodies are typed with `satisfies` and never re-validated at runtime. Errors are RFC 9457 problems built from `ERROR_STATUS`/`ERROR_TITLE`, with `type` resolved against the request origin.
   - **Verify:** `pnpm verify`; route tests.
   - **Done when:** every contract endpoint is implemented.
 
@@ -891,7 +920,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** recall@5 ≥ 0.9 on the golden set.
 
 - [ ] **3.4 Tools**
-  - **Goal:** `search_knowledge_base`, `search_catalog`, `check_availability`, `book_appointment` (needs approval), `reschedule_or_cancel` (needs approval). I/O comes from the contracts.
+  - **Goal:** `search_knowledge_base`, `search_catalog`, `check_availability`, `book_appointment`, `reschedule_booking`, `cancel_booking` (the three writes need approval; U6). I/O comes from `TOOL_CONTRACTS` (ADR-0014).
+  - **From 1.3:** compile `search_catalog`'s input per vertical with `searchCatalogInput` (filter specs derived in config from `filterFields` + `filterKind`) and check it with `llmSchemaProblems`. The model sees `modelOutput` (via the AI SDK's tool-output-to-model hook; verify its name on the installed `ai`), and the UI renders `output`. Convert whole currency units to minor units with the currency's digits. Map `itemRef` and citation handles to real IDs on the server.
   - **Verify:** unit tests (with no LLM).
   - **Done when:** tools refuse arguments outside the session tenant, and booking accepts only valid tokens.
 

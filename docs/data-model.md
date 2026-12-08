@@ -42,6 +42,7 @@ Notes:
 
 - `catalog_items` holds structured listings: properties for real estate, treatments for the clinic, packages for the salon.
 - Exact filters (price range, bedrooms, area, category) run as SQL over typed columns and `attributes` jsonb (GIN). Hot keys may become typed generated columns.
+- **Listing content (1.3, ADR-0014):** `price_interval` (`one_time` sale or `month` rent), a plain-text `description`, `highlights`, a display `location` (jsonb: label, fictional street address, area, locality, region, postal code, country) and `media` (jsonb: cover-first images with alt text and intrinsic size, plus an optional walkthrough clip with a poster). The LLM sees only trimmed excerpts.
 - **RAG sync:** each item renders to a `documents` row (`source_type='catalog'`, `catalog_item_id`) through a vertical template. Its chunks carry `catalog_item_id`, so citations can deep-link to the property card.
 - Editing an item re-renders and re-embeds only that item's chunks.
 

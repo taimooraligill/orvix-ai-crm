@@ -4,8 +4,10 @@
   "private": true,
   "description": "Zod schemas: every API payload and every tool input/output.",
   "type": "module",
+  "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./values": "./src/values.ts"
   },
   "scripts": {
     "typecheck": "tsc -b",
@@ -15,6 +17,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "fast-check": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

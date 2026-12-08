@@ -53,6 +53,8 @@ packages/contracts ─► zod only
 - `ui` has no rule until 1.5 decides its dependencies.
 - Change this diagram and the tag rules together.
 
+**Contracts in client code (1.3, ADR-0014, U2).** The landing page and widget import `@orvix-ai-crm/contracts` with `import type` only (0 bytes), and runtime constants (enum arrays, error codes, limits, tool names) from `@orvix-ai-crm/contracts/values`, which never imports Zod (a test enforces it). Admin routes may use runtime schemas in lazy chunks. The Worker validates request bodies once, where untrusted data comes in, and never re-validates its own responses.
+
 ## Key flows
 
 | Flow | Doc |

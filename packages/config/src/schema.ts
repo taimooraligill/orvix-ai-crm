@@ -1,7 +1,7 @@
-import { LeadStage, ResourceKind } from "@orvix-ai-crm/contracts";
+import { Currency, LeadStage, ResourceKind, TimeZone, WeeklyHours } from "@orvix-ai-crm/contracts";
 import * as z from "zod";
 import { duplicates, FieldSpec, filterKind } from "./fields";
-import { copyText, FieldKey, HexColor, relativePath, Slug, TimeOfDay } from "./primitives";
+import { copyText, FieldKey, HexColor, relativePath, Slug } from "./primitives";
 import { countWords, isCanonicalLocale, pluralCategories } from "./text";
 
 /**
@@ -159,15 +159,6 @@ export const Locale = z
   .string()
   .refine(isCanonicalLocale, "must be a canonical BCP 47 locale tag such as `en-US`");
 
-let knownCurrencies: ReadonlySet<string> | undefined;
-export const Currency = z
-  .string()
-  .regex(/^[A-Z]{3}$/, "must be an ISO 4217 code such as `USD`")
-  .refine((code) => {
-    knownCurrencies ??= new Set(Intl.supportedValuesOf("currency"));
-    return knownCurrencies.has(code);
-  }, "is not a known ISO 4217 currency");
-
 const PLURAL_FORMS = ["zero", "one", "two", "few", "many", "other"] as const;
 const PluralLabel = z.strictObject({
   zero: copyText(32).optional(),
@@ -201,61 +192,16 @@ export const ServiceSchema = z.strictObject({
   priceCents: z.int().min(0).optional(),
 });
 
-/** Problems with one day's opening intervals (sorted, separated, each start before its end). */
-export function dayHoursProblems(intervals: readonly (readonly [string, string])[]): string[] {
-  const problems: string[] = [];
-  intervals.forEach(([start, end], i) => {
-    if (start >= end)
-      problems.push(`interval ${i + 1}: start must be before end (no overnight intervals)`);
-    const previous = intervals[i - 1];
-    if (previous !== undefined && previous[1] >= start) {
-      problems.push(
-        `interval ${i + 1}: intervals must be in order with a break between them (merge touching or overlapping intervals)`,
-      );
-    }
-  });
-  return problems;
-}
-
-const DayHours = z
-  .array(z.tuple([TimeOfDay, TimeOfDay]))
-  .max(4)
-  .superRefine((intervals, ctx) => {
-    for (const message of dayHoursProblems(intervals)) ctx.addIssue({ code: "custom", message });
-  });
-
-export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-/** All seven days are required; `[]` means closed. Named days avoid 0 = Sunday vs ISO 1 = Monday. */
-export const WeeklyHoursSchema = z.strictObject({
-  mon: DayHours,
-  tue: DayHours,
-  wed: DayHours,
-  thu: DayHours,
-  fri: DayHours,
-  sat: DayHours,
-  sun: DayHours,
-});
-export type WeeklyHours = z.infer<typeof WeeklyHoursSchema>;
-
-const IANA_AREA_LOCATION =
-  /^(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)(?:\/[A-Za-z0-9_+-]+)+$/;
-
-/** `UTC` or an IANA Area/Location name. `Intl` alone also accepts offsets and maps `EST` to Panama. */
-export const TimeZone = z.string().superRefine((zone, ctx) => {
-  if (zone !== "UTC" && !IANA_AREA_LOCATION.test(zone)) {
-    ctx.addIssue({
-      code: "custom",
-      message:
-        "must be `UTC` or an IANA Area/Location name such as `America/New_York` (no offsets or abbreviations)",
-    });
-    return;
-  }
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-  } catch {
-    ctx.addIssue({ code: "custom", message: "is not a time zone this runtime recognises" });
-  }
-});
+// Moved to `@orvix-ai-crm/contracts` in 1.3 (U7), unchanged; re-exported so config's API is stable.
+export {
+  Currency,
+  dayHoursProblems,
+  TimeZone,
+  WEEKDAYS,
+  type WeeklyHours,
+} from "@orvix-ai-crm/contracts";
+/** The contracts' `WeeklyHours` under config's schema naming. */
+export const WeeklyHoursSchema = WeeklyHours;
 
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 const oneOffDate = z.iso.date();
@@ -316,6 +262,12 @@ export const RESERVED_CATALOG_KEYS = [
   "currency",
   "attributes",
   "summary",
+  "description",
+  "highlights",
+  "location",
+  "media",
+  "priceInterval",
+  "origin",
   "active",
   "createdAt",
   "updatedAt",
@@ -334,6 +286,11 @@ export const RESERVED_LEAD_KEYS = [
   "budget",
   "budgetMin",
   "budgetMax",
+  "budgetMinCents",
+  "budgetMaxCents",
+  "budgetMinWholeUnits",
+  "budgetMaxWholeUnits",
+  "currency",
   "score",
   "qualification",
   "source",

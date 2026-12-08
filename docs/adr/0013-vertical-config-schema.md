@@ -1,6 +1,6 @@
 # ADR-0013: VerticalConfig: config folders as workspace packages, fixed lead stages, declarative fields, locale rules and AI disclosure
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split)
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`).
 - **Date:** 2026-12-08
 - **Plan step:** 1.2 (U3, the package-boundary check, is recorded in ADR-0008)
 

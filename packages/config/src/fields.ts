@@ -1,3 +1,4 @@
+import type { FilterKind } from "@orvix-ai-crm/contracts";
 import * as z from "zod";
 import { copyText, FieldKey, Slug } from "./primitives";
 
@@ -98,7 +99,7 @@ export const FieldSpec = z
 export type FieldSpec = z.infer<typeof FieldSpec>;
 
 /** How a field is filtered in the catalog UI, or `undefined` when it can't be a filter. */
-export function filterKind(field: FieldSpec): "range" | "options" | "toggle" | undefined {
+export function filterKind(field: FieldSpec): FilterKind | undefined {
   switch (field.type) {
     case "number":
     case "integer":

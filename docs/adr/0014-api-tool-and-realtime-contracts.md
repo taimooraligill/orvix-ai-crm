@@ -1,0 +1,138 @@
+# ADR-0014: API, tool and realtime contracts: wire rules, a Zod-free values entry, RFC 9457 problems, an endpoint registry and LLM-portable tool inputs
+
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields)
+- **Date:** 2026-12-08
+- **Plan step:** 1.3 (built), 1.4 (MSW against the registry), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
+
+## Context
+- **One source for every wire shape.** `CLAUDE.md` makes `packages/contracts` the single source of every API and tool shape. It depends on `zod` only (`docs/architecture.md`), so it can't import `@orvix-ai-crm/config`.
+- **Client bundle cost (measured 2026-12-08, esbuild 0.28.2, minified, gzip -9):**
+  - Importing only `LEAD_STAGES` from the 1.2 `enums.ts` added **18.3 KB** of Zod, because a top-level `z.enum()` call can't be tree-shaken.
+  - A small object schema costs **26.2 KB** with standard Zod and **6.6 KB** with `zod/mini`.
+  - An `import type` costs nothing.
+  - The landing budget is 250 KB of JS (PLAN 1.15). The Zod docs advise standard Zod "unless you have uncommonly strict bundle size constraints" ([Zod Mini](https://zod.dev/packages/mini), checked 2026-12-08).
+- **Zod 4.6.7 behavior (checked locally):**
+  - `.max()` on strings counts **code points**, while an HTML `maxlength` counts UTF-16 units, so the browser is the stricter of the two.
+  - `z.uuid()` rejects hand-made IDs like `00000000-…-0001` and accepts v4 and v7.
+  - `z.iso.datetime()` rejects offsets by default; `precision: 3` pins the exact `Date#toISOString()` form.
+  - `z.url()` accepts credentials, spaces and an uppercase scheme.
+  - Zod's fast path needs `new Function`, which Workers forbid, so Zod falls back to its slower interpreted validator there.
+  - For LLM inputs, `z.iso.date()` and `z.email()` emit patterns of several hundred characters, and a nullable boolean comes out as `type: ["boolean", "null"]`.
+- **LLM chain portability (ADR-0009).** The chain mixes Gemini, Groq and Workers AI.
+  - Gemini's `parametersJsonSchema` must describe an object, and Google lists no complete keyword set ([FunctionDeclaration](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/Shared.Types/FunctionDeclaration), [structured-output update](https://blog.google/technology/developers/gemini-api-structured-outputs/); checked 2026-12-08).
+  - Groq's strict mode uses constrained decoding over closed schemas where every key is required. Community threads report mixed results on gpt-oss ([Groq structured outputs](https://console.groq.com/docs/structured-outputs); checked 2026-12-08).
+  - Groq allows only 8K tokens per minute (step 0.8), so prompt tokens matter.
+- **Errors.** RFC 9457 ([text](https://www.rfc-editor.org/rfc/rfc9457.html)) defines `application/problem+json` with `type`, `title`, `status` and `detail`, plus extension members. Through 1.2 the Worker answered unknown API paths with `{ "error": "not_found" }`.
+- **Durable Object deploys.** DOs keep the previous code for up to 300 s after a deploy (ADR-0010, ADR-0011), so the Worker, the DOs and the SPA can briefly disagree.
+- **Portfolio realism (owner, 2026-12-08).** The demo is the Orvix Systems flagship and a white-label template for cold outreach. Listings need galleries, a walkthrough clip, a believable address and a rich description, and team members need a role title and an avatar. The "Demo" badge and honest eval numbers stay.
+
+## Decision
+`packages/contracts` holds Zod schemas for every API body and response, tool input and output, chat part and realtime event. The rules:
+
+1. **Wire rules (all contracts).**
+   - No `.default()` or `.transform()`: the validated type equals the input type, JSON Schema generation works, and `hono/client` types are exact. Services normalize after validation.
+   - Objects are strict.
+   - Responses use `null` for absent values, with keys always present. Only partial-update bodies use optional keys.
+   - Instants are UTC in the `Date#toISOString()` form. Calendar days (`YYYY-MM-DD`), wall-clock times and IANA zones are separate fields. Display labels are formatted on the server in the tenant's zone and locale.
+   - Money is in minor units with an ISO 4217 code (`priceCents`, `budgetMinCents`).
+   - Text rejects control characters and bidi embeddings, overrides and isolates (Trojan-Source-style spoofing). Byte caps are checked in UTF-8 bytes.
+   - Query strings carry only strings: enums, dates, keys and cursors. Nested input goes in a body.
+   - Validate once, where untrusted data comes in. Never re-validate our own responses or Worker-to-DO payloads at runtime; tests do that.
+2. **U1: endpoint registry** (`ENDPOINTS`). Every `/api` endpoint has its method, path, access level (`public` or `session`), kind (`json`, `sse` or `websocket`), params, query and body schemas, status, response and domain errors.
+   - It's the checklist for MSW in 1.4 and for the Hono routes in 2.11.
+   - Handlers check their bodies with `satisfies`.
+3. **U2: Zod stays out of the client.** `@orvix-ai-crm/contracts/values` (`values.ts`) holds every fixed enum array, error code, limit, tool name and protocol constant, and never imports Zod; a test enforces this. The package sets `"sideEffects": false`. Landing and widget code use `import type` plus `/values`. Admin routes may use runtime schemas, in lazy chunks. Standard Zod stays; `zod/mini` only if 1.15 needs it.
+4. **U3: RFC 9457 problems** with a `code` extension.
+   - `status` always equals `ERROR_STATUS[code]`, and `title` is `ERROR_TITLE[code]`.
+   - `type` is the request origin plus `problemTypePath(code)`, an absolute URI on every white-label deploy. Clients switch on `code`.
+   - Extensions: `issues` (`VALIDATION_FAILED`), `alternatives` (`SLOT_TAKEN`) and `retryAfterSec` (`RATE_LIMITED`, `UNAVAILABLE`).
+   - Strict objects, so no stack trace can leak through.
+   - The Worker's unknown-path 404 now uses this format.
+5. **U4: LLM-portable tool inputs.** `llmSchemaProblems` checks the JSON Schema that Zod generates:
+   - a closed root object with every key required, and `null` for "absent";
+   - scalars or arrays of scalars only. "X or null" is the one union allowed, in either form Zod emits;
+   - every field described; patterns of at most 100 characters; formats limited to `date`, `date-time` and `email`;
+   - no defaults or transforms;
+   - **no server-derived keys** (tenant, user, session, conversation, idempotency key, tool-call ID, version).
+
+   LLM money fields are **whole major units of the tenant's currency**, named `…WholeUnits` and described without naming any currency (owner refinement), so US and European verticals share one contract.
+
+   Every tool has an `input`, an `output` (what the UI renders) and a trimmed `modelOutput`: no IDs, media or long text, capped at ≤ 6 slots, 3 alternatives, 5 listings and 4 chunks.
+
+   `search_catalog`'s input is compiled per vertical by `searchCatalogInput({ categories, filters })` from plain filter specs, so contracts never import config. A `range` field `x` becomes `xMin` and `xMax`, `options` becomes an enum array, and `toggle` becomes a boolean.
+6. **U5: citation handles.**
+   - The model cites `[[c3]]`, not `[[c:<uuid>]]`.
+   - Handles `c1`–`c999` are assigned per conversation and are stable per target: a chunk or a catalog item.
+   - The server maps them to real IDs and keeps only handles retrieved in the current turn. Validated citations travel in a `data-citations` part.
+   - `book_appointment.itemRef` takes the same handle.
+7. **U6: separate write tools.** `reschedule_booking` and `cancel_booking` replace `reschedule_or_cancel`, so no argument is conditionally required and each has its own approval card. All three writes need approval (`TOOL_APPROVAL`).
+8. **U7: shared field types.** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved from config into contracts unchanged. Config re-exports them, so its API and messages are the same. Config's `filterKind` returns the contracts' `FilterKind`.
+9. **D1: one booking service, two entry points.**
+   - Chat: `book_appointment` after the approval click, with the tool-call ID as the idempotency key.
+   - REST: `POST /api/bookings` from the widget slot picker or admin, with a client UUID. `GET /api/availability` feeds that slot picker.
+10. **D2: the server resolves dates.** `check_availability` takes the visitor's own words (`when`) plus optional exact `fromDate`/`toDate`. The 2.4 resolver turns `when` into a range in the tenant's zone, or returns `needs_clarification`.
+11. **D3: server-verified approval cards.** `SlotOffer` carries the token together with its display fields. The approval card shows only the `SlotOffer` from a server-produced `check_availability` output with the same token; with no match, approval is disabled. Text from the model is never displayed as the slot.
+12. **Portfolio realism (owner).**
+    - Catalog items carry `media` (images `{url, alt, width, height}` cover-first, up to 20, plus an optional `video` `{url, posterUrl, alt, durationSec}`), a display `location` (label, address line, area, locality, region, postal code, country), `description` (plain-text paragraphs, ≤ 4,000), `highlights` (≤ 8) and `priceInterval` (`one_time` or `month`, for sales and rentals).
+    - Resources carry `roleTitle` and `avatarUrl`.
+    - `MediaUrl` accepts only root-relative static paths (no `..`, no `//`) or `https:` URLs with a dotted host name (no credentials, IP, port, fragment, whitespace or backslash).
+    - Cards and model views carry only the cover image, the location label and ≤ 3 highlights.
+13. **Realtime.** Events are thin `{type, id}` with 7 types; heartbeats are the plain strings `ping`/`pong`. Event types and data parts only ever gain members, and clients treat an unknown type as "refetch everything".
+14. **Not in contracts:** the AI SDK `UIMessage` generic (built in `packages/ai` in 3.5 from these metadata, data-part and tool schemas); the widget's own history reload format (3.5); fixture file shapes (1.4).
+
+## Alternatives considered
+| Option | Why not |
+|---|---|
+| `zod/mini` everywhere | 6.6 vs 26.2 KB, but `import type` plus a Zod-free `values` entry gives the client 0 KB and keeps standard Zod's API for server code and `config` |
+| Contracts imported at runtime by the SPA (validate responses) | 18–31 KB of client JS, plus CPU spent re-validating our own server's output |
+| `{ error: { code, message } }` (the 0.4 shape) | Non-standard; RFC 9457 is the IETF format, with a media type clients and tools recognize |
+| `type: "about:blank"` with a `code` | RFC 9457 §4.2.1 reserves `about:blank` for problems with no meaning beyond the HTTP status; ours have domain meaning |
+| `@hono/zod-openapi` as the registry | A new runtime dependency tied to one validator; our registry is plain data. OpenAPI can be generated later with `z.toJSONSchema` |
+| One generic `search_catalog` input with `filters: Record<…>` | Records and unions aren't portable to strict tool schemas, and the model wouldn't see the vertical's real filter names |
+| Prices in minor units for the LLM | "Under $500k" would have to be sent as 50,000,000 cents; it's error-prone |
+| Prices named "dollars" | Breaks the European vertical (4.5); whole units of the tenant's currency fit every vertical |
+| `[[c:<uuid>]]` citations (plan as first written) | ~36 characters per citation against Groq's 8K TPM, and models garble long IDs |
+| `reschedule_or_cancel(action, newSlotToken?)` | A conditionally required argument that JSON Schema can't express; one approval card for two different writes |
+| The model computes dates | Date arithmetic and DST are where models hallucinate; the plan already has a deterministic resolver (B2.10) |
+| Approval card built from tool-call arguments | The model could word the card one way while the token books another slot; only server-produced `SlotOffer`s are displayed |
+| `z.url()` for media | Accepts `https://user:pass@…`, spaces and an uppercase scheme |
+
+## Consequences
+- **Positive:**
+  - One definition per wire shape, with a test that every exported schema has examples.
+  - The client pays nothing for contracts.
+  - Errors are a standard format with exact status codes.
+  - The tenant can't come from a request or a tool argument; tests enforce it.
+  - Tool schemas stay small and portable, and prompts stay lean.
+  - Demo listings can look like a real brokerage's.
+- **Negative:**
+  - Two import styles (types plus `/values` on the client).
+  - Handles need a per-conversation map on the server (3.5).
+  - The registry is a checklist, not runtime routing: handlers must keep their `satisfies` checks.
+  - The schema gains columns (C2.1): `catalog_items` (`price_interval`, `description`, `highlights`, `location`, `media`), `resources` (`key`, `role_title`, `avatar_url`), `leads` (`budget_*_cents`) and the `documents.status` / `leads.source` enums.
+  - The Worker gained 1.35 KiB raw / 0.67 KiB gzip for the problem 404 (the `ERROR_STATUS` and `ERROR_TITLE` maps).
+- **Still to verify:**
+  - That each provider accepts the tool schemas, live (3.1, 3.4), including the `type: [X, "null"]` form.
+  - The `toModelOutput`-style AI SDK hook and the `UIMessage` data-part option names on the installed `ai` version (3.4, 3.5).
+  - The Turnstile token length cap (2,048) and its ledger row (3.8).
+  - The slot-token format and its length (2.5); the contract only checks the character set and a 256-character cap.
+  - Stable keys for fixtures and eval citations (`catalog:maple-st-3bed`) (1.4, 2.2).
+
+## Verification
+- **Step 1.3 (2026-12-08): PASS.**
+  - `pnpm --filter @orvix-ai-crm/contracts test` → **741 passed, 0 skipped** across 6 files:
+    - `contracts.test.ts` 527: every exported schema (enums from their options, aliases through their target) accepts its valid examples and returns them unchanged through `JSON.stringify` → `JSON.parse` → validate; rejects its invalid ones at the expected path; rejects unknown keys; and has identical input and output JSON Schemas (no default or transform).
+    - `endpoints.test.ts` 158: unique routes; path params equal the params schema; no body on GET or DELETE; string-only query schemas; response vs status and kind; valid, non-implicit error codes; only health, warm and me are public.
+    - `tools.test.ts` 31: every tool input and the extraction base are portable; 200 random vertical filter specs compile to portable inputs; the builder flattens, bounds and rejects collisions; the price description names no currency; 15 non-portable shapes are caught; no endpoint request or tool input has a tenant, user or session key.
+    - `properties.test.ts` 12 (fast-check): timestamps round-trip and sort as strings; `LlmLocalDate` ≡ `LocalDate` (1,000 runs); `LlmEmail` ≡ `Email`; dangerous URL schemes are never accepted (500 runs); clean paths are always accepted; control characters; code-point limits; range filters; each problem code only with its own status.
+    - `values.test.ts` 10: `values.ts` loads with `zod` mocked to throw, and a control module that imports Zod fails under the same mock; error maps are complete; citation markers; `utf8ByteLength` equals `TextEncoder` (500 runs, including lone surrogates).
+    - `index.test.ts` 3.
+  - **Negative probe:** a `tenantId` field temporarily added to `book_appointment`'s input failed 4 tests ("is derived by the server and must never be a model argument"). The file was restored byte for byte (`cmp`) and the tests passed again.
+  - **U7:** `@orvix-ai-crm/config` still **151/151**, real estate 3/3, agency 2/2; `pnpm white-label:validate real-estate` → valid, 0 warnings.
+  - **Worker:** 3/3 tests. `/api/health` is checked against `HealthResponse`; an unknown path gives a 404 `application/problem+json` that passes `Problem`, with `type` resolved against the request origin.
+  - `pnpm verify`: Biome 120 files clean; `turbo boundaries` 70 files in 10 packages, no issues; turbo **21/21**.
+  - `pnpm check:bundle`: PASS. Upload **23.18 / 9.01 KiB** (was 21.83 / 8.34); local startup median 16.5 ms. The built Worker contains no Zod: only the two error maps and `problemTypePath` from `/values`.
+  - **Client imports (esbuild 0.28.2, minified):**
+    - `import type` of contracts: 0 bytes from contracts.
+    - `LEAD_STAGES` from `/values` **and** from the main entry: 254 B gzip, no Zod (was 18.3 KB).
+    - A runtime schema (admin pages only): 31 KB gzip.

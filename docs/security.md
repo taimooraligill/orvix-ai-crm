@@ -19,6 +19,11 @@
 | Prompt injection (poisoned doc / upload) | Context delimiters marking data as untrusted, guest uploads isolated to their sandbox, eval cases |
 | Cross-tenant data access | Tenant from the session only, `scoped`/`inheritedScope` repositories, cross-tenant tests (step 2.3) |
 | Booking a fabricated time | HMAC slot tokens with expiry and tenant binding |
+| Approval-card spoofing (the model words the card one way while the token books another slot) | The card renders only the server-produced `SlotOffer` with the same token; with no match, Approve is disabled (ADR-0014, D3) |
+| Tenant or identity smuggled through a request or tool argument | No request or tool-input contract has a tenant, user, session, idempotency or version key; tests walk every endpoint and tool schema (ADR-0014) |
+| Unsafe media URLs in listings or avatars (`javascript:`, `data:`, traversal, credentials) | `MediaUrl` accepts only root-relative static paths or `https:` URLs with a dotted host name (ADR-0014); CSP `img-src`/`media-src` in 4.3 |
+| Stack traces or internals in error bodies | Strict RFC 9457 problem contract: only `type`, `title`, `status`, `detail`, `code` and per-code extensions (ADR-0014) |
+| Display spoofing in names and notes (bidi overrides) | Text contracts reject control characters and bidi embeddings, overrides and isolates (ADR-0014) |
 | Double-booking | Exclusion constraint + race test |
 | Booking hijack (reschedule/cancel others) | ref code + email ownership check |
 | Seed tenant defacement | Guests write only to sandboxes; seed rows change only through owner auth |

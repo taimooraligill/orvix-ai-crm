@@ -15,6 +15,7 @@
     "deploy": "vite build && tsx scripts/check-bundle-size.ts && wrangler deploy"
   },
   "dependencies": {
+    "@orvix-ai-crm/contracts": "workspace:*",
     "hono": "4.13.23",
     "react": "19.3.1",
     "react-dom": "19.3.1"

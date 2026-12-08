@@ -48,7 +48,7 @@
    - `verticals/<v>/prompts/system.md` (persona, policy, terminology), rendered with `renderSystemPrompt` from `@orvix-ai-crm/config`. Placeholders such as `{{brand.name}}`, `{{agent.persona}}` and `{{terminology.booking.other}}` are allow-listed, and `white-label:validate` keeps the rendered prompt at or under 6,000 characters (Groq's 8K tokens per minute, 0.8; ADR-0013).
    - The widget shows `agent.disclosure` when it opens (EU AI Act Art. 50(1)).
    - Current date and time in the tenant's timezone.
-   - Retrieved chunks inside `<context id="c:<chunkId>">…</context>` delimiters, explicitly labelled as untrusted data.
+   - Retrieved chunks inside `<context id="c3">…</context>` delimiters (the chunk's citation handle, U5), explicitly labelled as untrusted data.
    - The tool policy.
 5. `streamText` with tools, `stopWhen: isStepCount(4)`, and `maxOutputTokens: 600` (AI SDK 7 names, verified in 0.8).
    - **Approved writes first (0.8 finding):** on an approval continuation, the SDK runs the approved tool **before** the follow-up model call. Persist that tool result immediately, and send it to the client even if the follow-up model hop fails. Retry or fail over only the follow-up reply. The tool is idempotent per tool-call ID, so a re-run returns the stored result.
@@ -107,27 +107,37 @@ Notes for 3.3:
 - **Prerequisites (0.9, ADR-0004):** the role-level `hnsw.iterative_scan = relaxed_order` default on the app role. A pure vector search uses the pgvector README's `MATERIALIZED` CTE re-sort (`ORDER BY distance + 0`).
 - **Turn shape (0.10):** `.describe()` this statement in parallel with the bge-m3 call on the turn-scoped client, so the query itself is one round trip.
 
-## Tools (I/O schemas live in `packages/contracts`)
+## Tools (I/O schemas live in `packages/contracts`, ADR-0014)
+
+Each tool has three contracts in `TOOL_CONTRACTS`:
+- `input`: what the model sends. It is LLM-portable (`llmSchemaProblems` is empty): flat, every key present, `null` for "absent", every field described, short patterns only. It never contains a server-derived key (tenant, user, session, conversation, idempotency key, version). Money is in **whole units of the tenant's currency** (`…WholeUnits`; the descriptions never name a currency), converted to minor units on the server.
+- `output`: what the tool returns and the UI renders (property cards, slot pickers, approval cards).
+- `modelOutput`: the trimmed view the model sees (no IDs, media or long text), to protect Groq's 8K tokens/minute. It is passed through the AI SDK's tool-output-to-model hook (name to verify on the installed `ai` in 3.4).
 
 | Tool | Writes? | Notes |
 |---|---|---|
-| `search_knowledge_base(query)` | no | Refinement only; pre-retrieval covers the first pass |
-| `search_catalog(filters, query?)` | no | Exact SQL filters (price, beds, area, category); returns card data plus chunk IDs for citation |
-| `check_availability(serviceKey, range, resource?)` | no | Returns ≤6 HMAC slot tokens with human labels in the tenant's timezone |
-| `book_appointment(slotToken, contact)` | **yes, needs approval** | Idempotency key from the client; the exclusion constraint is the guard |
-| `reschedule_or_cancel(refCode, email, action, newSlotToken?)` | **yes, needs approval** | Ownership is checked with ref code plus email; optimistic `version` |
+| `search_knowledge_base(query)` | no | Refinement only; pre-retrieval covers the first pass. ≤ 4 chunks, each with a citation handle |
+| `search_catalog(query, category, priceMinWholeUnits, priceMaxWholeUnits, …vertical filters)` | no | The input is compiled per vertical (`searchCatalogInput`): a range field `x` becomes `xMin`/`xMax`, an options field an enum array, a toggle a boolean. Exact SQL filters. ≤ 5 cards; each carries a citation handle that is also the `itemRef` for booking |
+| `check_availability(serviceKey, when, fromDate, toDate, resourceKey)` | no | **The server resolves dates (D2):** `when` is the visitor's own words, resolved by the core date resolver in the tenant's zone; `fromDate`/`toDate` only for exact dates. Returns ≤ 6 slot offers (HMAC token plus server-formatted label), `needs_clarification`, or a rejection |
+| `book_appointment(slotToken, name, email, phone, itemRef)` | **yes, needs approval** | Idempotency key = tool-call ID (D1); the exclusion constraint is the guard. `slot_taken` returns 3 alternatives |
+| `reschedule_booking(refCode, email, slotToken)` | **yes, needs approval** | Ownership is checked with ref code plus email (`not_found` either way); optimistic `version` on the server |
+| `cancel_booking(refCode, email)` | **yes, needs approval** | Same ownership check; the freed slot is bookable immediately |
 
-## Citations
+**Approval cards (D3).** The card shows only the `SlotOffer` from a server-produced `check_availability` output (or `slot_taken` alternatives) with the same `slotToken`, and the listing from a `search_catalog` output with the same handle. With no match, Approve is disabled. Text from the model is never shown as the slot being approved.
 
-- The model is told to cite as `[[c:<chunkId>]]`.
-- The server keeps only the IDs that were in the retrieved set for this turn (pre-retrieval plus any `search_*` results).
-- Invalid IDs are removed and counted in `agent_events` (an eval metric).
-- The UI renders valid IDs as source chips that open the chunk or the catalog card.
+**REST twin (D1).** The widget's slot picker books without the LLM through `GET /api/availability` and `POST /api/bookings` (client idempotency key). Both paths call the same booking service.
+
+## Citations (U5, ADR-0014)
+
+- Every citable target (a retrieved chunk, or a catalog item from `search_catalog`) gets a short **handle**, `c1`…`c999`. Handles are assigned per conversation, stable per target, and stored with the conversation.
+- The model is told to cite as `[[c3]]`. That costs a few tokens per citation, and models don't garble short handles the way they garble UUIDs.
+- The server keeps only the handles that were retrieved **in this turn** (pre-retrieval plus any `search_*` results), maps them to real IDs, and removes the rest from the text, counting them in `agent_events` (an eval metric).
+- Validated citations reach the UI in a `data-citations` part (`CitationsPart`). The UI renders them as source chips that open the chunk or the catalog card. Stored citations and eval assertions use real IDs.
 
 ## Lead extraction
 
 - **Always on, at no LLM cost:** regex for email and phone.
-- **At milestones** (booking confirmed, or 3 minutes idle): one `generateText` call with `output: Output.object({ schema })` (the vertical's `qualification` Zod schema; read `result.output`), routed to the fallback provider to save primary quota. `generateObject` is `@deprecated` in AI SDK 7 (0.12, U2).
+- **At milestones** (booking confirmed, or 3 minutes idle): one `generateText` call with `output: Output.object({ schema })`, read from `result.output`. The schema is `LeadExtractionBase` from the contracts (name, contact, intent, urgency, budget in **whole units of the tenant's currency**) merged with the vertical's `qualification` schema; it must pass `llmSchemaProblems` (ADR-0014). The call is routed to the fallback provider to save primary quota. `generateObject` is `@deprecated` in AI SDK 7 (0.12, U2).
 - Then upsert the lead (stage, score) and broadcast through TenantHub.
 
 ## Replay mode

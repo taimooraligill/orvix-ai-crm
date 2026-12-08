@@ -1,20 +1,14 @@
 import * as z from "zod";
 import { copyTextProblems, countGraphemes } from "./text";
 
+// Moved to `@orvix-ai-crm/contracts` in 1.3 (U7) so config and the API share one definition.
+export { FieldKey, Slug, TimeOfDay } from "@orvix-ai-crm/contracts";
+
 /**
  * Shared building blocks for VerticalConfig (ADR-0013).
  * Rule: no `.default()` and no `.transform()` anywhere, so a config's parsed output equals its
  * source object and runtime code can use it without parsing (10 ms CPU rule).
  */
-
-export const Slug = z
-  .string()
-  .max(40)
-  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, "must be a lowercase slug such as `in-person-showing`");
-
-export const FieldKey = z
-  .string()
-  .regex(/^[a-z][a-zA-Z0-9]{0,31}$/, "must be a camelCase identifier such as `bedroomsMin`");
 
 /** A single-line copy string, at most `maxGraphemes` user-perceived characters. */
 export function copyText(maxGraphemes: number) {
@@ -60,9 +54,3 @@ export function relativePath(extension?: `.${string}`) {
     }
   });
 }
-
-/** Wall-clock time `HH:MM`, 24-hour; `24:00` is rejected. */
-export const TimeOfDay = z.iso.time({
-  precision: -1,
-  error: "must be a 24-hour time HH:MM such as `09:30`",
-});
