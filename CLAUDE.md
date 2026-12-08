@@ -77,6 +77,12 @@ The agent qualifies leads and books slots with grounded, cited answers. Double-b
   - Never push throwaway `spike/` branches.
 - Never force-push. Never `rm -rf`.
 
+## Local only (owner rule, step 1.1)
+- Zero cloud or account tools: never call Claude Artifacts, Claude Docs, `claude.ai` design systems or other connectors, and never upload previews anywhere.
+- Every Phase 1 preview (1.1–1.16) is self-contained HTML/CSS/JS in `/tmp/orvix-previews/<step>/`, outside the repo, so `git status` stays clean.
+  - Serve it on `127.0.0.1` only (never `0.0.0.0`), with fonts and assets vendored locally.
+  - Stop the server when the review ends.
+
 ## Commands (each is created by its PLAN step; if a step needs one that's missing, stop and report)
 ```
 pnpm verify            # biome check + tsc -b + vitest (the default gate)
@@ -93,7 +99,7 @@ pnpm check:bundle      # Worker: own 3 MiB gzip + 400 ms startup; platform 64 Mi
 ```
 
 ## Skills
-- `/visual-preview`: run the visual matrix, build the contact sheet, and publish it for review.
+- `/visual-preview`: run the visual matrix, build the contact sheet, and serve it locally on `127.0.0.1` for review.
 - `/seed-demo`: seed or reset a vertical's demo tenant.
 - `/run-evals`: run evals (replay by default; live only when the owner asks) and diff against the last run.
 - `/white-label`: scaffold, validate, seed, preview, and eval a new vertical.

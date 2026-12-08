@@ -5,9 +5,13 @@
 
 ## 1. Current Phase & Step
 
-- **Phase:** 0 — Foundations & risk spikes: **complete** (gate 0.12 passed 2026-12-08). Next: Phase 1 — Design system, contracts, and the visual preview gate.
-- **Last completed:** **0.12 Phase 0 gate** (2026-12-08; PASS): every spike resource torn down, ADRs 0001–0011 Accepted, ledger finalized, production redeployed from `main` (version `0349abf8`, Cloudflare startup 1 ms). Live app: https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** none. Waiting for the owner to review the Phase 0 summary (section 3) and approve the start of **Phase 1, step 1.1 Design direction**.
+- **Phase:** 1 — Design system, contracts, and the visual preview gate (in progress). Phase 0 closed at gate 0.12 (2026-12-08; final CI run `47935503942` green on `bdd389f`).
+- **Last completed:** **1.1 Design direction** (2026-12-08; PASS).
+  - The owner signed off the local preview.
+  - **Lagoon** is the Orvix Systems palette, with Direction **B · Assurance** and logo mark **1 · Orbit gap**.
+  - Three-colour brand model in ADR-0012; tokens and specs in `docs/design-system.md`.
+  - Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner to review the 1.1 commit and approve the push, then approve **1.2 VerticalConfig schema and the real-estate config**.
 
 ## 2. Completed Steps
 
@@ -27,7 +31,8 @@
 | 0.9 Spike D: embeddings and vector retrieval | 2026-12-07 | spike code: `5674b2b`, `d33cbfe` on the local `spike/phase0` (never pushed); docs: `e34350a` (pre-use) + the `main` results commit with `Step: 0.9` | Worker `orvix-spike-embed` (versions `5371f167` … `aed31116`; Hyperdrive `orvix-spike-phase0`; DO `EmbedProbeDO` `enam` → EWR). **Bake-off** (38 chunks / 3 tenants / 12 queries incl. es+ur, exact search): recall@5 1.0 for bge-m3, qwen3 and EmbeddingGemma 2 (hit@1 1.0 / 1.0 / 0.917); dims 1024 / 1024 / 768; all unit-length. **halfvec** top-5 = float32 on 12/12; 36 MB vs 79 MB at 10k rows. **Isolation** 0 other-tenant rows. **Iterative scan** `off` 0 of 20 rows, `relaxed_order` 20/20 recall 1.0; role default on every pooled connection; session `SET` lost. **Latency** single query from the DO: bge-m3 p50 316 / max 456 ms; EmbeddingGemma 2 p50 1,017 / max 2,333 ms + 2 × `3040`; qwen3 p50 300 / max 1,686 ms. **Round trips** DO ~88 ms, Worker ~280 ms; retrieval p50 435 vs 827 ms; DO-held client ~106 vs ~210 ms. **CPU** Worker `/search` p95 5–6 ms; 455 tail events all `ok`, 0 exceptions. **Neurons** +39.67 on the dashboard (logged `usage` × rate exact for gemma, ±3% for qwen; bge-m3 calibrated at 0.358/1k characters). Teardown SQL run by the owner. `pnpm verify` 25/25 (spike branch). | PASS (owner option A: bge-m3) |
 | 0.10 Spike E: SQLite DO (WebSocket Hibernation), idle eviction, Rate Limiting | 2026-12-08 | spike code: `388d2f3`, results `0b4a176`, `100f256` on the local `spike/phase0` (never pushed); docs: `1a13bca` (pre-use) + the `main` results commit with `Step: 0.10` | Worker `orvix-spike-realtime` (versions `45ea1d58`, `0c8ff186`; `HubDO` landed in HKG, `EvictProbeDO` `enam` in MIA). **No billing or card prompt** (owner dashboard: 263 invocations, 0 Worker errors, 0.51 ms median CPU; Observability 382 success / 1 error). **H0:** 16/16 broadcasts to both clients; hibernated after 25 s idle with sockets open and attachments restored; p50 200 / max 335 ms. **H0b:** 12 pongs without waking the hub; a silent socket wasn't dropped in 390 s. **H1/H2:** a default-options DB client blocked hibernation until released; `idle_timeout: 5` hibernated. **E (2 runs):** nothing held / turn-scoped / idle5 evicted from 20 s; defaults resident at 200 s; billed window turn-scoped 0.4–0.8 s vs idle5 ~5.2 s. **D:** describe in parallel → query 95 ms (1 round trip), turn 395 vs 493 ms; sequential describe → still 183 ms (explained). **RL:** 6/5 and 21/20 allowed every run; reset OK; key independence OK; `limit()` 0 ms. **Sec:** 426/403 in the Worker. **Survive:** no close across a deploy; new code on the next event. Worker CPU max 1 ms. 1 transient `Network connection lost.` (1 of ~75 DB-backed DO calls). `pnpm verify` 27/27 (spike branch), 17/17 (`main`). | PASS (owner-approved R1, R2) |
 | 0.11 Spike F: bundle size and startup | 2026-12-08 | gate `69244a3`, minify `cad3bab`, docs `ae614ac` (pre-use), `e485fa1` (results) + the closing commit with `Step: 0.11` (all pushed); spike: `6a608d2` (merge), `fba94bc`, `6419d84` on the local `spike/phase0` | `pnpm check:bundle` matched Wrangler's "Total Upload" in all 11 runs; planted over-budget runs exit 1, a missing build exits 2. Worker `orvix-spike-bundle` (7 uploads, full stack through Vite): unminified 2,706 / 617.5 KiB, startup 114/192 ms; minified 1,315 / 360.8 KiB, 85/82 ms; + lazy agent stack 1,314 / 360.2 KiB, 102/68 ms; **minified keepNames 1,461 / 379.9 KiB, 71 ms (adopted)**. Cold request CPU 2–6 ms, warm 0 ms (startup not charged). Lazy chunk resolves live in `ChatAgentDO` (24 ms first load). Tail stacks map to `.ts`; keepNames fixes shifted names. `main` hello Worker 21.83 / 8.34 KiB, local startup 15.3 ms. `pnpm verify` 17/17 (`main`), 29/29 (spike branch). **CI `47927279721` green:** job 44 s, `check:bundle` 11 s (5 runs, `ubuntu-latest` median 12.0 ms). Worker deleted (URL 404). | PASS (owner: V2k, static imports, 400 ms kept) |
-| 0.12 Phase 0 gate | 2026-12-08 | docs `3bca8fd` + the closing commit with `Step: 0.12` | Audit (read-only) → docs sign-off (all 11 ADRs Accepted; ledger: 0 rows point at a Phase 0 step, 0 open rows without a step). U1 bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify` complete, head `6419d84`; test clone 124 files). `orvix-spike-db` / `orvix-spike-auth` deleted (10007; 404 / 1042; `BETTER_AUTH_SECRET` gone); Hyperdrive `325df803…` deleted (`hyperdrive list` empty). Owner: Neon `spike-phase0` deleted (1 branch left, roles only `neondb_owner`); dashboard sweep clean (only `orvix-ai-crm`, 0 DO namespaces, 0 Hyperdrive configs, AI Gateway `default` intact). Local: branch deleted, `spikes/` trashed, lockfile up to date. U4: `pnpm deploy:platform` gate PASS, version `0349abf8`, startup 1 ms, live checks 200/200/200/404. `pnpm verify --force` 17/17 (0 cached); `pnpm check:bundle` PASS (21.83 / 8.34 KiB). CI: on the push. | PASS |
+| 0.12 Phase 0 gate | 2026-12-08 | docs `3bca8fd` + the closing commit with `Step: 0.12` | Audit (read-only) → docs sign-off (all 11 ADRs Accepted; ledger: 0 rows point at a Phase 0 step, 0 open rows without a step). U1 bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (`git bundle verify` complete, head `6419d84`; test clone 124 files). `orvix-spike-db` / `orvix-spike-auth` deleted (10007; 404 / 1042; `BETTER_AUTH_SECRET` gone); Hyperdrive `325df803…` deleted (`hyperdrive list` empty). Owner: Neon `spike-phase0` deleted (1 branch left, roles only `neondb_owner`); dashboard sweep clean (only `orvix-ai-crm`, 0 DO namespaces, 0 Hyperdrive configs, AI Gateway `default` intact). Local: branch deleted, `spikes/` trashed, lockfile up to date. U4: `pnpm deploy:platform` gate PASS, version `0349abf8`, startup 1 ms, live checks 200/200/200/404. `pnpm verify --force` 17/17 (0 cached); `pnpm check:bundle` PASS (21.83 / 8.34 KiB). CI run `47935503942` green on `bdd389f` (the pushed closing commit). | PASS |
+| 1.1 Design direction | 2026-12-08 | the commit with `Step: 1.1` | Owner picked from the local preview (`/tmp/orvix-previews/step-1-1`, served on `127.0.0.1`, server stopped after review). Contrast gate re-run on the locked tokens: **197 checks, 0 failures** (6 palettes × 2 modes + status; tightest 4.60:1 on a 4.5 minimum, 3.48:1 on a 3.0 minimum). Scripted headless-Chrome preview test: 8/8 flows, 0 runtime errors, 0 external requests; preview JS+CSS about 13 KB gzip. `pnpm verify`: Biome clean, turbo 17/17. `git status` clean apart from this commit. | PASS |
 
 > Spike-branch SHAs in this table (and the `spikes/*` paths in PLAN 0.6–0.11) resolve only in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`; `spike/phase0` was deleted in 0.12.
 
@@ -208,6 +213,40 @@
     - **Owner, steps 5–6 (2026-12-08):** Neon `spike-phase0` deleted (no child branches); the project shows `Branches: 1` (`production`, default) and its roles list only `neondb_owner`. Cloudflare: Workers & Pages lists only `orvix-ai-crm`; Durable Objects 0 namespaces; Hyperdrive 0 configurations (the UTC-day counter showed 1,742 / 100,000 queries, from the spike runs earlier that day); AI Gateway `default` intact ($0.00, 0 errors).
     - **Owner, steps 7–9:** approved, plus U3 hardening: the ask rules became wildcard-prefix patterns, so absolute-path binaries prompt too. The push was approved once all exit checks are green.
 
+19. **Step 1.1 (owner, 2026-12-08; PLAN 1.1, ADR-0012, `docs/design-system.md`):**
+    - **Upgrades U1–U7 approved:**
+      - U1: two brand layers through nested `data-preset` scopes.
+      - U2: build-time OKLCH generation.
+      - U3: WCAG 2.2 AA gate in `white-label:validate`; APCA advisory.
+      - U4: Inter + one display face, self-hosted.
+      - U5: worldwide-ready CSS.
+      - U6: copy limits.
+      - U7: brand-literal guard.
+    - **Local-only rule (owner):** no Claude Artifacts or `claude.ai` tools. Previews live in `/tmp/orvix-previews/` on `127.0.0.1` (now in `CLAUDE.md`).
+      - Before the rule, a private claude.ai artifact ("Orvix Systems — Step 1.1 design directions", 6 early artboards, owner-only) had been created. Claude can no longer delete it; the owner may delete it at claude.ai.
+    - **First preview rejected** as a flat spec sheet. The owner shared 9 reference videos and 4 images; Claude studied them as local ffmpeg contact sheets (`/tmp/orvix-ref-frames/`) and rebuilt the preview as 3 full-bleed tabs. The owner approved the second preview.
+    - **Owner decisions:**
+      - **Lagoon** is the Orvix Systems palette; Navy, Cobalt, Brass & Pine, Harbour and Terracotta are client and vertical presets.
+      - **Three-colour brand model** (`primary`, `secondary`, `tint`, optional `primaryDark`) replaces `primary` + `accent` (ADR-0012; PLAN C2.6 and 1.2 updated).
+      - Kept as specified: the Spotlight tabs, the sliding glass switcher, the approval progress ring and the stateful controls.
+      - Deferred: whether to ship a live in-app Appearance customizer. The tokens for presets and Light / Dark / System are recorded now.
+    - **Delegated to Claude** under the guardrail "not too fancy at the expense of professionalism":
+      - Direction **B · Assurance**: Source Serif 4 headlines, Inter UI.
+      - Logo mark **1 · Orbit gap**, with the Tile variant for the favicon.
+      - Restrained defaults: ambient glow 0.35, blur 20 px, 5% glass sheen, one underglowing action per view.
+    - **Two spec notes (owner) recorded in `docs/design-system.md` §11:**
+      - The upload capsule fades its idle label out before showing "Uploaded".
+      - Hold-to-confirm uses a dual-layer `clip-path` label.
+    - **Research and findings (2026-12-07/08):**
+      - Fontsource Inter 5.3.0 ships the optical-size axis (opsz), so the open question from U4 is resolved.
+      - Relative colour syntax is Baseline only since 2024-09, and `contrast-color()` only since 2026-04 (black or white only), so colours are generated at build time.
+      - `prefers-reduced-transparency` isn't supported in Safari, so the app offers a "Solid surfaces" switch.
+      - The danger red `#be2323` measures 2.97:1 on dark cards → dark `--danger-text` `#ff8a80` (7.92:1).
+      - Glass text needs a tint of at least 0.86 in light mode and 0.80 in dark against the worst-case backdrop.
+      - Ctrl+J is reserved by some browsers on Windows and Linux, so the assistant button always works; a fallback key is decided in 1.6.
+      - `motion/react` isn't needed: springs are CSS `linear()` (Baseline since 2023-12).
+    - **Fonts used in the preview** (2-day rule): `@fontsource-variable/inter` 5.3.0 and `@fontsource-variable/source-serif-4` 5.3.1, OFL. 5.3.1 / 5.3.2 were inside the 2-day window on 2026-12-08. 1.5 re-resolves.
+
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -263,6 +302,12 @@
   - **(0.11)** After switching between `main` and `spike/phase0`, run `pnpm install --frozen-lockfile`: the lockfiles differ (spike packages). (Obsolete since 0.12: the branch is gone.)
   - **(0.12)** `wrangler delete` answers its own "Are you sure?" with "yes" in a non-interactive shell (`Using fallback value in non-interactive context`), and `--dry-run` doesn't echo the target. The `.claude/settings.json` ask rules are the only guard, and a rule matches the command as written: use real paths, never a `$W`-style alias, for destructive commands.
   - **(0.12)** `wrangler secret list --name <deleted Worker>` says "Worker not found"; `wrangler deployments list --name <deleted Worker>` gives code 10007.
+- **Step 1.1 gotchas:**
+  - `/tmp` is a **tmpfs** on this machine: `/tmp/orvix-previews` and `/tmp/orvix-ref-frames` disappear on reboot. The locked values live in `docs/design-system.md`, and the generator's rules in ADR-0012.
+  - A compound Bash command that contains `rm -rf` is denied outright. Leave stale scratch folders alone or use `gio trash`.
+  - Headless Chrome `--screenshot` with `--virtual-time-budget` can capture CSS transitions and rAF counters mid-flight. Apply deep-linked state without animation before judging a screenshot.
+  - In a CDP `Runtime.evaluate`, `location.reload()` destroys the context and the call returns `undefined`. Navigate in a separate step.
+  - Killing the background preview server by its PID gives exit code 144 (the signal), which is expected.
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -297,16 +342,20 @@
 
 ## 4. Exact Next Step
 
-**Phase 0 is closed (0.12, 2026-12-08).** `3bca8fd` and the closing commit are pushed with the owner's approval; the CI run for that push is reported in chat and recorded in Phase 1's first PROGRESS update.
+**Step 1.1 is committed locally (not pushed).** Waiting for the owner to review the final choices and approve `git push`.
 
-**Next step: Phase 1, step 1.1 Design direction** (`PLAN.md` Phase 1). Start only with the owner's go-ahead, after `/clear` and the Startup Protocol:
-1. Research first (current design-system, OKLCH token and accessibility practice) and raise any Recommended Upgrade.
-2. Propose 2 visual directions (type scale, OKLCH palette, spacing, radius, motion, voice) for the **Orvix Systems** agency brand, with a minimal SVG monogram/wordmark placeholder logo. Previews go in a private artifact.
-3. Verify: the owner picks a direction; record the choice and tokens in `docs/design-system.md`.
-4. Gate G1 still applies: no backend wiring before the 1.16 design sign-off.
+**Next step: 1.2 VerticalConfig schema and the real-estate config** (`PLAN.md` Phase 1). Start only with the owner's go-ahead:
+1. Research first (Zod 4 schema patterns for config, validation CLI) and raise any Recommended Upgrade.
+2. Build `brand.tokens` as `{ primary, secondary, tint, primaryDark?, roundness, heading }`. Real-estate uses the Brass & Pine seeds, and the Orvix agency brand uses Lagoon (`docs/design-system.md` §5).
+3. Enforce the copy limits (U6) as Zod max lengths.
+4. If this lands the first cross-package import, propose the package-boundary check to the owner before adding it.
+5. Previews (if any) stay local only (`CLAUDE.md` → Local only).
 
 **Still scheduled:** on or after **2026-12-14**, re-run the Groq header test (`x-ratelimit-limit-requests` on `openai/gpt-oss-20b`) and check the console for the reported 100-RPD cut. Update the ledger and ADR-0009.
 
-**Open owner decisions:** a per-day cap on guest-upload embeddings (by 3.8; worst case about 4,300 neurons/day with bge-m3), and the hourly new-session cap mechanism (3.8, U5).
+**Open owner decisions:**
+- A per-day cap on guest-upload embeddings (by 3.8; worst case about 4,300 neurons/day with bge-m3).
+- The hourly new-session cap mechanism (3.8, U5).
+- Later: whether to ship a live in-app Appearance customizer.
 
 **Owner-approved for 3.2:** the env var name **`EMBEDDING_MODEL`** (value `@cf/baai/bge-m3`). Add it to `docs/env.md` before first use.

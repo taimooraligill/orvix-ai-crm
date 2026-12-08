@@ -1,26 +1,333 @@
 # Design system & visual gate
 
-> Status: direction TBD in step 1.1. Tokens are filled in once the owner chooses a direction.
+> **Status:** direction locked in step 1.1 (owner sign-off, 2026-12-08). Decisions: ADR-0012.
+> - **Source of truth:** the values below. They were measured from the step 1.1 preview, which was local only, served from `/tmp/orvix-previews/step-1-1` on `127.0.0.1` and is not in the repo.
+> - **1.5 builds the real token generator** in `packages/core` and the components in `packages/ui` from this spec.
 
-## Principles
+## 1. Principles
 
-- **Executive-grade and scannable.** Short headlines, three-item value props, generous whitespace, and no walls of text. Zod max lengths in `VerticalConfig.copy` enforce this.
-- **Trust signals over hype.** Real eval numbers, the race-test proof, and visible "Replay" labels.
-- **Mobile-first.** Every surface must work at 390 px. Admin uses a bottom nav on mobile and a sidebar on desktop.
-- **Accessible.** WCAG 2.2 AA contrast, keyboard-operable Kanban (dnd-kit keyboard sensor), visible focus, and reduced-motion support.
+- **Executive-grade, not fancy.** Craft shows in light, depth and motion, but every effect is restrained:
+  - one glowing primary action per view
+  - no neon outlines and no glow on text
+  - glass only on navigation and floating panels, never under long-form text
 
-## Tokens (the white-label surface)
+  The product must read as a serious, established firm to traditional business owners and to corporate executives.
+- **Scannable.** Short headlines, three or four value props, generous whitespace, no walls of text. Zod max lengths in `VerticalConfig.copy` enforce the copy limits (section 12).
+- **Trust signals over hype.**
+  - Real numbers only: measured eval results, the race-test proof.
+  - Sample data is labelled "Demo", and Replay output is always labelled "Replay".
+  - No developer jargon on screen.
+- **Dark and light are both first-class.** Dark is a deep charcoal canvas with coloured ambient light and smoked glass. Light is a tinted canvas, a rich branded sidebar and crisp white cards.
+- **Mobile-first and accessible.**
+  - WCAG 2.2 AA (section 6), with keyboard operation everywhere and a visible focus ring.
+  - Reduced-motion and reduced-transparency fallbacks, and 44 px touch targets.
+- **Worldwide-ready.** Use logical CSS properties only (RTL-safe) and `Intl` for dates, numbers and currency. Leave room for 30% longer translations, and never put text inside images.
 
-- OKLCH CSS variables generated from `VerticalConfig.brand.tokens`: `--primary`, `--accent`, `--radius`, `--font-sans`, `--font-display`, plus derived neutral, success, warning, and danger scales.
-- Fonts are self-hosted (no third-party font CDN), for privacy and performance.
-- **To fill in at step 1.1:** type scale, spacing scale, palette, radius, shadows, motion durations, and voice and tone.
+## 2. Brand: Orvix Systems
 
-## Data visualization (Insights page)
+| Decision | Choice | Notes |
+|---|---|---|
+| Direction | **B · Assurance** | Classic serif headlines with a modern sans UI: an established-firm voice. Direction A (Modern headings, sans only) remains a supported `heading: "sans"` option |
+| Palette | **Lagoon** (owner) | Teal primary, espresso secondary, sea-glass tint (section 5) |
+| Logo mark | **1 · Orbit gap**, with the **Tile** variant for favicon and app icon | Placeholder until the final asset. To swap it, replace the files referenced by `brand.logo` |
+| Display font | Source Serif 4 (variable, optical sizes) | Headlines of 28 px and up only |
+| UI font | Inter (variable, optical sizes) | Everything else; tabular figures for numbers |
 
-- One categorical palette validated for colour-blind safety, consistent between light and dark themes.
-- Stat tiles show the value, the delta, and a sparkline. Charts state their units and time windows.
+### Logo
 
-## Visual preview gate (Phase 1)
+The ink is `currentColor`. The node uses the brand's link colour (`--link`: Lagoon `#04746E` in light mode, `#46C1B9` in dark), so the mark follows any brand and either mode.
+
+```svg
+<!-- Mark 1 · Orbit gap (24 × 24 grid) -->
+<svg viewBox="0 0 24 24" role="img" aria-label="Orvix Systems">
+  <path d="M20.21 9.8A8.5 8.5 0 1 1 14.2 3.79" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="18.01" cy="5.99" r="2.2" fill="var(--link)"/>
+</svg>
+
+<!-- Tile variant · favicon / app icon -->
+<svg viewBox="0 0 24 24" role="img" aria-label="Orvix Systems">
+  <rect x=".5" y=".5" width="23" height="23" rx="7" fill="var(--primary)"/>
+  <rect x=".5" y=".5" width="23" height="11" rx="7" fill="rgba(255,255,255,.14)"/>
+  <g transform="translate(4.2 4.2) scale(.65)">
+    <path d="M20.21 9.8A8.5 8.5 0 1 1 14.2 3.79" fill="none" stroke="var(--primary-foreground)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="18.01" cy="5.99" r="2.4" fill="var(--primary-foreground)"/>
+  </g>
+</svg>
+```
+
+- **Lockup:** the mark, a 10 px gap, then **Orvix** (Inter 680, −0.02em) and **Systems** (Inter 420, secondary text colour).
+- **Minimum sizes:** mark 20 px; tile 16 px. **Clear space:** at least the node's diameter on every side.
+- **The other two candidates are not used:** mark 2 survives only as the tile variant, and mark 3 (orbit ring) loses detail below 24 px.
+
+## 3. Two brand layers
+
+| Layer | Scope | What it styles | Example |
+|---|---|---|---|
+| Agency | `<html data-preset="lagoon">` | Landing page, page chrome | Orvix Systems |
+| Client / vertical | nested `data-preset="…"` on the widget root or the admin app root | The live assistant, the admin workspace, emails | Northfield Estates in Brass & Pine |
+| Mode | `<html data-mode="light \| dark">` | Everything; `System` follows `prefers-color-scheme` | — |
+
+- Tokens are plain CSS custom properties. A nested scope overrides only the colour tokens, so a client brand never leaks into the agency chrome, or the other way round.
+- Tailwind utilities must read the variable where it's used (the shadcn `@theme inline` pattern) so nested scopes work. 1.5 proves this with a test.
+- **Hard-coded brand guard (U7):** a test fails if a brand name or brand colour literal appears in components outside the brand config.
+
+## 4. Colour model: three seeds per brand
+
+Each brand defines **`primary`** (buttons, active icons, focus ring), **`secondary`** (sidebar, brand surfaces, selected tabs) and **`tint`** (the page's hue). An optional **`primaryDark`** seed makes dark mode more vivid. The generator (ADR-0012) fits everything else in OKLCH.
+
+| Token | Light-mode rule | Dark-mode rule |
+|---|---|---|
+| `--primary`, `--primary-hi`, `--primary-lo`, `--primary-hover` | Seed lightness fitted so the label passes 4.6:1 on the brightest gloss stop. Stops at L +0.045 / −0.06; hover −0.05 (white label) or +0.03 (ink label) | Same rule from `primaryDark`; ink labels for bright seeds (brass, orange) |
+| `--primary-foreground` | `#FFFFFF` where it passes, else ink `#141821` | Same |
+| `--canvas` · `--surface` · `--surface-2` | Tint hue at L 0.958 · `#FFFFFF` · L 0.982 | `#0B0E14` · `#121620` · `#171C26` (fixed) |
+| `--foreground` · `--muted-foreground` | Secondary hue L 0.21 · tint hue fitted to 4.6:1 on canvas, card and glass | `#F0F2F4` · `#A7ABB3` |
+| `--border` · `--input` | L 0.905 · fitted to 3.1:1 on white | `rgba(255,255,255,.08)` · `#686D76` |
+| `--link` · `--ring` | Primary where it passes 4.6:1; else primary hue fitted darker | Primary hue fitted lighter to 4.6:1 |
+| `--soft` · `--soft-foreground` | Primary hue L 0.94 · link | Primary at 16% alpha · link |
+| `--sidebar` · `--sidebar-foreground` · `--sidebar-muted` · `--sidebar-active` | Secondary at L ≤ 0.36 · near-white · fitted 4.6:1 · canvas colour (inverted pill) | Smoked glass `rgba(18,22,32,.80)` · `#F0F2F4` · `#A7ABB3` · `rgba(255,255,255,.09)` |
+| `--glass` · `--glass-edge` · `--glass-border` | `rgba(255,255,255,.86)` · `.95` white · 8% ink | `rgba(18,22,32,.80)` · 13% white · 7% white |
+| `--bloom-a` · `--bloom-b` · `--glow-color` | Primary L 0.78 at 0.38 · secondary L 0.84 at 0.32 · primary at 0.45 | Primary L 0.62 at 0.24 · secondary L 0.55 at 0.18 · primary at 0.55 |
+| `--ramp-1 … --ramp-6` | Six steps of the vivid seed at L 0.27 / 0.40 / 0.54 / 0.68 / 0.83 / 0.955 | Same (mode-independent) |
+
+**Status colours** are shared by every brand: success `#137738`, danger `#BE2323`, warning `#8D5406`, Replay `#953490` (always labelled "Replay"), live dot `#22B35E`. Text and outline danger is `#BE2323` in light mode and **`#FF8A80` in dark** (`--danger-text`; the plain red measures 2.97:1 on dark cards).
+
+## 5. Palettes
+
+### Lagoon: the Orvix Systems default
+
+Seeds: primary `#0F7F79`, primaryDark `#14A19A`, secondary `#3A2E29`, tint `#E2EBEA`.
+
+| Token | Light | Dark |
+|---|---|---|
+| canvas / surface / surface-2 | `#EAF3F2` / `#FFFFFF` / `#F3FBFA` | `#0B0E14` / `#121620` / `#171C26` |
+| foreground / muted | `#201511` / `#585F5F` | `#F0F2F4` / `#A7ABB3` |
+| border / input | `#D9E2E1` / `#818A89` | `rgba(255,255,255,.08)` / `#686D76` |
+| primary (hi · lo · hover) | `#04746E` (`#20817B` · `#03615C` · `#01645F`), white label | `#08746F` (`#22827C` · `#05615D` · `#036863`), white label |
+| link / ring | `#04746E` | `#46C1B9` |
+| soft chip | `#D2F3F0` with `#04746E` | primary 16% with `#46C1B9` |
+| sidebar / text / muted / active | `#3A2E29` / `#EFF7F6` / `#B6A7A1` / `#EAF3F2` | glass / `#F0F2F4` / `#A7ABB3` / 9% white |
+| ramp 1–6 | `#002E2B` `#04534F` `#01807A` `#49AAA4` `#9FD3CE` `#E2F5F3` | same |
+
+### Client and vertical presets
+
+| Preset | Seeds (primary · primaryDark · secondary · tint) | Light primary (label) | Light sidebar | Light link | Dark primary (label) | Dark link |
+|---|---|---|---|---|---|---|
+| Navy | `#1C3A66` · `#1579E6` · `#0D2140` · `#E8EDF4` | `#1C3A66` (white) | `#0D2140` | `#1C3A66` | `#0066C9` (white) | `#76ADF5` |
+| Cobalt | `#295FD4` · `#3577EE` · `#101F45` · `#EAEEF8` | `#295FD4` (white) | `#101F45` | `#295FD4` | `#1F61D6` (white) | `#7FABF6` |
+| Brass & Pine | `#E0A82E` · `#E0A82E` · `#2F4A3E` · `#E3E7E2` | `#E0A82E` (ink) | `#294438` | `#805C03` | `#E0A82E` (ink) | `#D1A348` |
+| Harbour | `#E08A3C` · `#E08A3C` · `#2F4A66` · `#E1E5EA` | `#E08A3C` (ink) | `#243F5A` | `#935000` | `#E08A3C` (ink) | `#E29758` |
+| Terracotta | `#B84F2C` · `#D4663F` · `#1F4447` · `#EFE7E0` | `#B04724` (white) | `#1F4447` | `#B04724` | `#B0451C` (white) | `#EB8F70` |
+
+The real-estate demo vertical ships in **Brass & Pine**, so the white-label layer is visibly different from the agency brand.
+
+## 6. Contrast (WCAG 2.2 AA; measured 2026-12-08)
+
+**197 checks across 6 palettes × 2 modes plus status colours, 0 failures.**
+- Glass is checked against its worst-case backdrop: pure black under light glass; the brightest ambient bloom and the brightest button under dark glass.
+- APCA is advisory only (WCAG 3's contrast method is undecided).
+
+| Lagoon pair | Light | Dark | Minimum |
+|---|---|---|---|
+| Text on canvas / card | 15.80 / 17.79 | 17.21 / — | 4.5 |
+| Secondary text on canvas / card | 5.78 / 6.50 | — / 7.85 (raised 7.41) | 4.5 |
+| Button label on top / middle / base stop | 4.66 / 5.63 / 7.33 | 4.63 / 5.60 / 7.28 | 4.5 |
+| Button label on hover | 7.01 | 6.66 | 4.5 |
+| Link on canvas / card | 5.00 / 5.63 | 8.78 / 8.22 | 4.5 |
+| Chip text on chip | 4.79 | 7.20 | 4.5 |
+| Focus ring on canvas | 5.00 | 8.78 | 3 |
+| Field border on card | 3.55 | 3.48 | 3 |
+| Sidebar text / secondary on sidebar | 12.05 / 5.65 | (glass) | 4.5 |
+| Text / secondary on glass, worst backdrop | 12.85 / 4.70 | 15.51 / 7.56 (over a button 6.34) | 4.5 |
+
+| Every palette · mode | Tightest pair |
+|---|---|
+| Lagoon light / dark | Button label on top stop 4.66 / 4.63 |
+| Navy light / dark | Glass secondary (worst) 4.62 / button label 4.64 |
+| Cobalt light / dark | Glass secondary (worst) 4.63 / button label 4.64 |
+| Brass & Pine light / dark | Glass secondary (worst) 4.61 / glass secondary over a button 5.18 |
+| Harbour light / dark | Glass secondary (worst) 4.62 / field border 3.48 (min 3) |
+| Terracotta light / dark | Button label on top stop 4.60 / 4.65 |
+| Status | White on success 5.64; danger 6.08; warning 6.17; Replay 6.62; dark danger text 7.92 |
+
+## 7. Typography
+
+| Role | Size | Family · weight · tracking |
+|---|---|---|
+| Hero headline | `clamp(2.9rem, 5.2vw, 4.7rem)` (Modern: `clamp(2.6rem, 4.3vw, 3.9rem)`) | Display · 560 (Modern 680) · −0.014em (Modern −0.035em) · line-height 1.04 |
+| Section headline | `clamp(2rem, 3.4vw, 2.9rem)` | Display |
+| Page title (app) | 2rem | Display |
+| Lede | 1.15rem / 1.55 | Inter 400, secondary colour |
+| Body | 1rem / 1.5 | Inter 400 |
+| UI label | 0.875rem | Inter 520–650 |
+| Small · caption | 0.8125rem · 0.75rem | Inter |
+| Eyebrow | 0.6875rem, uppercase | Inter 650 · +0.14em |
+| KPI figure | 1.75rem | Inter 680 · −0.03em · tabular figures |
+
+- **Fonts are self-hosted.** The preview used Fontsource variable Inter 5.3.0 and Source Serif 4 5.3.1 (OFL, optical-size axis, Latin + Latin Extended subsets). 1.5 re-resolves versions with `pnpm view` and the 2-day rule, and adds metric-matched fallbacks.
+- Fallback stack: `ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic"`. Code uses the system monospace stack (no download).
+- **Text size** is a setting: S / M / L = 15 / 16 / 17 px root.
+- Headings use `text-wrap: balance`; paragraphs use `text-wrap: pretty`.
+
+## 8. Space, shape, density
+
+- **Spacing** uses a 4 px base: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 72, 88.
+- **Density** `--space`: 1 (comfortable) or 0.78 (compact). It scales card padding, board gaps and button height.
+- **Roundness** `--round`: 0–1, default 0.55.
+
+  | Token | Formula | Default |
+  |---|---|---|
+  | Surfaces (`--r-surface`) | 10 px + 18 × round | ≈ 20 px |
+  | Floating panels (`--r-panel`) | 14 px + 18 × round | ≈ 24 px |
+  | Controls and fields (`--r-control`) | 8 px + 10 × round | ≈ 14 px |
+
+  Buttons, chips, segmented controls and badges are full capsules (999 px).
+
+## 9. Surfaces and light (restrained defaults)
+
+| Surface | Recipe |
+|---|---|
+| Card | `--surface` + 1 px `--border`. Light: inset white top highlight, plus `0 1px 2px` and `0 14px 34px −20px` ink shadows. Dark: 3.5% white top sheen fading out by 46%, 5.5% inset top highlight, deep soft shadow |
+| Floating panel | `--r-panel` radius, `--shadow-float` |
+| Glass (navigation, drawers, popovers, toasts) | `--glass` with a 5% white top sheen fading out by 34%; `backdrop-filter: blur(20px) saturate(1.5)`; 1 px `--glass-border`; inset 1 px `--glass-edge` top highlight. Solid fallback with `prefers-reduced-transparency` and the user's "Solid surfaces" setting (Safari lacks the media query) |
+| Primary capsule | Vertical gradient `--primary-hi` → `--primary` (55%) → `--primary-lo`. A top-half sheen 26% → 0; a 1 px inset rim highlight at 34%; a slight inset base shade. The underglow `0 12px 28px −6px var(--glow-color)` is scaled by `--glow` |
+| Smoked capsule (secondary) | Light: `#FFFFFF` → `#EEF1F5`; dark: `#262B37` → `#151922`. 1 px border at 9–11%, top edge highlight, soft drop shadow |
+| Ambient light | Three large radial blooms (`--bloom-a`, `--bloom-b`) near the edges, drifting over 26–38 s. Opacity = `--glow`, **default 0.35** |
+
+**Restraint rules:**
+- one underglowing action per view (plus success states)
+- glass never under body text
+- at most three blurred layers visible at once
+- no neon outlines, no text glow, no textures (wood, clay)
+- skeuomorphic and neumorphic styles are out
+
+## 10. Motion
+
+| Token | Value | Use |
+|---|---|---|
+| `--d1` · `--d2` · `--d3` | 140 · 220 · 320 ms | Hover and press · colour and fades · larger fades |
+| `--ease` · `--ease-out` | `cubic-bezier(.2,0,0,1)` · `cubic-bezier(.16,1,.3,1)` | Standard · entrances |
+| `--spring` (snappy) | 465 ms, k 420, c 34, ζ 0.83, 0.7% overshoot | Indicators: sliding lens, Spotlight beam, switch knobs, toasts, match bud |
+| `--spring-soft` (smooth) | 685 ms, k 200, c 28.3, ζ 1.0, no overshoot | Panels, drawers, morphs, cards moving between columns |
+
+```css
+--spring: linear(0, .063, .21, .365, .527, .665, .767, .851, .907, .949, .976, .992, 1.001, 1.006, 1.007, 1.007, 1.006, 1.005, 1.004, 1.003, 1.002, 1.001, 1.001, 1, 1);
+--spring-soft: linear(0, .066, .198, .345, .482, .6, .696, .772, .833, .877, .91, .934, .952, .966, .975, .982, .987, .991, .994, .995, .997, .998, .998, .999, 1);
+```
+
+- **Motion is pure CSS** (`linear()` is Baseline since 2023-12) plus small Web Animations calls for FLIP card moves and particles. No motion library.
+- **Only transform and opacity move**, except the shell's panel widths (three elements).
+- **Theme changes** cross-fade colours for 420 ms.
+- **Reduced motion:**
+  - Applies under `prefers-reduced-motion` and the user's "Reduced" setting.
+  - Transitions collapse to 1 ms, loops stop and particles are skipped.
+  - Functional progress keeps its timing (`.keep-motion`: hold-to-confirm fill, upload progress).
+- **Success particles:** 5–8 dots in the state colour, 0.76–1.06 s, decorative only.
+
+## 11. Patterns and components
+
+### Shell: floating rail, paired assistant drawer, settings sheet
+- **Floating rail** (12 px inset, panel radius).
+  - Size: 268 px wide, collapsing to a 72 px icon rail. Collapsed, a glass tooltip shows label and count.
+  - Surface: solid `--sidebar` in light mode; smoked glass over the ambient light in dark.
+  - Content, top to bottom:
+    1. tenant header with a collapse button
+    2. **Ask the assistant** capsule (orb, ⌘J)
+    3. **Search** (⌘K)
+    4. grouped sections (Main, Library, …) with count badges, and a collapsible sub-list with coloured dots
+    5. Appearance
+    6. profile footer
+  - Active item: an inverted canvas-coloured pill in light mode; a 9% white glass pill with a 14% rim in dark.
+- **Paired assistant drawer:** 384 px, glass. It slides out **beside the rail** (width and margin on `--spring`), so the board stays in view.
+  - Content: header orb and status, messages with citation chips, the approval card, suggestion chips and a capsule composer.
+  - Footer: "Bookings always wait for your approval."
+- **Settings / Appearance sheet:** 344 px on the right.
+- **Shell rules:**
+  - Below a 1680 px viewport, only one auxiliary panel is open at a time.
+  - Esc closes the focused panel.
+  - Ctrl or ⌘ K opens the command menu; Ctrl or ⌘ J opens the assistant. Windows and Linux browsers may reserve Ctrl+J, but the button always works; 1.6 decides whether to add an Alt+J fallback.
+  - Panel state is deep-linkable (`?panel=ai|appearance|none`) and applied without animation on load.
+
+### Navigation
+- **Sliding glass switcher** (segmented):
+  - The lens measures the chosen item and springs to its position and width (`--spring`).
+  - Roles are `radiogroup` / `radio` with roving tabindex and arrow keys.
+  - Programmatic sync never fires the change callback; only user input does.
+- **Spotlight tabs** (kept, owner): the active tab gets a **2 px top-edge light bar** in `--link` with a 12 px glow, and a **soft downward cone** below it.
+  - Cone: `clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%)`, `--link` at 30% fading to transparent, opacity 0.35 + 0.65 × `--glow`.
+  - The beam springs between tabs. Roles: `tablist` / `tab`.
+- **Floating action dock** (mobile): the chosen item's icon rises 20 px into a glossy primary circle and its label rises 8 px, both on `--spring`.
+
+### Stateful controls (they confirm in place; no alert dialogs)
+- **Approval card and progress ring** (the canonical write):
+  - pending → busy: a 1 rem ring turns every 0.7 s and the label reads "Booking…".
+  - busy → done: a 44 px green check medallion pops in on `--spring`, the check draws over 450 ms, and the card moves to its new column (FLIP, `--spring-soft`). A live toast follows, and Undo is offered.
+  - Other outcomes:
+    - declined: "No booking made."
+    - slot taken: three alternative times
+  - Only a click writes.
+- **Copy:** the link capsule produces a primary "Copied" capsule. It emerges from 58 px above at 50% scale and settles on `--spring`, with 5 particles and a polite status message. It reverts after 1.8 s.
+- **Hold to confirm** (destructive):
+  - A 1.2 s linear crimson fill runs with pointer capture; holding Space or Enter also works.
+  - Releasing early reverses the fill in 220 ms. Success shows particles and an Undo for 10 s, and the hint is linked with `aria-describedby`.
+  - **Spec note (owner):** use a **dual-layer label**:
+    - The base label is `--danger-text` on the track.
+    - A second, white label sits above it, clipped to the fill with `clip-path: inset(0 calc(100% - var(--progress)) 0 0)` and driven by the same progress.
+    - So every glyph is either red on the track or white on crimson, never a mid-fill blend. This matters especially in light mode.
+- **Live search:**
+  - A glass bud showing "N matches" (`role="status"`) rises 48 px on `--spring` once there's a query.
+  - Result chips stagger in 40 ms apart.
+- **Theme switch (Solar / Lunar):**
+  - A capsule with a knob that slides on `--spring-soft`. The knob is a warm sun gradient in light mode and a cool moon with a soft halo in dark.
+  - Stars fade in for dark mode. Role: `switch`.
+- **Elastic slider:**
+  - `role="slider"`; arrow keys step ±5% (Shift ±10%), Home / End jump to the ends.
+  - Dragging past an end stretches the track up to 6% (scaleX, with scaleY compensation), then it springs back.
+- **Upload capsule:** idle → busy (the file chip snaps in, the progress fill runs, a percentage shows) → done (the capsule narrows to 10.5 rem and becomes a green "Uploaded" badge).
+  - **Spec note (owner):** fade the idle "Drop a file or browse" label out (`--d1`) and remove it *before* the done label fades in. The two labels must never share the capsule, even for one frame.
+- **Auth card:**
+  - Guest ↔ Owner: the card folds into a 5.5 rem tile showing the Orvix mark (`--spring-soft`), swaps sides, then opens.
+  - No password or create-account forms (ADR-0005).
+- **Stepper:** the value rolls in the direction pressed (old value out to −100%, new value in from +100%). At a limit it nudges 5 px instead.
+- **Skeleton:** shimmer over 1.6 s; static with reduced motion.
+- **Toast:** a glass capsule at the bottom centre that rises on `--spring` and stays 3.6 s. Role: `status`.
+- **Command menu:** a glass dialog with a combobox and listbox; arrows, Enter and Esc.
+- **Status capsules:** glossy success, danger and Replay; a pulsing live dot; a dashed "Demo" chip for sample rows.
+
+## 12. Voice, tone and copy limits
+
+- **Voice:** calm, plain and specific. Write as "we", the firm. No hype words, no emoji, no idioms that don't translate.
+- **Spelling:** UK / international English in Orvix copy. Each vertical sets its own spelling.
+- **Numbers:** show only what is measured. Never invent statistics. Sample data is labelled "Demo".
+- **Limits** (Zod in `VerticalConfig.copy`, U6):
+
+  | Copy | Limit |
+  |---|---|
+  | Hero headline | ≤ 8 words (~60 characters) |
+  | Subhead | ≤ 160 characters |
+  | Value props | 3–4: title ≤ 32 characters, body ≤ 90 characters |
+  | FAQ answer | ≤ 280 characters |
+  | Button | ≤ 3 words |
+
+## 13. Appearance tokens
+
+- Every appearance choice is already a token or attribute:
+  - mode: Light / Dark / System
+  - palette preset
+  - headings: Modern / Classic
+  - roundness, ambient light, density, text size
+  - surfaces: Glass / Solid
+  - motion: Full / Reduced
+- **Defaults:** Dark, Lagoon, Classic, roundness 0.55, ambient light 0.35, comfortable, M, glass, full.
+- **Deferred (owner, 2026-12-08):** whether to ship a live Appearance customizer inside the app. White-label brands are chosen in config until then.
+
+## 14. Data visualization (Insights page)
+
+- One categorical palette validated for colour-blind safety, consistent between light and dark themes (step 1.12).
+- Stat tiles show the value, the delta, and a sparkline (brand-tinted area under a 1.8 px line). Charts state their units and time windows.
+
+## 15. Visual preview gate (Phase 1)
+
+**Previews are local only** (owner rule, `CLAUDE.md`): self-contained HTML/CSS/JS in `/tmp/orvix-previews/<step>/`, outside the repo, served on `127.0.0.1` only. Nothing is published or uploaded.
 
 | Check | Scope |
 |---|---|
@@ -32,7 +339,7 @@
 **Procedure** (`/visual-preview` skill):
 1. Run `pnpm e2e:visual`.
 2. Run `pnpm preview:sheet` to build a contact sheet of all screenshots.
-3. Publish the sheet privately for owner review.
+3. Serve the sheet locally on `127.0.0.1` for the owner.
 4. The owner signs off in `docs/design-signoff.md` (date, commit SHA, notes).
 
 States are registered in a single state registry, which drives both the `/__preview` gallery and the Playwright matrix. A test asserts that the counts match.

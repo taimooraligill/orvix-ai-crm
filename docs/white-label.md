@@ -8,7 +8,7 @@ Each vertical is one folder, `verticals/<key>/`, validated against `VerticalConf
 
 | File | Purpose |
 |---|---|
-| `brand.ts` | name, logos, OKLCH tokens, fonts |
+| `brand.ts` | name, logo (mark + wordmark), three seed colours (`primary`, `secondary`, `tint`, optional `primaryDark`), roundness, heading style. Tokens are generated and contrast-checked at build time (ADR-0012, `docs/design-system.md`) |
 | `copy.ts` | hero, 3 value props, FAQ, CTA (length-limited) |
 | `terminology.ts` | lead / booking / resource / catalogItem labels (e.g. Buyer / Viewing / Agent / Property) |
 | `services.ts` | bookable services: duration, buffer, price |

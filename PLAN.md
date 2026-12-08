@@ -276,7 +276,7 @@ POST /api/chat (SSE)
 ```ts
 VerticalConfig = {
   key,
-  brand: { name, logo: { light, dark }, tokens: { primary, accent, radius, font: { sans, display } } }, // OKLCH
+  brand: { name, logo: { mark, wordmark }, tokens: { primary, secondary, tint, primaryDark?, roundness, heading: 'sans' | 'serif' } }, // 3 seeds → generated OKLCH tokens (ADR-0012, 1.1)
   copy: { hero, valueProps /*3*/, faq, cta },            // zod max lengths enforce scannable copy
   terminology: { lead, booking, resource, catalogItem, ... },   // e.g. Buyer / Viewing / Agent / Property
   services: [{ key, name, durationMin, bufferMin, priceCents?, description }],
@@ -621,15 +621,36 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 ### Phase 1 — Design system, contracts, and the visual preview gate
 
-- [ ] **1.1 Design direction**
+- [x] **1.1 Design direction**
   - **Goal:** propose 2 visual directions (type scale, OKLCH palette, spacing, radius, motion, voice) for an "executive-grade, scannable" brand.
   - **Agency brand (owner, 2026-12-08; Part E question 4):** **Orvix Systems**. The logo is a clean, minimal SVG monogram/wordmark placeholder, easy to swap for a final asset later. The demo verticals keep their own brands (`brand.ts`).
-  - **Files:** `docs/design-system.md`. The previews are published as a private artifact.
+  - **Files:** `docs/design-system.md`, `docs/adr/0012-design-tokens-and-brand-theming.md`. Previews are **local only** (owner rule, `CLAUDE.md`): `/tmp/orvix-previews/step-1-1/` served on `127.0.0.1`.
   - **Verify:** owner picks a direction.
   - **Done when:** the choice and tokens are recorded in `docs/design-system.md`.
+  - **Result (owner sign-off, 2026-12-08):**
+    - Upgrades U1–U7 approved (ADR-0012).
+    - **Lagoon** is the Orvix Systems default palette; Navy, Cobalt, Brass & Pine, Harbour and Terracotta are client and vertical presets.
+    - Delegated to Claude, under a "restrained, executive-grade" guardrail:
+      - Direction **B · Assurance** (Source Serif 4 headlines with Inter UI)
+      - logo mark **1 · Orbit gap**, with the Tile variant as favicon
+    - Kept as specified: the Spotlight tabs, the sliding glass switcher, the approval progress ring and the stateful controls.
+    - Defaults are restrained: glow 0.35, blur 20 px, 5% sheen.
+    - Deferred: whether to ship a live in-app Appearance customizer.
+    - Verification: 197 contrast checks with 0 failures (`docs/design-system.md` §6), and a scripted preview test with 8/8 flows and 0 errors.
 
 - [ ] **1.2 VerticalConfig schema and the real-estate config**
   - **Files:** `packages/config/src/{schema.ts,load.ts,validate-cli.ts}`, `verticals/real-estate/*.ts`, `verticals/real-estate/prompts/system.md`.
+  - **Brand schema (owner, 1.1; ADR-0012):**
+    - `brand.tokens` = `{ primary, secondary, tint, primaryDark?, roundness (0–1), heading: 'sans' | 'serif' }`. This replaces `primary` + `accent`.
+    - Seeds are hex strings, validated as colours.
+    - Real-estate uses the **Brass & Pine** preset seeds (`docs/design-system.md` §5).
+    - The Orvix agency brand uses the same schema with **Lagoon**.
+  - **Copy limits (U6):** Zod max lengths:
+    - hero ≤ 8 words (~60 characters)
+    - subhead ≤ 160 characters
+    - 3–4 value props (title ≤ 32, body ≤ 90 characters)
+    - FAQ answer ≤ 280 characters
+    - button ≤ 3 words
   - **Verify:** `pnpm --filter @orvix-ai-crm/config test && pnpm white-label:validate real-estate`
   - **Done when:** the schema rejects invalid configs (tests) and real-estate validates.
 
@@ -648,6 +669,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **1.5 UI foundation**
   - **Goal:** Tailwind v4, tokens generated from `brand.tokens`, shadcn primitives, theme toggle, and fonts self-hosted.
+  - **From 1.1 (ADR-0012, owner-approved U1–U5, U7):**
+    - **Generator.** Port the step 1.1 token generator to pure TypeScript in `packages/core`, with fast-check property tests: "for any seed triple, every text and control pair meets WCAG 2.2 AA". Its output must match the six documented presets.
+    - **Validation gate.** `white-label:validate` fails with a message naming the pair when a brand can't be fitted. This is the first cross-package import, so propose the package-boundary check to the owner first (1.3 note).
+    - **Nested brand scopes.** `data-preset` on the widget and admin roots, `data-mode` on `<html>` (Light / Dark / System). Utilities read the variables where used (`@theme inline`), proven by a test that a nested scope re-themes only its subtree.
+    - **Craft layer** from `docs/design-system.md` §8–11: capsules, glass, Spotlight tabs, the sliding switcher, springs as CSS `linear()`, reduced motion and reduced transparency.
+    - **Fonts.** Inter and Source Serif 4 variable (optical size) via Fontsource, Latin + Latin Extended, with metric-matched fallbacks. Versions come from `pnpm view` and the 2-day rule.
+    - **Writing rules.** CSS logical properties only (U5).
+    - **Brand-literal guard (U7).** A test fails on brand names or brand colours hard-coded outside brand config.
   - **Files:** `packages/ui/src/**`.
   - **Verify:** `pnpm verify`; a token page renders at `/__preview/tokens`.
   - **Done when:** switching vertical brand tokens re-themes the app with no code change.
@@ -701,7 +730,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** both budgets pass and are recorded.
 
 - [ ] **1.16 DESIGN GATE (G1)**
-  - **Goal:** the owner reviews the contact sheet (published as a private artifact) and signs off.
+  - **Goal:** the owner reviews the contact sheet (served locally on `127.0.0.1`, never published) and signs off.
   - **Files:** `docs/design-signoff.md` (date, commit SHA, notes).
   - **Done when:** sign-off is recorded. **No Phase 2 work before this.**
 
