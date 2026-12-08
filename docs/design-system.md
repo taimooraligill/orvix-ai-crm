@@ -2,7 +2,7 @@
 
 > **Status:** direction locked in step 1.1 (owner sign-off, 2026-12-08). Decisions: ADR-0012.
 > - **Source of truth:** the values below. They were measured from the step 1.1 preview, which was local only, served from `/tmp/orvix-previews/step-1-1` on `127.0.0.1` and is not in the repo.
-> - **1.5 builds the real token generator** in `packages/core` and the components in `packages/ui` from this spec.
+> - **1.5a builds the real token generator** in `packages/core` (revision 1.5 of ADR-0012: 12-step scales, ring tokens) and the CSS pipeline; **1.5b** builds the components in `packages/ui` (ADR-0016).
 
 ## 1. Principles
 
@@ -30,8 +30,8 @@
 | Direction | **B · Assurance** | Classic serif headlines with a modern sans UI: an established-firm voice. Direction A (Modern headings, sans only) remains a supported `heading: "sans"` option |
 | Palette | **Lagoon** (owner) | Teal primary, espresso secondary, sea-glass tint (section 5) |
 | Logo mark | **1 · Orbit gap**, with the **Tile** variant for favicon and app icon | Placeholder until the final asset. To swap it, replace the files referenced by `brand.logo` |
-| Display font | Source Serif 4 (variable, optical sizes) | Headlines of 28 px and up only |
-| UI font | Inter (variable, optical sizes) | Everything else; tabular figures for numbers |
+| Display font | Source Serif 4 (variable) | Headlines of 28 px and up only. Optical-size file (122 KB Latin) or weight-only (51 KB): the owner picks at the 1.5a gate (ADR-0016) |
+| UI font | Inter (variable, weight-only file, 48 KB Latin; step 1.5 U2) | Everything else; tabular figures for numbers |
 
 ### Logo
 
@@ -65,11 +65,12 @@ The ink is `currentColor`. The node uses the brand's link colour (`--link`: Lago
 
 | Layer | Scope | What it styles | Example |
 |---|---|---|---|
-| Agency | `<html data-preset="lagoon">` | Landing page, page chrome | Orvix Systems |
-| Client / vertical | nested `data-preset="…"` on the widget root or the admin app root | The live assistant, the admin workspace, emails | Cairnfield Realty (fictional demo) in Brass & Pine |
+| Agency | `<html data-preset="agency">` (the agency brand, Lagoon) | Landing page, page chrome | Orvix Systems |
+| Client / vertical | nested `data-preset="<vertical key>"` on the widget root or the admin app root | The live assistant, the admin workspace, emails | Cairnfield Realty (fictional demo) in Brass & Pine, `data-preset="real-estate"` |
 | Mode | `<html data-mode="light \| dark">` | Everything; `System` follows `prefers-color-scheme` | — |
 
-- Tokens are plain CSS custom properties. A nested scope overrides only the colour tokens, so a client brand never leaks into the agency chrome, or the other way round.
+- Tokens are plain CSS custom properties. A nested scope overrides the brand's colour, roundness and heading tokens, and always defines the complete set, so a client brand never leaks into the agency chrome, or the other way round (ADR-0012, revision 1.5).
+- The six named presets (Lagoon, Navy, Cobalt, Brass & Pine, Harbour, Terracotta) are scopes only in preview builds; production emits `agency` and the configured verticals.
 - Tailwind utilities must read the variable where it's used (the shadcn `@theme inline` pattern) so nested scopes work. 1.5 proves this with a test.
 - **Hard-coded brand guard (U7):** a test fails if a brand name or brand colour literal appears in components outside the brand config.
 
@@ -85,11 +86,12 @@ Each brand defines **`primary`** (buttons, active icons, focus ring), **`seconda
 | `--foreground` · `--muted-foreground` | Secondary hue L 0.21 · tint hue fitted to 4.6:1 on canvas, card and glass | `#F0F2F4` · `#A7ABB3` |
 | `--border` · `--input` | L 0.905 · fitted to 3.1:1 on white | `rgba(255,255,255,.08)` · `#686D76` |
 | `--link` · `--ring` | Primary where it passes 4.6:1; else primary hue fitted darker | Primary hue fitted lighter to 4.6:1 |
+| `--sidebar-ring` (1.5, U1) | Primary hue fitted to ≥ 3:1 on `--sidebar` | `--ring` (checked on the glass sidebar over the brightest bloom) |
 | `--soft` · `--soft-foreground` | Primary hue L 0.94 · link | Primary at 16% alpha · link |
 | `--sidebar` · `--sidebar-foreground` · `--sidebar-muted` · `--sidebar-active` | Secondary at L ≤ 0.36 · near-white · fitted 4.6:1 · canvas colour (inverted pill) | Smoked glass `rgba(18,22,32,.80)` · `#F0F2F4` · `#A7ABB3` · `rgba(255,255,255,.09)` |
 | `--glass` · `--glass-edge` · `--glass-border` | `rgba(255,255,255,.86)` · `.95` white · 8% ink | `rgba(18,22,32,.80)` · 13% white · 7% white |
 | `--bloom-a` · `--bloom-b` · `--glow-color` | Primary L 0.78 at 0.38 · secondary L 0.84 at 0.32 · primary at 0.45 | Primary L 0.62 at 0.24 · secondary L 0.55 at 0.18 · primary at 0.55 |
-| `--ramp-1 … --ramp-6` | Six steps of the vivid seed at L 0.27 / 0.40 / 0.54 / 0.68 / 0.83 / 0.955 | Same (mode-independent) |
+| `--primary-1…12` · `--secondary-1…12` · `--neutral-1…12` · `--{scale}-contrast` (1.5, D1; replace the 6-step ramp) | Steps 1–2 backgrounds, 3–5 component fills, 6–8 borders, 9–10 solids, 11–12 text; neutral uses the tint hue | Same roles, dark lightness (steps 1–2 near the dark canvas) |
 
 **Status colours** are shared by every brand: success `#137738`, danger `#BE2323`, warning `#8D5406`, Replay `#953490` (always labelled "Replay"), live dot `#22B35E`. Text and outline danger is `#BE2323` in light mode and **`#FF8A80` in dark** (`--danger-text`; the plain red measures 2.97:1 on dark cards).
 
@@ -108,7 +110,7 @@ Seeds: primary `#0F7F79`, primaryDark `#14A19A`, secondary `#3A2E29`, tint `#E2E
 | link / ring | `#04746E` | `#46C1B9` |
 | soft chip | `#D2F3F0` with `#04746E` | primary 16% with `#46C1B9` |
 | sidebar / text / muted / active | `#3A2E29` / `#EFF7F6` / `#B6A7A1` / `#EAF3F2` | glass / `#F0F2F4` / `#A7ABB3` / 9% white |
-| ramp 1–6 | `#002E2B` `#04534F` `#01807A` `#49AAA4` `#9FD3CE` `#E2F5F3` | same |
+| scales | 12-step primary, secondary and neutral, generated per mode in 1.5a (the 1.1 ramp is retired) | generated |
 
 ### Client and vertical presets
 
@@ -124,7 +126,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 ## 6. Contrast (WCAG 2.2 AA; measured 2026-12-08)
 
-**197 checks across 6 palettes × 2 modes plus status colours, 0 failures.**
+**197 checks across 6 palettes × 2 modes plus status colours, 0 failures** (1.1). Step 1.5a adds the ring checks on every surface (card, raised, sidebar, glass) and the scale checks; the TypeScript generator must reproduce these 197 ratios for the presets.
 - Glass is checked against its worst-case backdrop: pure black under light glass; the brightest ambient bloom and the brightest button under dark glass.
 - APCA is advisory only (WCAG 3's contrast method is undecided).
 
@@ -165,7 +167,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 | Eyebrow | 0.6875rem, uppercase | Inter 650 · +0.14em |
 | KPI figure | 1.75rem | Inter 680 · −0.03em · tabular figures |
 
-- **Fonts are self-hosted.** The preview used Fontsource variable Inter 5.3.0 and Source Serif 4 5.3.1 (OFL, optical-size axis, Latin + Latin Extended subsets). 1.5 re-resolves versions with `pnpm view` and the 2-day rule, and adds metric-matched fallbacks.
+- **Fonts are self-hosted** (ADR-0016). Fontsource variable Inter 5.3.1 and Source Serif 4 5.3.2 (OFL), our own `@font-face` rules for Latin + Latin Extended only, Latin files preloaded, `font-display: swap`. Inter uses the weight-only file; Source Serif 4's file (optical size or weight only) is chosen at the 1.5a gate. Metric-matched fallbacks (Arial / Liberation Sans for Inter, Times New Roman / Liberation Serif for Source Serif 4) are verified against the font files by a test. The OFL licences ship with the fonts.
 - Fallback stack: `ui-sans-serif, system-ui, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic"`. Code uses the system monospace stack (no download).
 - **Text size** is a setting: S / M / L = 15 / 16 / 17 px root.
 - Headings use `text-wrap: balance`; paragraphs use `text-wrap: pretty`.
@@ -218,7 +220,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 - **Motion is pure CSS** (`linear()` is Baseline since 2023-12) plus small Web Animations calls for FLIP card moves and particles. No motion library.
 - **Only transform and opacity move**, except the shell's panel widths (three elements).
-- **Theme changes** cross-fade colours for 420 ms.
+- **Theme changes** cross-fade for 420 ms through a same-document View Transition (1.5, U3); instant under reduced motion or without the API. Nothing animates on first load.
 - **Reduced motion:**
   - Applies under `prefers-reduced-motion` and the user's "Reduced" setting.
   - Transitions collapse to 1 ms, loops stop and particles are skipped.
@@ -329,6 +331,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
   - surfaces: Glass / Solid
   - motion: Full / Reduced
 - **Defaults:** Dark, Lagoon, Classic, roundness 0.55, ambient light 0.35, comfortable, M, glass, full.
+- **Runtime (1.5a, ADR-0012 revision 1.5):** `<html>` carries `data-mode` (resolved `light` | `dark`), `data-surfaces`, `data-motion`, `data-density` and `data-text`; the preference (including `system`) is stored in `localStorage` and applied by an inline head script before first paint. Brand and preset are `data-preset` scopes from config.
 - **Deferred (owner, 2026-12-08):** whether to ship a live Appearance customizer inside the app. White-label brands are chosen in config until then.
 
 ## 14. Data visualization (Insights page)

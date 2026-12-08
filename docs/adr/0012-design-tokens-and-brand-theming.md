@@ -1,8 +1,8 @@
 # ADR-0012: Design tokens and brand theming: two brand layers, three seed colours, build-time OKLCH generation, WCAG 2.2 AA gate
 
-- **Status:** Accepted (owner sign-off of the step 1.1 preview, 2026-12-08). The production generator and its tests are built in 1.5.
+- **Status:** Accepted (owner sign-off of the step 1.1 preview, 2026-12-08). **Revised 2026-12-08 for step 1.5** (owner: D1, U1, U3, U8): 12-step scales replace the 6-step ramp, ring tokens on every surface, the runtime model for scopes and modes; see "Revision 1.5". The production generator and its tests are built in 1.5a.
 - **Date:** 2026-12-08
-- **Plan step:** 1.1 (decided), 1.2 (schema), 1.5 (implementation)
+- **Plan step:** 1.1 (decided), 1.2 (schema), 1.5a (implementation), 1.5b (components)
 
 ## Context
 - **Two brands share every screen.** Orvix Systems' agency brand wraps the landing page. Each client or vertical brand (for example the real-estate demo) themes the live widget and the admin app. A white-label fork must be able to swap either one without touching components.
@@ -29,7 +29,7 @@
 
    An optional `primaryDark` seed can give dark mode a more vivid source. The brand also carries `roundness` (0–1), `heading` (`sans` | `serif`) and `logo`. This replaces the planned `primary` + `accent` in `VerticalConfig.brand.tokens` (PLAN 1.2).
 3. **Build-time generation in OKLCH.**
-   - Semantic tokens are generated per brand × mode: canvas, surfaces, text, borders, link and ring, primary with gloss stops, soft chips, sidebar, glass, ambient light and a 6-step ramp.
+   - Semantic tokens are generated per brand × mode: canvas, surfaces, text, borders, link and ring, primary with gloss stops, soft chips, sidebar, glass, ambient light and a 6-step ramp (the ramp was replaced by 12-step scales in revision 1.5).
    - The rules:
      - Fit lightness so the button label passes 4.6:1 even on the brightest gloss stop. Labels are white when that's possible, otherwise ink.
      - Gloss stops sit at L +0.045 (top) and −0.06 (base).
@@ -49,9 +49,37 @@
    - Navy, Cobalt, Brass & Pine, Harbour and Terracotta are client and vertical presets.
    - Defaults are deliberately restrained: ambient glow 0.35, glass blur 20 px, 5% glass sheen.
 
+## Revision 1.5 (owner, 2026-12-08)
+1. **D1: 12-step scales replace the 6-step ramp.** Per brand × mode, three OKLCH scales: `--primary-1…12`, `--secondary-1…12` and `--neutral-1…12` (neutral = the tint hue at low chroma), plus `--{scale}-contrast` (the label colour for steps 9–10).
+   - Step roles: 1–2 backgrounds, 3–5 component fills (normal, hover, pressed), 6–8 borders, 9–10 solid fills (normal, hover), 11–12 text (secondary, primary).
+   - Checks: steps 11 and 12 on steps 1 and 2 ≥ 4.5:1; step 8 on step 1 ≥ 3:1; the contrast label on steps 9 and 10 ≥ 4.5:1.
+   - Light and dark scales differ (dark steps 1–2 sit near the dark canvas). The ramp was mode-independent, so it couldn't serve subtle backgrounds and borders in both modes.
+   - **The semantic tokens don't change:** for the six presets they must equal the 1.1 output exactly (`packages/core/src/color/__fixtures__/golden-1.1.json`: 6 presets × 2 modes × 28 tokens, plus the 197 checks).
+2. **U1: focus rings are checked on every surface.** The 1.1 checks covered the ring on the canvas only; measured before this revision, the ring on the light sidebar was 2.33:1 (Lagoon) and 1.74:1 (Brass & Pine), under the 3:1 minimum.
+   - New token `--sidebar-ring`, fitted to at least 3:1 on `--sidebar`.
+   - New checks: ring on card, raised surface and the worst-case glass backdrop in both modes; sidebar ring on the sidebar (and on the dark glass sidebar over the brightest bloom).
+   - Rings are drawn with `outline` (2 px, 2 px offset), so they survive forced-colors mode; `forced-colors` fallbacks replace gradients and glass with system colours.
+3. **Fitting stays exactly 1.1's for the presets; a repair pass handles other seeds.** The 1.1 rules run first. Only when a check fails does a repair step refit the token involved against the extra backgrounds (for example, the link also against the soft chip). Repairs therefore never change a preset's output. A brand that still fails is reported with the pair named.
+4. **Where the code lives (U8 boundaries `ui → core, contracts`, `platform → agency`):**
+   - `packages/core/src/color/`: colour maths, fitting, checks and `generateBrandTheme(seeds)` (pure). The **six named presets** live there too (`presets.ts`, data only): core's golden test, `packages/ui`'s browser tests, config's tests and the preview pages all need them, and `ui` may not depend on `config`.
+   - `packages/ui`: `themeCss(scopes)` turns generated themes into CSS; the Tailwind mapping and the craft CSS.
+   - `apps/platform/plugins/theme.ts`: `virtual:orvix-theme.css` runs the generator at build time over the agency brand and the configured verticals. **The build fails if a brand can't be fitted**, on top of the `white-label:validate` gate. No colour maths reaches the browser.
+5. **Scopes and attributes.**
+   - `data-preset` values are scope keys: `agency`, each vertical key (`real-estate`), and the six preset names only in preview builds.
+   - A scope carries the brand's colour tokens **and** its roundness and heading tokens (design-system §3 said colour only; heading and roundness are brand fields too, and real estate uses sans headings). Every scope block defines the complete token set (a test checks it), so nothing leaks from an outer scope.
+   - On `<html>`: `data-mode` (`light` | `dark`, resolved), `data-surfaces` (`glass` | `solid`), `data-motion` (`full` | `reduced`), `data-density` and `data-text`. The stored preference (`light` | `dark` | `system` and the rest) lives in `localStorage`.
+   - Shared status tokens (success, danger, warning, Replay, live, `--danger-text` per mode) are emitted once, not per brand.
+6. **Zero-flicker mode switching.**
+   - An inline script under 1 KB in `<head>`, before the stylesheet, applies the stored preference (resolving `system` with `matchMedia`), sets `color-scheme` and `theme-color`, and follows system changes and other tabs. Without JavaScript the HTML default applies (Dark, design-system §13).
+   - Its SHA-256 is recorded for the step 4.3 CSP (`script-src 'sha256-…'`, `docs/security.md`); a test fails if the script changes without the recorded hash.
+   - **U3:** a mode change cross-fades through a same-document View Transition (420 ms; Baseline since October 2025, [web.dev](https://web.dev/blog/same-document-view-transitions-are-now-baseline-newly-available), checked 2026-12-08) instead of transitioning colours on every element. It's instant under reduced motion or without the API. Nothing animates on first load.
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
+| Keep the 6-step mode-independent ramp (1.1) | One ramp can't give subtle backgrounds, borders and text steps that pass in both modes (replaced in revision 1.5, D1) |
+| Presets in `packages/config` | `packages/ui` may depend only on `core` and `contracts` (U8), and its browser tests need the presets |
+| Transitioning colours on every element for theme changes (1.1 preview) | Costly on large pages, and mid-transition frames can fail contrast; a View Transition cross-fades two finished frames |
 | Runtime relative colour syntax (`oklch(from var(--brand) …)`) | Baseline only since 2024-09 with Firefox gaps; contrast can't be guaranteed or tested ahead of time |
 | `contrast-color()` for button labels | Baseline only since 2026-04; picks black or white only; doesn't help with links, chips or sidebars |
 | Hand-picked palettes per client, no gate | Every fork re-does the accessibility work by eye; one bad hex ships unreadable text |
@@ -69,11 +97,13 @@
   - Brands are config files, not colours picked at runtime. A live in-app Appearance customizer is deferred (owner).
   - Some brand colours render slightly darker on buttons than the client's brand guide, so that labels pass 4.5:1.
   - The generator becomes a build step that must stay deterministic and fast.
-- **To verify in 1.5:**
-  - The TypeScript generator matches the preview generator's output for the six presets.
-  - Property tests pass: "for any seed triple, every pair meets its threshold".
-  - The nested-scope Tailwind test passes.
+- **To verify in 1.5a:**
+  - The TypeScript generator matches the preview generator's output for the six presets (semantic tokens, exact hex, and the 197 check ratios).
+  - Property tests pass: "for any seed triple, the generator either returns tokens where every pair meets its threshold, or reports the failing pairs; it never emits a failing pair".
+  - The 12-step scales and the new ring checks pass for every preset and both modes.
+  - The nested-scope browser test passes (a nested scope re-themes only its subtree).
   - The brand-literal guard test passes.
+  - The head-script hash test passes.
 
 ## Verification
 - **Step 1.1 (2026-12-08): PASS.**

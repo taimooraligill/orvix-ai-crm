@@ -31,6 +31,7 @@
 | Secret leakage | Wrangler secrets; `.dev.vars` and `.env*` denied in `.claude/settings.json` and the guard hook; secret scanning in CI (step 4.3) |
 | PII retention | IP stored only as a daily-salted HMAC; sandboxes purged after 24 hours; visible "don't enter real personal data" notice |
 | XSS via model output | Render markdown with a sanitizing renderer; no raw HTML; CSP headers (step 4.3) |
+| Inline-script CSP bypass; attribute injection from stored preferences | The appearance script in `<head>` (1.5a, ADR-0012 revision 1.5) is the only inline script: under 1 KB, it reads `localStorage` and writes only allow-listed attribute values (anything else falls back to the defaults). The 4.3 CSP allows it by hash (`script-src 'self' 'sha256-…'`; the hash is recorded in 1.5a and a test fails if the script changes without it). Fonts and stylesheets are same-origin (`font-src 'self'`, `style-src 'self'`); runtime styles are set through the CSSOM, not inline `style` markup |
 
 ## Optional hardening (not in v1)
 

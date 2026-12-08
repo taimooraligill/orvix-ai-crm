@@ -1,0 +1,1568 @@
+{
+  "source": "step 1.1 preview generator tools/build-tokens.mjs (sha256 85e47c3b4aa8d82599fc4341283de8e4cbc103f8165f152844b3c80b6917a539), archived at ~/orvix-archive/previews/step-1-1/; run 2026-12-08",
+  "note": "Semantic tokens per preset and mode. --ramp-* (replaced by 12-step scales, step 1.5 D1) and --swatch-* (preview-only) are omitted.",
+  "presets": {
+    "lagoon": {
+      "name": "Lagoon",
+      "light": {
+        "--canvas": "#eaf3f2",
+        "--surface": "#ffffff",
+        "--surface-2": "#f3fbfa",
+        "--foreground": "#201511",
+        "--muted-foreground": "#585f5f",
+        "--border": "#d9e2e1",
+        "--input": "#818a89",
+        "--ring": "#04746e",
+        "--link": "#04746e",
+        "--primary": "#04746e",
+        "--primary-hi": "#20817b",
+        "--primary-lo": "#03615c",
+        "--primary-hover": "#01645f",
+        "--primary-foreground": "#ffffff",
+        "--soft": "#d2f3f0",
+        "--soft-foreground": "#04746e",
+        "--sidebar": "#3a2e29",
+        "--sidebar-foreground": "#eff7f6",
+        "--sidebar-muted": "#b6a7a1",
+        "--sidebar-active": "#eaf3f2",
+        "--sidebar-active-foreground": "#201511",
+        "--glass": "rgba(255,255,255,0.86)",
+        "--glass-edge": "rgba(255,255,255,.95)",
+        "--glass-border": "rgba(20,24,33,.08)",
+        "--hairline": "rgba(20,24,33,.08)",
+        "--bloom-a": "rgba(63,208,199,0.38)",
+        "--bloom-b": "rgba(237,191,171,0.32)",
+        "--glow-color": "rgba(4,116,110,0.45)"
+      },
+      "dark": {
+        "--canvas": "#0b0e14",
+        "--surface": "#121620",
+        "--surface-2": "#171c26",
+        "--foreground": "#f0f2f4",
+        "--muted-foreground": "#a7abb3",
+        "--border": "rgba(255,255,255,.08)",
+        "--input": "#686d76",
+        "--ring": "#46c1b9",
+        "--link": "#46c1b9",
+        "--primary": "#08746f",
+        "--primary-hi": "#22827c",
+        "--primary-lo": "#05615d",
+        "--primary-hover": "#036863",
+        "--primary-foreground": "#ffffff",
+        "--soft": "rgba(8,116,111,0.16)",
+        "--soft-foreground": "#46c1b9",
+        "--sidebar": "rgba(18,22,32,0.8)",
+        "--sidebar-foreground": "#f0f2f4",
+        "--sidebar-muted": "#a7abb3",
+        "--sidebar-active": "rgba(255,255,255,.09)",
+        "--sidebar-active-foreground": "#f0f2f4",
+        "--glass": "rgba(18,22,32,0.8)",
+        "--glass-edge": "rgba(255,255,255,.13)",
+        "--glass-border": "rgba(255,255,255,.07)",
+        "--hairline": "rgba(255,255,255,.07)",
+        "--bloom-a": "rgba(9,154,147,0.24)",
+        "--bloom-b": "rgba(162,93,63,0.18)",
+        "--glow-color": "rgba(8,116,111,0.55)"
+      }
+    },
+    "navy": {
+      "name": "Navy",
+      "light": {
+        "--canvas": "#edf2f9",
+        "--surface": "#ffffff",
+        "--surface-2": "#f6f9ff",
+        "--foreground": "#101926",
+        "--muted-foreground": "#5b5f65",
+        "--border": "#dbe0e7",
+        "--input": "#858990",
+        "--ring": "#1c3a66",
+        "--link": "#1c3a66",
+        "--primary": "#1c3a66",
+        "--primary-hi": "#284673",
+        "--primary-lo": "#0b2a55",
+        "--primary-hover": "#0f2d57",
+        "--primary-foreground": "#ffffff",
+        "--soft": "#e0ecfe",
+        "--soft-foreground": "#1c3a66",
+        "--sidebar": "#0d2140",
+        "--sidebar-foreground": "#f2f5fb",
+        "--sidebar-muted": "#9cacc5",
+        "--sidebar-active": "#edf2f9",
+        "--sidebar-active-foreground": "#101926",
+        "--glass": "rgba(255,255,255,0.86)",
+        "--glass-edge": "rgba(255,255,255,.95)",
+        "--glass-border": "rgba(20,24,33,.08)",
+        "--hairline": "rgba(20,24,33,.08)",
+        "--bloom-a": "rgba(138,185,255,0.38)",
+        "--bloom-b": "rgba(179,204,242,0.32)",
+        "--glow-color": "rgba(28,58,102,0.45)"
+      },
+      "dark": {
+        "--canvas": "#0b0e14",
+        "--surface": "#121620",
+        "--surface-2": "#171c26",
+        "--foreground": "#f0f2f4",
+        "--muted-foreground": "#a7abb3",
+        "--border": "rgba(255,255,255,.08)",
+        "--input": "#686d76",
+        "--ring": "#76adf5",
+        "--link": "#76adf5",
+        "--primary": "#0066c9",
+        "--primary-hi": "#1b74d8",
+        "--primary-lo": "#0055ab",
+        "--primary-hover": "#015bb4",
+        "--primary-foreground": "#ffffff",
+        "--soft": "rgba(0,102,201,0.16)",
+        "--soft-foreground": "#76adf5",
+        "--sidebar": "rgba(18,22,32,0.8)",
+        "--sidebar-foreground": "#f0f2f4",
+        "--sidebar-muted": "#a7abb3",
+        "--sidebar-active": "rgba(255,255,255,.09)",
+        "--sidebar-active-foreground": "#f0f2f4",
+        "--glass": "rgba(18,22,32,0.8)",
+        "--glass-edge": "rgba(255,255,255,.13)",
+        "--glass-border": "rgba(255,255,255,.07)",
+        "--hairline": "rgba(255,255,255,.07)",
+        "--bloom-a": "rgba(59,134,228,0.24)",
+        "--bloom-b": "rgba(77,114,172,0.18)",
+        "--glow-color": "rgba(0,102,201,0.55)"
+      }
+    },
+    "cobalt": {
+      "name": "Cobalt",
+      "light": {
+        "--canvas": "#edf1fb",
+        "--surface": "#ffffff",
+        "--surface-2": "#f7f9ff",
+        "--foreground": "#121826",
+        "--muted-foreground": "#5c5f67",
+        "--border": "#dcdfe8",
+        "--input": "#848790",
+        "--ring": "#295fd4",
+        "--link": "#295fd4",
+        "--primary": "#295fd4",
+        "--primary-hi": "#366de3",
+        "--primary-lo": "#164bc2",
+        "--primary-hover": "#1b4fc3",
+        "--primary-foreground": "#ffffff",
+        "--soft": "#e2ecfe",
+        "--soft-foreground": "#295fd4",
+        "--sidebar": "#101f45",
+        "--sidebar-foreground": "#f3f5fb",
+        "--sidebar-muted": "#9fabc5",
+        "--sidebar-active": "#edf1fb",
+        "--sidebar-active-foreground": "#121826",
+        "--glass": "rgba(255,255,255,0.86)",
+        "--glass-edge": "rgba(255,255,255,.95)",
+        "--glass-border": "rgba(20,24,33,.08)",
+        "--hairline": "rgba(20,24,33,.08)",
+        "--bloom-a": "rgba(146,183,254,0.38)",
+        "--bloom-b": "rgba(184,203,243,0.32)",
+        "--glow-color": "rgba(41,95,212,0.45)"
+      },
+      "dark": {
+        "--canvas": "#0b0e14",
+        "--surface": "#121620",
+        "--surface-2": "#171c26",
+        "--foreground": "#f0f2f4",
+        "--muted-foreground": "#a7abb3",
+        "--border": "rgba(255,255,255,.08)",
+        "--input": "#686d76",
+        "--ring": "#7fabf6",
+        "--link": "#7fabf6",
+        "--primary": "#1f61d6",
+        "--primary-hi": "#2d6fe5",
+        "--primary-lo": "#084ec1",
+        "--primary-hover": "#1154c8",
+        "--primary-foreground": "#ffffff",
+        "--soft": "rgba(31,97,214,0.16)",
+        "--soft-foreground": "#7fabf6",
+        "--sidebar": "rgba(18,22,32,0.8)",
+        "--sidebar-foreground": "#f0f2f4",
+        "--sidebar-muted": "#a7abb3",
+        "--sidebar-active": "rgba(255,255,255,.09)",
+        "--sidebar-active-foreground": "#f0f2f4",
+        "--glass": "rgba(18,22,32,0.8)",
+        "--glass-edge": "rgba(255,255,255,.13)",
+        "--glass-border": "rgba(255,255,255,.07)",
+        "--hairline": "rgba(255,255,255,.07)",
+        "--bloom-a": "rgba(76,131,229,0.24)",
+        "--bloom-b": "rgba(85,112,172,0.18)",
+        "--glow-color": "rgba(31,97,214,0.55)"
+      }
+    },
+    "pine": {
+      "name": "Brass & Pine",
+      "light": {
+        "--canvas": "#eef2ed",
+        "--surface": "#ffffff",
+        "--surface-2": "#f6faf5",
+        "--foreground": "#091d15",
+        "--muted-foreground": "#5d605c",
+        "--border": "#dde1dc",
+        "--input": "#858984",
+        "--ring": "#805c03",
+        "--link": "#805c03",
+        "--primary": "#e0a82e",
+        "--primary-hi": "#efb641",
+        "--primary-lo": "#cc9500",
+        "--primary-hover": "#eab23b",
+        "--primary-foreground": "#141821",
+        "--soft": "#f7e9d1",
+        "--soft-foreground": "#805c03",
+        "--sidebar": "#294438",
+        "--sidebar-foreground": "#f2f6f1",
+        "--sidebar-muted": "#95b3a5",
+        "--sidebar-active": "#eef2ed",
+        "--sidebar-active-foreground": "#091d15",
+        "--glass": "rgba(255,255,255,0.86)",
+        "--glass-edge": "rgba(255,255,255,.95)",
+        "--glass-border": "rgba(20,24,33,.08)",
+        "--hairline": "rgba(20,24,33,.08)",
+        "--bloom-a": "rgba(222,175,86,0.38)",
+        "--bloom-b": "rgba(167,216,193,0.32)",
+        "--glow-color": "rgba(224,168,46,0.45)"
+      },
+      "dark": {
+        "--canvas": "#0b0e14",
+        "--surface": "#121620",
+        "--surface-2": "#171c26",
+        "--foreground": "#f0f2f4",
+        "--muted-foreground": "#a7abb3",
+        "--border": "rgba(255,255,255,.08)",
+        "--input": "#686d76",
+        "--ring": "#d1a348",
+        "--link": "#d1a348",
+        "--primary": "#e0a82e",
+        "--primary-hi": "#efb641",
+        "--primary-lo": "#cc9505",
+        "--primary-hover": "#eab23b",
+        "--primary-foreground": "#141821",
+        "--soft": "rgba(224,168,46,0.16)",
+        "--soft-foreground": "#d1a348",
+        "--sidebar": "rgba(18,22,32,0.8)",
+        "--sidebar-foreground": "#f0f2f4",
+        "--sidebar-muted": "#a7abb3",
+        "--sidebar-active": "rgba(255,255,255,.09)",
+        "--sidebar-active-foreground": "#f0f2f4",
+        "--glass": "rgba(18,22,32,0.8)",
+        "--glass-edge": "rgba(255,255,255,.13)",
+        "--glass-border": "rgba(255,255,255,.07)",
+        "--hairline": "rgba(255,255,255,.07)",
+        "--bloom-a": "rgba(172,125,8,0.24)",
+        "--bloom-b": "rgba(40,132,99,0.18)",
+        "--glow-color": "rgba(224,168,46,0.55)"
+      }
+    },
+    "harbour": {
+      "name": "Harbour",
+      "light": {
+        "--canvas": "#edf1f7",
+        "--surface": "#ffffff",
+        "--surface-2": "#f5faff",
+        "--foreground": "#0d1926",
+        "--muted-foreground": "#5c5f64",
+        "--border": "#dce0e5",
+        "--input": "#84888c",
+        "--ring": "#935000",
+        "--link": "#935000",
+        "--primary": "#e08a3c",
+        "--primary-hi": "#ef984c",
+        "--primary-lo": "#cd7721",
+        "--primary-hover": "#ea9346",
+        "--primary-foreground": "#141821",
+        "--soft": "#fee6d5",
+        "--soft-foreground": "#935000",
+        "--sidebar": "#243f5a",
+        "--sidebar-foreground": "#f1f5fb",
+        "--sidebar-muted": "#98adc4",
+        "--sidebar-active": "#edf1f7",
+        "--sidebar-active-foreground": "#0d1926",
+        "--glass": "rgba(255,255,255,0.86)",
+        "--glass-edge": "rgba(255,255,255,.95)",
+        "--glass-border": "rgba(20,24,33,.08)",
+        "--hairline": "rgba(20,24,33,.08)",
+        "--bloom-a": "rgba(240,164,101,0.38)",
+        "--bloom-b": "rgba(174,206,241,0.32)",
+        "--glow-color": "rgba(224,138,60,0.45)"
+      },
+      "dark": {
+        "--canvas": "#0b0e14",
+        "--surface": "#121620",
+        "--surface-2": "#171c26",
+        "--foreground": "#f0f2f4",
+        "--muted-foreground": "#a7abb3",
+        "--border": "rgba(255,255,255,.08)",
+        "--input": "#686d76",
+        "--ring": "#e29758",
+        "--link": "#e29758",
+        "--primary": "#e08a3c",
+        "--primary-hi": "#ef984c",
+        "--primary-lo": "#cc7725",
+        "--primary-hover": "#ea9346",
+        "--primary-foreground": "#141821",
+        "--soft": "rgba(224,138,60,0.16)",
+        "--soft-foreground": "#e29758",
+        "--sidebar": "rgba(18,22,32,0.8)",
+        "--sidebar-foreground": "#f0f2f4",
+        "--sidebar-muted": "#a7abb3",
+        "--sidebar-active": "rgba(255,255,255,.09)",
+        "--sidebar-active-foreground": "#f0f2f4",
+        "--glass": "rgba(18,22,32,0.8)",
+        "--glass-edge": "rgba(255,255,255,.13)",
+        "--glass-border": "rgba(255,255,255,.07)",
+        "--hairline": "rgba(255,255,255,.07)",
+        "--bloom-a": "rgba(196,108,1,0.24)",
+        "--bloom-b": "rgba(65,117,170,0.18)",
+        "--glow-color": "rgba(224,138,60,0.55)"
+      }
+    },
+    "terracotta": {
+      "name": "Terracotta",
+      "light": {
+        "--canvas": "#f8f0e8",
+        "--surface": "#ffffff",
+        "--surface-2": "#fdf8f4",
+        "--foreground": "#051c1e",
+        "--muted-foreground": "#645e58",
+        "--border": "#e6ded8",
+        "--input": "#8f8881",
+        "--ring": "#b04724",
+        "--link": "#b04724",
+        "--primary": "#b04724",
+        "--primary-hi": "#bf5532",
+        "--primary-lo": "#9d3309",
+        "--primary-hover": "#9f3811",
+        "--primary-foreground": "#ffffff",
+        "--soft": "#ffe5dc",
+        "--soft-foreground": "#b04724",
+        "--sidebar": "#1f4447",
+        "--sidebar-foreground": "#f9f4f0",
+        "--sidebar-muted": "#8eb3b6",
+        "--sidebar-active": "#f8f0e8",
+        "--sidebar-active-foreground": "#051c1e",
+        "--glass": "rgba(255,255,255,0.86)",
+        "--glass-edge": "rgba(255,255,255,.95)",
+        "--glass-border": "rgba(20,24,33,.08)",
+        "--hairline": "rgba(20,24,33,.08)",
+        "--bloom-a": "rgba(249,156,126,0.38)",
+        "--bloom-b": "rgba(156,215,219,0.32)",
+        "--glow-color": "rgba(176,71,36,0.45)"
+      },
+      "dark": {
+        "--canvas": "#0b0e14",
+        "--surface": "#121620",
+        "--surface-2": "#171c26",
+        "--foreground": "#f0f2f4",
+        "--muted-foreground": "#a7abb3",
+        "--border": "rgba(255,255,255,.08)",
+        "--input": "#686d76",
+        "--ring": "#eb8f70",
+        "--link": "#eb8f70",
+        "--primary": "#b0451c",
+        "--primary-hi": "#bf532c",
+        "--primary-lo": "#9b3403",
+        "--primary-hover": "#a3390a",
+        "--primary-foreground": "#ffffff",
+        "--soft": "rgba(176,69,28,0.16)",
+        "--soft-foreground": "#eb8f70",
+        "--sidebar": "rgba(18,22,32,0.8)",
+        "--sidebar-foreground": "#f0f2f4",
+        "--sidebar-muted": "#a7abb3",
+        "--sidebar-active": "rgba(255,255,255,.09)",
+        "--sidebar-active-foreground": "#f0f2f4",
+        "--glass": "rgba(18,22,32,0.8)",
+        "--glass-edge": "rgba(255,255,255,.13)",
+        "--glass-border": "rgba(255,255,255,.07)",
+        "--hairline": "rgba(255,255,255,.07)",
+        "--bloom-a": "rgba(211,93,50,0.24)",
+        "--bloom-b": "rgba(9,129,137,0.18)",
+        "--glow-color": "rgba(176,69,28,0.55)"
+      }
+    }
+  },
+  "checks": [
+    {
+      "scope": "lagoon·light",
+      "label": "text / canvas",
+      "ratio": 15.8,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "text / card",
+      "ratio": 17.79,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "secondary text / canvas",
+      "ratio": 5.78,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "secondary text / card",
+      "ratio": 6.5,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "button label / button top",
+      "ratio": 4.66,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "button label / button",
+      "ratio": 5.63,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "button label / button base",
+      "ratio": 7.33,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "button label / hover",
+      "ratio": 7.01,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "link / canvas",
+      "ratio": 5,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "link / card",
+      "ratio": 5.63,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "chip text / chip",
+      "ratio": 4.79,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "focus ring / canvas",
+      "ratio": 5,
+      "min": 3
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "field border / card",
+      "ratio": 3.55,
+      "min": 3
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "sidebar text / sidebar",
+      "ratio": 12.05,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "sidebar secondary / sidebar",
+      "ratio": 5.65,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "glass text (worst backdrop)",
+      "ratio": 12.85,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·light",
+      "label": "glass secondary (worst)",
+      "ratio": 4.7,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "text / canvas",
+      "ratio": 17.21,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "secondary text / card",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "secondary text / raised",
+      "ratio": 7.41,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "button label / button top",
+      "ratio": 4.63,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "button label / button",
+      "ratio": 5.6,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "button label / button base",
+      "ratio": 7.28,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "button label / hover",
+      "ratio": 6.66,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "link / canvas",
+      "ratio": 8.78,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "link / card",
+      "ratio": 8.22,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "chip text / chip",
+      "ratio": 7.2,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "focus ring / canvas",
+      "ratio": 8.78,
+      "min": 3
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "field border / card",
+      "ratio": 3.48,
+      "min": 3
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "glass text over light bloom",
+      "ratio": 15.51,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "glass secondary over light bloom",
+      "ratio": 7.56,
+      "min": 4.5
+    },
+    {
+      "scope": "lagoon·dark",
+      "label": "glass secondary over a button",
+      "ratio": 6.34,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "text / canvas",
+      "ratio": 15.69,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "text / card",
+      "ratio": 17.72,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "secondary text / canvas",
+      "ratio": 5.66,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "secondary text / card",
+      "ratio": 6.39,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "button label / button top",
+      "ratio": 9.45,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "button label / button",
+      "ratio": 11.37,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "button label / button base",
+      "ratio": 14.22,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "button label / hover",
+      "ratio": 13.73,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "link / canvas",
+      "ratio": 10.07,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "link / card",
+      "ratio": 11.37,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "chip text / chip",
+      "ratio": 9.55,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "focus ring / canvas",
+      "ratio": 10.07,
+      "min": 3
+    },
+    {
+      "scope": "navy·light",
+      "label": "field border / card",
+      "ratio": 3.5,
+      "min": 3
+    },
+    {
+      "scope": "navy·light",
+      "label": "sidebar text / sidebar",
+      "ratio": 14.72,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "sidebar secondary / sidebar",
+      "ratio": 6.96,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "glass text (worst backdrop)",
+      "ratio": 12.8,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·light",
+      "label": "glass secondary (worst)",
+      "ratio": 4.62,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "text / canvas",
+      "ratio": 17.21,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "secondary text / card",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "secondary text / raised",
+      "ratio": 7.41,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "button label / button top",
+      "ratio": 4.64,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "button label / button",
+      "ratio": 5.62,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "button label / button base",
+      "ratio": 7.26,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "button label / hover",
+      "ratio": 6.66,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "link / canvas",
+      "ratio": 8.38,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "link / card",
+      "ratio": 7.84,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "chip text / chip",
+      "ratio": 6.88,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "focus ring / canvas",
+      "ratio": 8.38,
+      "min": 3
+    },
+    {
+      "scope": "navy·dark",
+      "label": "field border / card",
+      "ratio": 3.48,
+      "min": 3
+    },
+    {
+      "scope": "navy·dark",
+      "label": "glass text over light bloom",
+      "ratio": 15.51,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "glass secondary over light bloom",
+      "ratio": 7.56,
+      "min": 4.5
+    },
+    {
+      "scope": "navy·dark",
+      "label": "glass secondary over a button",
+      "ratio": 6.36,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "text / canvas",
+      "ratio": 15.69,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "text / card",
+      "ratio": 17.74,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "secondary text / canvas",
+      "ratio": 5.66,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "secondary text / card",
+      "ratio": 6.4,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "button label / button top",
+      "ratio": 4.7,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "button label / button",
+      "ratio": 5.7,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "button label / button base",
+      "ratio": 7.44,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "button label / hover",
+      "ratio": 7.11,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "link / canvas",
+      "ratio": 5.05,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "link / card",
+      "ratio": 5.7,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "chip text / chip",
+      "ratio": 4.78,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "focus ring / canvas",
+      "ratio": 5.05,
+      "min": 3
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "field border / card",
+      "ratio": 3.57,
+      "min": 3
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "sidebar text / sidebar",
+      "ratio": 14.76,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "sidebar secondary / sidebar",
+      "ratio": 6.97,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "glass text (worst backdrop)",
+      "ratio": 12.81,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·light",
+      "label": "glass secondary (worst)",
+      "ratio": 4.63,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "text / canvas",
+      "ratio": 17.21,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "secondary text / card",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "secondary text / raised",
+      "ratio": 7.41,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "button label / button top",
+      "ratio": 4.64,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "button label / button",
+      "ratio": 5.63,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "button label / button base",
+      "ratio": 7.34,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "button label / hover",
+      "ratio": 6.72,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "link / canvas",
+      "ratio": 8.33,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "link / card",
+      "ratio": 7.8,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "chip text / chip",
+      "ratio": 6.83,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "focus ring / canvas",
+      "ratio": 8.33,
+      "min": 3
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "field border / card",
+      "ratio": 3.48,
+      "min": 3
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "glass text over light bloom",
+      "ratio": 15.49,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "glass secondary over light bloom",
+      "ratio": 7.55,
+      "min": 4.5
+    },
+    {
+      "scope": "cobalt·dark",
+      "label": "glass secondary over a button",
+      "ratio": 6.37,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "text / canvas",
+      "ratio": 15.59,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "text / card",
+      "ratio": 17.57,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "secondary text / canvas",
+      "ratio": 5.66,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "secondary text / card",
+      "ratio": 6.38,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "button label / button top",
+      "ratio": 9.7,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "button label / button",
+      "ratio": 8.3,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "button label / button base",
+      "ratio": 6.66,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "button label / hover",
+      "ratio": 9.22,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "link / canvas",
+      "ratio": 5.39,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "link / card",
+      "ratio": 6.07,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "chip text / chip",
+      "ratio": 5.09,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "focus ring / canvas",
+      "ratio": 5.39,
+      "min": 3
+    },
+    {
+      "scope": "pine·light",
+      "label": "field border / card",
+      "ratio": 3.56,
+      "min": 3
+    },
+    {
+      "scope": "pine·light",
+      "label": "sidebar text / sidebar",
+      "ratio": 9.79,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "sidebar secondary / sidebar",
+      "ratio": 4.7,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "glass text (worst backdrop)",
+      "ratio": 12.69,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·light",
+      "label": "glass secondary (worst)",
+      "ratio": 4.61,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "text / canvas",
+      "ratio": 17.21,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "secondary text / card",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "secondary text / raised",
+      "ratio": 7.41,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "button label / button top",
+      "ratio": 9.7,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "button label / button",
+      "ratio": 8.3,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "button label / button base",
+      "ratio": 6.66,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "button label / hover",
+      "ratio": 9.22,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "link / canvas",
+      "ratio": 8.29,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "link / card",
+      "ratio": 7.76,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "chip text / chip",
+      "ratio": 5.86,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "focus ring / canvas",
+      "ratio": 8.29,
+      "min": 3
+    },
+    {
+      "scope": "pine·dark",
+      "label": "field border / card",
+      "ratio": 3.48,
+      "min": 3
+    },
+    {
+      "scope": "pine·dark",
+      "label": "glass text over light bloom",
+      "ratio": 15.54,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "glass secondary over light bloom",
+      "ratio": 7.57,
+      "min": 4.5
+    },
+    {
+      "scope": "pine·dark",
+      "label": "glass secondary over a button",
+      "ratio": 5.18,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "text / canvas",
+      "ratio": 15.67,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "text / card",
+      "ratio": 17.7,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "secondary text / canvas",
+      "ratio": 5.66,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "secondary text / card",
+      "ratio": 6.39,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "button label / button top",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "button label / button",
+      "ratio": 6.66,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "button label / button base",
+      "ratio": 5.28,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "button label / hover",
+      "ratio": 7.44,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "link / canvas",
+      "ratio": 5.52,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "link / card",
+      "ratio": 6.23,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "chip text / chip",
+      "ratio": 5.19,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "focus ring / canvas",
+      "ratio": 5.52,
+      "min": 3
+    },
+    {
+      "scope": "harbour·light",
+      "label": "field border / card",
+      "ratio": 3.57,
+      "min": 3
+    },
+    {
+      "scope": "harbour·light",
+      "label": "sidebar text / sidebar",
+      "ratio": 9.94,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "sidebar secondary / sidebar",
+      "ratio": 4.71,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "glass text (worst backdrop)",
+      "ratio": 12.78,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·light",
+      "label": "glass secondary (worst)",
+      "ratio": 4.62,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "text / canvas",
+      "ratio": 17.21,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "secondary text / card",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "secondary text / raised",
+      "ratio": 7.41,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "button label / button top",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "button label / button",
+      "ratio": 6.66,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "button label / button base",
+      "ratio": 5.28,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "button label / hover",
+      "ratio": 7.44,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "link / canvas",
+      "ratio": 8.13,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "link / card",
+      "ratio": 7.61,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "chip text / chip",
+      "ratio": 5.96,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "focus ring / canvas",
+      "ratio": 8.13,
+      "min": 3
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "field border / card",
+      "ratio": 3.48,
+      "min": 3
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "glass text over light bloom",
+      "ratio": 15.62,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "glass secondary over light bloom",
+      "ratio": 7.61,
+      "min": 4.5
+    },
+    {
+      "scope": "harbour·dark",
+      "label": "glass secondary over a button",
+      "ratio": 5.49,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "text / canvas",
+      "ratio": 15.54,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "text / card",
+      "ratio": 17.59,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "secondary text / canvas",
+      "ratio": 5.67,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "secondary text / card",
+      "ratio": 6.42,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "button label / button top",
+      "ratio": 4.6,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "button label / button",
+      "ratio": 5.57,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "button label / button base",
+      "ratio": 7.23,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "button label / hover",
+      "ratio": 6.91,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "link / canvas",
+      "ratio": 4.92,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "link / card",
+      "ratio": 5.57,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "chip text / chip",
+      "ratio": 4.63,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "focus ring / canvas",
+      "ratio": 4.92,
+      "min": 3
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "field border / card",
+      "ratio": 3.51,
+      "min": 3
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "sidebar text / sidebar",
+      "ratio": 9.76,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "sidebar secondary / sidebar",
+      "ratio": 4.7,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "glass text (worst backdrop)",
+      "ratio": 12.7,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·light",
+      "label": "glass secondary (worst)",
+      "ratio": 4.63,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "text / canvas",
+      "ratio": 17.21,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "secondary text / card",
+      "ratio": 7.85,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "secondary text / raised",
+      "ratio": 7.41,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "button label / button top",
+      "ratio": 4.65,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "button label / button",
+      "ratio": 5.63,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "button label / button base",
+      "ratio": 7.29,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "button label / hover",
+      "ratio": 6.69,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "link / canvas",
+      "ratio": 8.02,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "link / card",
+      "ratio": 7.51,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "chip text / chip",
+      "ratio": 6.67,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "focus ring / canvas",
+      "ratio": 8.02,
+      "min": 3
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "field border / card",
+      "ratio": 3.48,
+      "min": 3
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "glass text over light bloom",
+      "ratio": 15.67,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "glass secondary over light bloom",
+      "ratio": 7.64,
+      "min": 4.5
+    },
+    {
+      "scope": "terracotta·dark",
+      "label": "glass secondary over a button",
+      "ratio": 6.5,
+      "min": 4.5
+    },
+    {
+      "scope": "status",
+      "label": "white on success",
+      "ratio": 5.64,
+      "min": 4.5
+    },
+    {
+      "scope": "status",
+      "label": "white on danger",
+      "ratio": 6.08,
+      "min": 4.5
+    },
+    {
+      "scope": "status",
+      "label": "white on warning",
+      "ratio": 6.17,
+      "min": 4.5
+    },
+    {
+      "scope": "status",
+      "label": "white on replay",
+      "ratio": 6.62,
+      "min": 4.5
+    },
+    {
+      "scope": "status",
+      "label": "danger text on dark card",
+      "ratio": 7.92,
+      "min": 4.5
+    }
+  ]
+}

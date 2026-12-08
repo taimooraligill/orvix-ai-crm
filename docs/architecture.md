@@ -36,11 +36,12 @@ There is **one Cloudflare Worker** (`apps/platform`):
 ## Package boundaries (dependency direction)
 
 ```
-apps/platform ─► packages/{ai, db, contracts, config, ui, core}, verticals/*   (verticals: 1.4a, dev/preview mocks and brand content)
+apps/platform ─► packages/{ai, db, contracts, config, ui, core}, verticals/*, agency   (verticals: 1.4a, dev/preview mocks and brand content; agency: 1.5, the theme plugin and the landing page)
 packages/ai   ─► packages/{db, contracts, config, core}
 packages/db   ─► packages/{contracts, core}
 packages/evals─► packages/{ai, db, contracts, config}
 packages/config ─► packages/{contracts, core} (+ zod)   (core: 1.4a, relative time and UUIDv5 for fixtures)
+packages/ui   ─► packages/{core, contracts}   (1.5: the token generator and presets in core; contract types for cards)
 verticals/*, agency ─► packages/config   (and, through it, contracts and core)
 packages/core ─► (nothing — pure TypeScript, no IO)
 packages/contracts ─► zod only
@@ -50,7 +51,6 @@ packages/contracts ─► zod only
 - Each package's `turbo.json` carries one tag, and the root `turbo.json` lists what each tag may depend on.
 - Turbo checks the whole dependency closure, so allow lists are transitive (a vertical reaches `contracts` through `config`).
 - It also rejects relative imports into another package's files and imports of undeclared packages.
-- `ui` has no rule until 1.5 decides its dependencies.
 - Change this diagram and the tag rules together.
 
 **Contracts in client code (1.3, ADR-0014, U2).** The landing page and widget import `@orvix-ai-crm/contracts` with `import type` only (0 bytes), and runtime constants (enum arrays, error codes, limits, tool names) from `@orvix-ai-crm/contracts/values`, which never imports Zod (a test enforces it). Admin routes may use runtime schemas in lazy chunks. The Worker validates request bodies once, where untrusted data comes in, and never re-validates its own responses.

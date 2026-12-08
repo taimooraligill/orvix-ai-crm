@@ -735,19 +735,31 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
       - The media test passes in `verticals/real-estate/media.test.ts`.
       - Negative probes (an orphaned file, a credit mismatch) → exit 1, reverted.
 
-- [ ] **1.5 UI foundation**
+- **1.5 UI foundation** (owner split into 1.5a and 1.5b, 2026-12-08; D3)
   - **Goal:** Tailwind v4, tokens generated from `brand.tokens`, shadcn primitives, theme toggle, and fonts self-hosted.
-  - **From 1.1 (ADR-0012, owner-approved U1–U5, U7):**
-    - **Generator.** Port the step 1.1 token generator to pure TypeScript in `packages/core`, with fast-check property tests: "for any seed triple, every text and control pair meets WCAG 2.2 AA". Its output must match the six documented presets.
-    - **Validation gate.** `white-label:validate` fails with a message naming the pair when a brand can't be fitted. This is the first cross-package import, so propose the package-boundary check to the owner first (1.3 note).
-    - **Nested brand scopes.** `data-preset` on the widget and admin roots, `data-mode` on `<html>` (Light / Dark / System). Utilities read the variables where used (`@theme inline`), proven by a test that a nested scope re-themes only its subtree.
-    - **Craft layer** from `docs/design-system.md` §8–11: capsules, glass, Spotlight tabs, the sliding switcher, springs as CSS `linear()`, reduced motion and reduced transparency.
-    - **Fonts.** Inter and Source Serif 4 variable (optical size) via Fontsource, Latin + Latin Extended, with metric-matched fallbacks. Versions come from `pnpm view` and the 2-day rule.
-    - **Writing rules.** CSS logical properties only (U5).
-    - **Brand-literal guard (U7).** A test fails on brand names or brand colours hard-coded outside brand config.
-  - **Files:** `packages/ui/src/**`.
-  - **Verify:** `pnpm verify`; a token page renders at `/__preview/tokens`.
-  - **Done when:** switching vertical brand tokens re-themes the app with no code change.
+  - **From 1.1 (ADR-0012, owner-approved U1–U5, U7):** generator ported to `packages/core` with property tests and matching the six presets; the `white-label:validate` gate naming the failing pair; nested `data-preset` scopes with `data-mode` on `<html>` and utilities reading variables (`@theme inline`), proven by a test; the craft layer (§8–11); self-hosted fonts with metric-matched fallbacks; logical properties only (U5); the brand-literal guard (U7).
+  - **Owner decisions (2026-12-08; ADR-0012 revision 1.5, new ADR-0016):**
+    - **D1:** 12-step OKLCH scales (`primary`, `secondary`, `neutral`) per mode replace the 6-step ramp; semantic tokens must equal the 1.1 output (`golden-1.1.json`).
+    - **D2:** primitives on **Base UI 1.9.0** through the pinned shadcn CLI; no `tw-animate-css`, no `sonner`.
+    - **D3:** this split, with one `127.0.0.1` gate, one commit and a separate push approval per part.
+    - **D4:** Vitest browser mode (Playwright provider) + `axe-core` in `packages/ui`, in `pnpm verify` and CI; CI caches the Playwright Chromium binary keyed by the Playwright version.
+    - **U1–U8:** ring tokens and checks on every surface (`--sidebar-ring`, `outline` rings, `forced-colors`); Latin + Latin Extended fonts, Inter weight-only, fallbacks verified with `@capsizecss/unpack`, OFL licences shipped, the Source Serif 4 file chosen at the 1.5a gate; View Transition theme cross-fade; `--color-*: initial` plus brand-literal and logical-property guards; opt-in glow budget; `/__preview/*` only in dev and `ORVIX_PREVIEW=1` builds; client CSS ≤ 32 KiB and initial JS ≤ 250 KiB gzip in `check:bundle`; boundaries `ui → core, contracts` and `platform → agency`.
+    - The package-boundary question from 1.2/1.3 is settled: `config → core` exists since 1.4a, and U8 adds the two new edges.
+
+- [ ] **1.5a Token engine, theming, fonts, CSS pipeline and guards**
+  - **Files:** `packages/core/src/color/**` (maths, fitting, checks, scales, presets, golden and property tests); `packages/config` (the brand gate in `white-label:validate` and the agency test); `packages/ui/src/{styles,theme,appearance,fonts}/**` and its node + browser test projects; `apps/platform` (`plugins/theme.ts` → `virtual:orvix-theme.css`, the head script and font preloads in `index.html`, Tailwind via `@tailwindcss/vite`, `/__preview/tokens`, `scripts/check-bundle-size.ts`); `.github/workflows/ci.yml` (Chromium cache); `biome.json`.
+  - **Tests:** golden match with 1.1 (28 tokens × 6 presets × 2 modes and the 197 ratios); fast-check (every seed triple either passes every check or reports the failing pairs; deterministic; achromatic seeds); scale and ring checks; browser tests (a nested scope re-themes only its subtree, mode switching, axe with 0 serious or critical issues across presets × modes, rings visible at ≥ 3:1, `data-motion="reduced"`); guards (brand literals, logical properties, no default Tailwind palette); the head-script hash; font-metric drift.
+  - **Negative probes** (reverted byte for byte): an unfittable seed → `white-label:validate` exit 1 naming the pair; a seed colour in a component → the guard fails; `ml-2` → the logical-property guard fails; `@theme` without `inline` → the nested-scope test fails; a changed head script → the hash test fails; preview code in a production build → `check:bundle` fails.
+  - **Gate:** an `ORVIX_PREVIEW=1` build in `/tmp/orvix-previews/step-1-5a/`, served on `127.0.0.1` only (0 external requests, 0 console errors checked first): modes, presets, the nested-scope demo, scales with live ratios, typography with the Source Serif 4 specimen (optical size vs weight only, with byte counts), the logo, surfaces and glass over the worst-case backdrop, rings on every surface, the cross-fade.
+  - **Verify:** `pnpm verify && pnpm check:bundle && pnpm white-label:validate real-estate && pnpm fixtures:validate`; `/__preview/tokens` renders.
+  - **Done when:** the owner signs off the gate, and switching a vertical's brand tokens re-themes its scope with no code change.
+
+- [ ] **1.5b Primitives and craft layer**
+  - **Includes:** shadcn on Base UI, restyled to tokens and logical properties: Button (primary capsule, smoked, ghost, link, danger, icon, loading), status capsules (success, danger, warning, Replay, Demo, live dot), Card, Field, Input, Textarea, Checkbox, Switch, Radio, Select, Spotlight Tabs, the sliding glass switcher, Tooltip, Popover, Dialog, Sheet, Menu, Toast, Skeleton, Separator, monogram Avatar, Kbd, the Solar/Lunar theme switch, Logo, AmbientLight. Deferred to their steps: command menu (1.6), approval ring (1.8), board and table (1.9), hold-to-confirm, upload and stepper (1.10–1.11).
+  - **Tests:** axe 0 serious or critical for every primitive across presets × modes; keyboard behaviour; the glow budget (at most one glowing action per view); target sizes ≥ 24 px (44 px on touch).
+  - **Gate:** `/tmp/orvix-previews/step-1-5b/` on `127.0.0.1`: every primitive in every state, a keyboard focus tour, spring demos.
+  - **Verify:** `pnpm verify && pnpm check:bundle`.
+  - **Done when:** the owner signs off the gate.
 
 - [ ] **1.6 App shell and routing**
   - **Goal:** TanStack Router; public layout and admin layout (sidebar on desktop, bottom nav on mobile); MSW boots in dev and preview.

@@ -33,9 +33,14 @@
           "allow": ["ai", "db", "contracts", "config", "core"]
         }
       },
+      "ui": {
+        "dependencies": {
+          "allow": ["core", "contracts"]
+        }
+      },
       "platform": {
         "dependencies": {
-          "allow": ["ai", "db", "contracts", "config", "ui", "core", "vertical"]
+          "allow": ["ai", "db", "contracts", "config", "ui", "core", "vertical", "agency"]
         }
       },
       "vertical": {
