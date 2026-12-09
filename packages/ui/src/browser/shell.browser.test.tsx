@@ -268,7 +268,12 @@ describe("side panel", () => {
     expect(panel.getBoundingClientRect().width).toBe(0);
     await userEvent.click(byTestId("opener", root));
     await until(() => !panel.inert);
-    await settle(panel);
+    // Wait for the end state, not for animations: under heavy load `settle()` could run before
+    // the width transition existed and read 0 (1.7 gotcha; once more in 1.8a, while the gate
+    // checker drove Chromium in parallel; 0 of 19 instrumented reruns reproduced it).
+    await until(() => Math.abs(panel.getBoundingClientRect().width - 344) < 0.5, 3000).catch(
+      () => undefined,
+    );
     expect(panel.getBoundingClientRect().width).toBeCloseTo(344, 0);
   });
 

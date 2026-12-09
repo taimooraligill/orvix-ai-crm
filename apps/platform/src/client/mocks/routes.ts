@@ -57,7 +57,8 @@ function leadCard(store: MockStore, lead: LeadRow): LeadCard {
   };
 }
 
-function catalogCard(item: CatalogItem): CatalogCard {
+/** A catalog item as a card (search results, the chat's property cards). */
+export function catalogCard(item: CatalogItem): CatalogCard {
   return {
     id: item.id,
     origin: item.origin,

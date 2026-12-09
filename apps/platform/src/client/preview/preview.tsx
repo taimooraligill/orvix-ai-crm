@@ -2,11 +2,13 @@ import "@orvix-ai-crm/ui/styles/fonts-compare.css";
 import "./preview.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { ChatPreview } from "./chat/chat-page";
 import { OgPage } from "./og-page";
 import { PrimitivesPage } from "./primitives-page";
 import { TokensPage } from "./tokens-page";
 
-/** `/__preview/*` (dev and `ORVIX_PREVIEW=1` builds only; ADR-0016 U6). 1.13 adds the gallery. */
+/** `/__preview/*` (dev and `ORVIX_PREVIEW=1` builds only; ADR-0016 U6). 1.13 adds the gallery; the
+ * chat states (1.8a) sit under `/__preview/chat/<state>`. */
 const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = {
   "/__preview/tokens": { title: "Tokens, theming and type (1.5a)", render: () => <TokensPage /> },
   "/__preview/primitives": {
@@ -14,6 +16,7 @@ const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = 
     render: () => <PrimitivesPage />,
   },
   "/__preview/og": { title: "Open Graph image, 1200×630 (1.7)", render: () => <OgPage /> },
+  "/__preview/chat": { title: "Chat states (1.8a)", render: () => <ChatPreview id={null} /> },
 };
 
 function PreviewIndex() {
@@ -35,6 +38,16 @@ function PreviewIndex() {
 
 export function renderPreview(root: HTMLElement): void {
   const path = location.pathname.replace(/\/+$/, "");
+  // `/__preview/chat/<state>`: one page per chat state (1.8a; ADR-0018 §9).
+  const chat = /^\/__preview\/chat\/([a-z-]+)$/.exec(path);
+  if (chat) {
+    createRoot(root).render(
+      <StrictMode>
+        <ChatPreview id={chat[1] ?? null} />
+      </StrictMode>,
+    );
+    return;
+  }
   const page = PAGES[path];
   document.title = page ? `${page.title} · preview` : "Preview pages";
   createRoot(root).render(<StrictMode>{page ? page.render() : <PreviewIndex />}</StrictMode>);

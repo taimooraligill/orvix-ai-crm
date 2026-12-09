@@ -2,6 +2,7 @@ import { ENDPOINTS, type EndpointId, type ErrorCode } from "@orvix-ai-crm/contra
 import { ERROR_CODES } from "@orvix-ai-crm/contracts/values";
 import { setupWorker } from "msw/browser";
 import { createHandlers } from "./handlers";
+import { imageCacheHandlers } from "./image-cache";
 import { MockStore } from "./store";
 
 /**
@@ -11,7 +12,8 @@ import { MockStore } from "./store";
  * console error, so the gate notices it.
  *
  * `?mock=<endpoint>:<CODE>` on the first page load forces a declared problem (for example
- * `?mock=session.me:INTERNAL`), so error states can be reviewed.
+ * `?mock=session.me:INTERNAL`), so error states can be reviewed. Unsplash covers come from the
+ * review build's local cache when it has one (`image-cache.ts`, ADR-0018 D6).
  */
 export async function startMocks(): Promise<void> {
   const store = new MockStore();
@@ -25,7 +27,7 @@ export async function startMocks(): Promise<void> {
   ) {
     store.force(endpoint as EndpointId, code as ErrorCode);
   }
-  const worker = setupWorker(...createHandlers(store, { delayMs: 30 }));
+  const worker = setupWorker(...createHandlers(store, { delayMs: 30 }), ...imageCacheHandlers);
   await worker.start({
     quiet: true,
     onUnhandledFrame({ frame, defaults }) {

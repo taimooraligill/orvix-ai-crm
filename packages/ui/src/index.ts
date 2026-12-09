@@ -25,6 +25,61 @@ export {
   type ResolvedMode,
   resolveMode,
 } from "./appearance/preferences";
+// Chat widget display parts (1.8a; ADR-0018 D1): props only, contracts as types.
+export {
+  ApprovalCard,
+  type ApprovalCardProps,
+  CheckMedallion,
+  ProgressRing,
+} from "./chat/approval-card";
+export { CitationChip, type CitationContext, RichBlocks, SourcesLine } from "./chat/citations";
+export { Composer, type ComposerProps } from "./chat/composer";
+export {
+  AnswerErrorNotice,
+  type ComposerNotice,
+  ComposerNoticeView,
+  noticeReason,
+  ReplayBudgetBanner,
+  TurnstileNotice,
+} from "./chat/notices";
+export { ChatPanel, type ChatPanelProps, NewConversationButton } from "./chat/panel";
+export { PropertyCard, PropertyCards } from "./chat/property-cards";
+export {
+  type Block,
+  citationOrder,
+  type Inline,
+  parseInline,
+  parseRichText,
+  plainText,
+} from "./chat/rich-text";
+export { groupSlotsByDay, SlotPicker, type SlotPickerProps, timeOfSlot } from "./chat/slot-picker";
+export { ChatThread, type ChatThreadProps, Suggestions } from "./chat/thread";
+export type {
+  BookAppointmentToolPart,
+  BookingFlow,
+  CardFormatter,
+  ChatMessage,
+  ChatPart,
+  ChatStatus,
+  ChatTerms,
+  CheckAvailabilityToolPart,
+  CitationsDataPart,
+  ContactDraft,
+  NoticeDataPart,
+  PropertyCardView,
+  SearchCatalogToolPart,
+  SearchKnowledgeToolPart,
+  TextPart,
+  ToolPartState,
+} from "./chat/types";
+export {
+  type ApprovalProblem,
+  defaultListingId,
+  offeredSlots,
+  searchedListings,
+  type VerifiedApproval,
+  verifyApproval,
+} from "./chat/verify";
 // Primitives and craft layer (1.5b; ADR-0016). Base UI underneath, styled to the tokens.
 export { AmbientLight, type AmbientLightProps } from "./components/ambient-light";
 export { Avatar, type AvatarProps } from "./components/avatar";

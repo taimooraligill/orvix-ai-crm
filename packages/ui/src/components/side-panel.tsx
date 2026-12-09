@@ -30,6 +30,10 @@ export interface SidePanelProps extends Omit<ComponentProps<"aside">, "title"> {
   width?: number;
   closeLabel?: string;
   footer?: ReactNode;
+  /** Extra header buttons before Close (the chat's "New conversation"). */
+  headerActions?: ReactNode;
+  /** Classes for the body (the chat owns its scrolling and pins its composer: `p-0 overflow-hidden`). */
+  bodyClassName?: string;
 }
 
 export function SidePanel({
@@ -42,6 +46,8 @@ export function SidePanel({
   width = 344,
   closeLabel = "Close",
   footer,
+  headerActions,
+  bodyClassName,
   className,
   children,
   style,
@@ -108,11 +114,16 @@ export function SidePanel({
               </p>
             ) : null}
           </div>
+          {headerActions}
           <IconButton label={closeLabel} variant="smoked" onClick={() => onOpenChange(false)}>
             <X aria-hidden="true" />
           </IconButton>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">{children}</div>
+        <div
+          className={cn("flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4", bodyClassName)}
+        >
+          {children}
+        </div>
         {footer ? <div className="px-4 pt-3 pb-4">{footer}</div> : null}
       </div>
     </aside>

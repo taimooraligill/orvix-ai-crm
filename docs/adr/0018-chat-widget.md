@@ -1,6 +1,6 @@
 # ADR-0018: Chat widget: one widget in two hosts, display parts in `packages/ui`, an AI-SDK-shaped view model with an in-house stream reader, direct slot-to-approval booking, accessible streaming, and a split delivery
 
-- **Status:** Accepted (owner, 2026-12-09: D1–D8 and U1–U7 of the step 1.8 plan, with two owner notes). To verify in 1.8a (display components and states) and 1.8b (hosts, logic, bundle).
+- **Status:** Accepted (owner, 2026-12-09: D1–D8 and U1–U7 of the step 1.8 plan, with two owner notes). **Verified in 1.8a (2026-12-09):** the owner signed off the `127.0.0.1:4519` gate and five implementation choices (see "Gate (1.8a)"). To verify in 1.8b (hosts, logic, bundle).
 - **Date:** 2026-12-09
 - **Plan step:** 1.8a, 1.8b (later: 3.5 the chat stream, 3.6 the `useChat` decision, 3.8 Turnstile, 3.9 replay, 4.4 `widget.js`)
 
@@ -70,6 +70,33 @@
   - The D6 cache is a manual `/tmp` step for each review build.
 - **To verify:** see Verification.
 
+## Gate (1.8a, owner, 2026-12-09)
+Signed off all 19 states and 6 variants on `127.0.0.1:4519` (contact sheet with 314 screenshots and the live pages, both hosts, light and dark, 390 and 1440 px), and confirmed five choices:
+1. **Replay badge:** only on the two replay preview states; the other states preview the live widget under a "sample data at a fixed date, not live output" page label. In 1.8b every mock reply in the working widget is labelled Replay (ADR-0015 U7).
+2. **Approval card placement:** at the end of its message, after the assistant's text (message parts otherwise render in stream order).
+3. **"New conversation":** in the hero's header and in the drawer's panel or sheet header (`SidePanel.headerActions`), so the drawer needs no extra toolbar row.
+4. **Two extra approval variants:** asked by the assistant (a `book_appointment` approval request; details read-only) and a time the server never offered (Book disabled, the card says why).
+5. **Focus rings on older controls:** the dock, segmented switcher and tabs use `transition-colors`, which in Tailwind 4 also fades `outline-color` (140–220 ms); 1.8b makes them instant like the chat's chips.
+
+**Implementation choices (within the approved plan):**
+- The view-model types and the `ChatThread` renderer live in `packages/ui` (they are presentational); the platform keeps formatting (`chat/format.ts`, from the vertical's `cardFields`) and, in 1.8b, the stream reader and state machine.
+- A citation chip is glued to the word before it and the punctuation after it (a `nowrap` span), so a line never starts with a chip or a lone full stop; the Sources line names a document's section heading (as in 1.7).
+- Name and email sit side by side through an intrinsic grid (`repeat(auto-fit, minmax(12rem, 1fr))`), stacking in the narrow drawer.
+- A stopped or failed answer hides a cut-off citation marker, like a streaming one; an unsent visitor message is an outlined bubble at full contrast with "Not sent".
+- The approval verifier also accepts alternatives from a REST `SLOT_TAKEN` problem (`extraOffers`); a picker's listing defaults to the first searched listing cited in the same message.
+- MSW also boots on `/__preview/*` (for the D6 image cache); production is unchanged. The cache holds 12 files (5.3 MiB, 15 CDN fetches once) in `/tmp`.
+- `packages/ui` declares `@orvix-ai-crm/contracts` (the boundary already allowed it; 3 lockfile lines, 0 new packages).
+
+**Findings that changed code:**
+- **Chromium press-scroll in containment (gate checker):** in a scrolled conversation, pressing "Not now" or "Book" inside the approval card, then a `container-type: inline-size` element (Tailwind `@container`), scrolled the chat log about 400 px before the release, so the click landed on the card and never fired. No code scrolled (traced); removing the container query fixed it. The Vitest iframe didn't reproduce it; the checker's real mouse click on the preview page is the guard (1.8b keeps it).
+- The slot chips' `transition-colors` faded the focus ring in (the ring test read it mid-transition); chips now transition background, border and text only.
+- axe: the photo fallback's caption (scale step 11 on step 3) and the unsent bubble's 75% opacity failed contrast in light mode; the fallback uses step 2 (steps 11–12 are checked on 1–2), the bubble is outlined.
+- From screenshots: chips wrapped away from their word; the drawer truncated the email field; the Sources line repeated the document title.
+
 ## Verification
-- **1.8a:** `pnpm verify` (`packages/ui` chat browser tests: axe 0 serious or critical in presets × modes, keyboard, the announcement count while streaming, citation chips flush with punctuation, the photo fallback keeping alt text and credit, the approval card disabled without a verified slot, rings, targets, reduced motion, RTL), `pnpm check:bundle` (production unchanged), `white-label:validate` real estate and agency, `fixtures:validate`, negative probes, and the scripted checker over all 19 states × both hosts × 390/1440 (768/1920 spot checks) × light/dark, RTL and reduced motion; then the owner's sign-off on `127.0.0.1:4519`.
+- **1.8a (2026-12-09): PASS.**
+  - **Tests:** `packages/ui` 243 (was 160): node 16 (the Markdown subset incl. fast-check, never adding characters and keeping every valid marker; chip gluing; approval verification) and browser 67 (axe 0 serious or critical in 6 presets × 2 modes and per state; composer keys incl. composition; one announcement per completed answer, none per token, none for history, booking outcomes; no message text in a live region; chips flush and on the word's line; the source popover and focus return; the missing-photo fallback's size, alt text and credit; Approve disabled for an unoffered slot or an unknown listing; focus to the outcome only from inside the card; the ring and medallion under reduced motion; 2 px rings at ≥ 3:1 on every Tab stop; 24 / 44 px targets; no glow; RTL; the hero's fixed height; a stopped answer's cut-off marker; the unsent bubble in 6 presets). `apps/platform` 303 (was 293): the 19 IDs in order, every state and variant builds identically twice, every value on screen parses with its contract, approvals verify against their own conversation, the withdrawn photo only in its state, card formatting.
+  - **Negative probes (7, reverted byte for byte):** a lenient verifier, message text in a live region, a gap after a chip, a glowing Book, a link renderer, the photo fallback removed, a physical utility: each failed its test.
+  - **Budgets (`check:bundle` 14/14):** Worker 23.18 / 9.01 KiB unchanged; initial JS 118.48 KiB (+0.45: the raw entry is the same size with or without the chat exports, 378,432 vs 378,433 bytes; Rolldown ordered modules differently and gzip compresses it slightly worse); CSS 17.64 KiB (+1.14: production CSS scans all of `packages/ui/src`, and 1.8b uses these classes); landing JS 142.51 KiB.
+  - **Gate checker** (`ORVIX_PREVIEW=1` build, `127.0.0.1:4519`, Playwright 1.65.2 + axe-core 4.14.1): 319 page loads (25 builds × 2 hosts × 390/1440 × light/dark; 19 states × 2 hosts at 768 and 1920; 38 RTL runs; reduced motion) and 20 interaction checks, **0 failures**: axe 0 serious or critical (incl. the open source popover and the phone sheet), 0 console errors bar the expected document and withdrawn-photo 404s, 0 external requests (network-level), CLS 0, no horizontal scroll, no glow in the widget, one hero height per viewport (574 / 640 / 612 / 640 px at 390 / 768 / 1440 / 1920), 26–27 ringed Tab stops per host and mode, loops at 1 ms under reduced motion, RTL mirrored, the photo fallback, Approve gating, a real booking click-through (busy ring → focus on "Showing booked", one announcement → Undo → "Showing cancelled"), pick → Not now, the composer, the source popover, the streaming facts. The first full run had 23 failures: the stopped answer's cut-off marker (14 loads), the unsent bubble's contrast (5), the preview bar's link targets (2), the press-scroll (the pick → Not now check) and one checker bug (it clicked a suggestion after the conversation had started). After the fixes, 0.
 - **1.8b:** to be recorded.
