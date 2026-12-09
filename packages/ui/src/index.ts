@@ -115,6 +115,7 @@ export {
   type CommandEntry,
   CommandMenu,
   type CommandMenuProps,
+  type CommandRecordGroup,
   commandMatches,
   groupCommands,
 } from "./components/command";

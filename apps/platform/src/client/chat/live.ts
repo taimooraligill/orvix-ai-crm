@@ -1,6 +1,7 @@
 import { LIMITS } from "@orvix-ai-crm/contracts/values";
 import { type ComposerNotice, noticeReason } from "@orvix-ai-crm/ui";
 import { useSyncExternalStore } from "react";
+import { localWrites } from "../realtime/local-writes";
 import { Conversation, type ConversationSnapshot } from "./conversation";
 
 /**
@@ -38,6 +39,8 @@ export function conversationFor(host: "hero" | "workspace", replayLabel: string)
       humanCheck: previewHumanCheck,
       replayLabel,
       turnLimit: LIMITS.turnsPerConversation,
+      // The workspace's bookings are this tab's writes: their realtime events don't toast again.
+      ...(host === "workspace" ? { writes: localWrites } : {}),
     });
     conversations.set(host, conversation);
   }

@@ -15,7 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import CalendarClock from "lucide-react/icons/calendar-clock";
 import CircleAlert from "lucide-react/icons/circle-alert";
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { ApiError } from "../api/client";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
@@ -41,7 +41,10 @@ import { transcriptEntries } from "./transcript";
  * The client drawer (ADR-0019 §8; design-system §11 "Pipeline"): a modal sheet from the inline end
  * (a bottom sheet on phones) with a solid body, opened by `?lead=<id>`. Loaded on intent. Focus goes
  * to the title; closing returns it to the card or row that opened it, found again at close time in
- * case the client moved column meanwhile.
+ * case the client moved column meanwhile. The drawer also keeps focus on its title itself (1.9b):
+ * one already open when it mounts (a deep link, a client opened from another page) gets no Base UI
+ * initial focus, and a client that wasn't prefetched swaps its loading title for the real one,
+ * which drops focus onto the bare popup.
  */
 
 export interface LeadDrawerProps {
@@ -59,6 +62,43 @@ export default function LeadDrawer({ brand, id, open, phone, onClose, onMove }: 
   const detail = useQuery({ ...leadDetailQuery(env, id), enabled: open });
   const noun = term(brand, "lead", 1);
   const lead = detail.data;
+  // Which body is shown: each renders its own title, so a swap replaces the focused heading.
+  const shown = lead ? "loaded" : detail.isError ? "missing" : "loading";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` re-applies focus when the title element is replaced.
+  useEffect(() => {
+    if (!open) return;
+    const guardUntil = performance.now() + 1500;
+    const ensure = (): boolean => {
+      const heading = title.current;
+      const popup = heading?.closest<HTMLElement>('[data-slot="lead-drawer"]');
+      if (!heading || !popup) return false;
+      // Base UI may have focused the bare popup; only a control inside it means someone acted.
+      const active = document.activeElement;
+      const onControl =
+        active !== null && active !== popup && active !== heading && popup.contains(active);
+      if (!onControl && active !== heading) heading.focus({ preventScroll: true });
+      return true;
+    };
+    let frames = 0;
+    let frame = 0;
+    const attempt = () => {
+      if (!ensure() && frames++ < 60) frame = requestAnimationFrame(attempt);
+    };
+    frame = requestAnimationFrame(attempt);
+    // The loading title's replacement drops focus, and the focus trap then picks the popup itself:
+    // for a moment after opening, send that back to the title.
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (performance.now() < guardUntil && target?.getAttribute("data-slot") === "lead-drawer") {
+        requestAnimationFrame(() => void ensure());
+      }
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("focusin", onFocusIn, true);
+    };
+  }, [open, shown]);
   return (
     <Sheet
       open={open}

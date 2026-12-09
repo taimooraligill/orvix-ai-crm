@@ -2,18 +2,27 @@ import registry from "virtual:orvix-brands";
 import {
   AmbientLight,
   BrandScope,
+  CommandMenu,
+  type CommandRecordGroup,
   PageHeader,
   StatusBadge,
   Toaster,
   ToastProvider,
   TooltipProvider,
+  useToast,
 } from "@orvix-ai-crm/ui";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PipelineEnvProvider } from "../../pipeline/api";
+import { PipelineEnvProvider, usePipelineEnv } from "../../pipeline/api";
 import { PipelineScreen } from "../../pipeline/screen";
 import { type PipelinePatch, type PipelineSearch, patchSearch } from "../../pipeline/search";
-import { brandByKey } from "../../shell/brands";
+import type { RemoteToast } from "../../realtime/processor";
+import { LiveStatusBadge, remoteToastOptions } from "../../realtime/status";
+import type { OrvixBrand } from "../../shell/brand-types";
+import { brandByKey, term } from "../../shell/brands";
+import { clientCommand, clientSearchQuery, clientSearchTerm } from "../../shell/client-search";
+import { workspaceCommands } from "../../shell/commands";
+import { usePaintedMode } from "../../shell/hooks";
 import { navEntry } from "../../shell/nav";
 import {
   PIPELINE_STATES,
@@ -21,7 +30,7 @@ import {
   PREVIEW_NOW,
   pipelineState,
   previewApi,
-  previewStore,
+  previewSetup,
   type StateAction,
 } from "./states";
 
@@ -84,10 +93,11 @@ async function run(action: StateAction) {
 function StatePage({ state, dir }: { state: PipelineState; dir: "rtl" | undefined }) {
   const brand = brandByKey(registry, VERTICAL);
   const view = useMemo(() => state.build(), [state]);
-  const env = useMemo(() => {
-    const store = previewStore(view);
-    return { api: previewApi(store, view), now: () => PREVIEW_NOW };
+  const { env, change } = useMemo(() => {
+    const { store, change: made } = previewSetup(view);
+    return { env: { api: previewApi(store, view), now: () => PREVIEW_NOW }, change: made };
   }, [view]);
+  const tinted = useMemo(() => new Set(change?.tinted ?? []), [change]);
   const client = useMemo(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }),
     [],
@@ -127,17 +137,33 @@ function StatePage({ state, dir }: { state: PipelineState; dir: "rtl" | undefine
                     onOpenLead={(lead) => onSearch({ lead })}
                     onCloseLead={() => onSearch({ lead: undefined })}
                     staticDrag={view.staticDrag}
+                    staticHighlight={tinted}
                     header={(actions) => (
                       <PageHeader
                         title={title}
                         crumbs={[brand.name, title]}
                         description={entry.description(brand)}
-                        meta={<StatusBadge tone="demo">Demo</StatusBadge>}
+                        meta={
+                          <>
+                            <StatusBadge tone="demo">Demo</StatusBadge>
+                            {view.status ? <LiveStatusBadge status={view.status} /> : null}
+                          </>
+                        }
                         actions={actions}
                       />
                     )}
                   />
                 </main>
+                {change?.toast ? (
+                  <InitialToast
+                    brand={brand}
+                    toast={change.toast}
+                    onView={(lead) => onSearch({ lead })}
+                  />
+                ) : null}
+                {view.command ? (
+                  <ClientSearchState brand={brand} query={view.command.query} />
+                ) : null}
                 <Toaster />
               </ToastProvider>
             </TooltipProvider>
@@ -145,6 +171,79 @@ function StatePage({ state, dir }: { state: PipelineState; dir: "rtl" | undefine
         </QueryClientProvider>
       </BrandScope>
     </div>
+  );
+}
+
+/** The toast a live change earns, raised once the page is up (1.9b). */
+function InitialToast({
+  brand,
+  toast,
+  onView,
+}: {
+  brand: OrvixBrand;
+  toast: RemoteToast;
+  onView: (lead: string) => void;
+}) {
+  const toasts = useToast();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: raised once per state page.
+  useEffect(() => {
+    const id = toasts.add({ ...remoteToastOptions(brand, toast, onView), timeout: 0 });
+    return () => toasts.close(id);
+  }, []);
+  return null;
+}
+
+/** Types into the command menu's search like a person would (React sees an input event). */
+async function typeQuery(text: string) {
+  const input = await waitFor('[data-slot="command-input"]');
+  if (!(input instanceof HTMLInputElement)) return;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  setValue?.call(input, text);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Ctrl+K open with a query typed: the workspace's commands and its client search (1.9b). */
+function ClientSearchState({ brand, query }: { brand: OrvixBrand; query: string }) {
+  const env = usePipelineEnv();
+  const dark = usePaintedMode() === "dark";
+  const [typed, setTyped] = useState("");
+  const asked = clientSearchTerm(typed);
+  const found = useQuery({
+    ...clientSearchQuery(env, asked ?? ""),
+    enabled: asked !== undefined,
+  });
+  const commands = useMemo(
+    () =>
+      workspaceCommands({ brand, dark, hasRail: true, railCollapsed: false, platform: "other" }),
+    [brand, dark],
+  );
+  const records: CommandRecordGroup[] =
+    asked === undefined
+      ? []
+      : [
+          {
+            group: term(brand, "lead"),
+            items: found.isFetching ? [] : (found.data ?? []).map((c) => clientCommand(brand, c)),
+            pending: found.isFetching,
+          },
+        ];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: typed once per state page.
+  useEffect(() => {
+    void typeQuery(query);
+  }, []);
+  return (
+    <CommandMenu
+      open
+      onOpenChange={() => undefined}
+      commands={commands}
+      records={records}
+      onQueryChange={setTyped}
+      onSelect={() => undefined}
+      label="Command menu"
+      placeholder={`Search pages, actions and ${term(brand, "lead").toLocaleLowerCase(brand.locale)}`}
+      closeLabel="Close the command menu"
+      locale={brand.locale}
+    />
   );
 }
 
@@ -158,7 +257,7 @@ function PreviewBar({ state }: { state: PipelineState }) {
     <header className="mx-auto grid w-full max-w-[90rem] gap-2 px-3 pt-5 sm:px-6">
       <p className="eyebrow m-0 text-link">
         <a href="/__preview/pipeline" className={link}>
-          Pipeline states (1.9a)
+          Pipeline states (1.9a–1.9b)
         </a>{" "}
         · {index + 1} of {PIPELINE_STATES.length} · sample data at a fixed date
       </p>

@@ -9,7 +9,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ApiError } from "../api/client";
 import { createHandlers } from "../mocks/handlers";
 import { MockStore } from "../mocks/store";
-import { PIPELINE_STATES, previewApi, previewStore } from "../preview/pipeline/states";
+import {
+  PIPELINE_STATES,
+  previewApi,
+  previewSetup,
+  previewStore,
+} from "../preview/pipeline/states";
 import type { OrvixBrand } from "../shell/brand-types";
 import type { PipelineApi, PipelineEnv } from "./api";
 import { applyCard, cardOfDetail, type ListFilter, matchesFilter, type Pages } from "./cache";
@@ -367,11 +372,39 @@ describe("display strings", () => {
 });
 
 describe("the state registry (ADR-0019 §12)", () => {
-  it("lists 19 unique states, each with a title and description", () => {
-    expect(PIPELINE_STATES).toHaveLength(19);
-    expect(new Set(PIPELINE_STATES.map((s) => s.id)).size).toBe(19);
+  it("lists 26 unique states (19 from 1.9a, 7 live ones from 1.9b), each titled and described", () => {
+    expect(PIPELINE_STATES).toHaveLength(26);
+    expect(new Set(PIPELINE_STATES.map((s) => s.id)).size).toBe(26);
     for (const s of PIPELINE_STATES)
       expect(s.title.length * s.description.length).toBeGreaterThan(0);
+  });
+
+  it("the live states (1.9b) change the store as their toast and tint say", () => {
+    const outcome = (id: string) => {
+      const state = PIPELINE_STATES.find((s) => s.id === id);
+      if (!state) throw new Error(`no state ${id}`);
+      const view = state.build();
+      const { store, change } = previewSetup(view);
+      const tinted = change?.tinted[0];
+      return {
+        status: view.status ?? null,
+        toast: change?.toast?.kind ?? null,
+        stage: tinted ? store.leads.get(tinted)?.stage : null,
+        command: view.command?.query ?? null,
+      };
+    };
+    expect(outcome("live")).toEqual({ status: "live", toast: null, stage: null, command: null });
+    expect(outcome("reconnecting").status).toBe("reconnecting");
+    expect(outcome("arrival")).toMatchObject({ toast: "new-client", stage: "new" });
+    expect(outcome("booked-elsewhere")).toMatchObject({ toast: "booking", stage: "booked" });
+    expect(outcome("moved-elsewhere")).toMatchObject({ toast: null, stage: "qualified" });
+    expect(outcome("client-search").command).toBe("ma");
+    expect(outcome("client-search-pending").command).toBe("ma");
+    // Every 1.9a state keeps its page unchanged: no capsule, no live change.
+    for (const state of PIPELINE_STATES.slice(0, 19)) {
+      const view = state.build();
+      expect(view.status ?? view.live ?? view.command, state.id).toBeUndefined();
+    }
   });
 
   it("answers every state's reads with contract-valid data, or fails as the state says", async () => {

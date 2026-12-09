@@ -1,6 +1,6 @@
 # ADR-0011: Realtime through a broadcast-only `TenantHub` DO with hibernatable WebSockets
 
-- **Status:** Accepted (verified in step 0.10, 2026-12-08). **Revised 2026-12-09 for step 1.9** (owner: the browser client is built in 1.9b against MSW and stays off in production until 2.13; see "Client (1.9b)")
+- **Status:** Accepted (verified in step 0.10, 2026-12-08). **Revised 2026-12-09 for step 1.9** (owner: the browser client is built in 1.9b against MSW and stays off in production until 2.13; see "Client (1.9b)"). **Client verified in 1.9b (2026-12-10)** against MSW; owner sign-off on the `127.0.0.1:4522` gate (ADR-0019 "Gate (1.9b)")
 - **Date:** 2026-12-08
 - **Plan step:** 0.10 (spike, owner-approved U1, U2, U4, R1), 1.9b (the browser client, against MSW), 2.13 (build), 3.7 (lead broadcast)
 
@@ -42,6 +42,8 @@
 - **Events invalidate only what they affect** (TanStack Query keys); an unknown type refetches everything, as the contract requires.
 - **Gated by a build constant, `__ORVIX_REALTIME__`:** on in dev and `ORVIX_PREVIEW=1` builds (MSW's `ws.link()` answers), off in production until 2.13 adds the route, so a Phase 2 deploy can't retry a missing route forever. 2.13 flips it with the route and adds the reconnect test listed under Consequences.
 
+- **Built in 1.9b (2026-12-10; ADR-0019 "Implementation (1.9b)"):** `RealtimeSocket` (a missing `pong` by the next 30 s beat drops the connection; full jitter in `[0, min(30 s, 1 s × 2^attempt))`, reset by an open; `online` retries at once) and `RealtimeProcessor` (thin events in 120 ms batches; a changed lead is fetched once and written into every cached list, then only the affected keys refetch; lead queries are left alone while one of the board's own moves is pending, which refetches when it settles). Frames that aren't events (not JSON, no `type`) are ignored; a known type without an `id` counts as unknown. `check:bundle` fails if production names `/api/realtime` or constructs a `WebSocket`.
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
@@ -74,3 +76,4 @@
   - **Survive:** a deploy (`SPIKE_VERSION` v1 → v2) while the hub was hibernated with 2 heartbeating clients: no client saw a close, and the next `publish` ran v2 on a new instance and reached both.
   - **CPU (tail):** Worker `/ws` and `/publish` max 1 ms; DO `publish` ≤ 1 ms, upgrade ≤ 7 ms (including a DB connect in H1/H2), close events 0 ms.
 - Results (`spikes/realtime/results/`) are in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle` (0.12; never pushed).
+- **1.9b (2026-12-10), the browser client against MSW's `ws.link()`:** node tests on fake timers (heartbeat, dead connection, full-jitter bounds with fast-check, the reset after an open, stop and `retryNow`) and against the mock hub (a booking made elsewhere, the assistant's own booking, the board's own move, `?live=demo`, `?live=reconnect` with a full refetch, an unknown event type); probes for an ignored unknown type, no refetch after a reconnect, a missing pong, no jitter and the client on in production all failed as designed. Gate: Live → Reconnecting… → Live in about 3.5 s with one announcement each, the change made while refused refetched, CLS 0. Still for 2.13: the session → tenant derivation, the production `Origin` rule, R1 and the reconnect test against the real hub.

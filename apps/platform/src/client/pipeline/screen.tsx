@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useRealtime } from "../realtime/context";
 import type { OrvixBrand } from "../shell/brand-types";
 import { useMediaQuery } from "../shell/hooks";
 import { usePipelineEnv } from "./api";
@@ -31,7 +32,8 @@ import { TableView } from "./table-view";
  * pages render it too: the view switcher (into the page header's actions), the filters, the board
  * or table, and the client drawer (loaded on intent, kept mounted while it animates out). Moves go
  * through one optimistic mutation; a moved card is tinted for 1.6 s, and a menu move puts focus
- * back on the card's Move button in its new column.
+ * back on the card's Move button in its new column. Cards changed elsewhere (1.9b, from the
+ * workspace's realtime client) glide to their new place and their tint fades.
  */
 
 const LeadDrawer = lazy(() => import("./lead-drawer"));
@@ -51,6 +53,8 @@ export interface PipelineScreenProps {
   header: (actions: ReactNode) => ReactNode;
   /** State pages: a static mid-drag look. */
   staticDrag?: { itemId: string; overColumnId: string };
+  /** State pages: cards shown tinted from the start (a live change, frozen for screenshots). */
+  staticHighlight?: ReadonlySet<string>;
 }
 
 /** Focus the moved item's Move button once its new place has rendered. */
@@ -75,12 +79,16 @@ export function PipelineScreen({
   onAskAssistant,
   header,
   staticDrag,
+  staticHighlight,
 }: PipelineScreenProps) {
   const phone = !useMediaQuery("(min-width: 768px)");
   const env = usePipelineEnv();
   const client = useQueryClient();
+  const { live, animating } = useRealtime();
 
-  const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(() => new Set());
+  const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(
+    () => new Set(staticHighlight),
+  );
   const timers = useRef(new Map<string, number>());
   useEffect(() => {
     const all = timers.current;
@@ -157,6 +165,7 @@ export function PipelineScreen({
           filtered={filtered}
           phone={phone}
           highlighted={highlighted}
+          live={live}
           onSort={(sort) => onSearch({ sort: sort === "recent" ? undefined : sort })}
           onOpen={onOpenLead}
           onIntent={onIntent}
@@ -171,6 +180,8 @@ export function PipelineScreen({
           filtered={filtered}
           phone={phone}
           highlighted={highlighted}
+          live={live}
+          animateMoves={animating}
           onOpen={onOpenLead}
           onIntent={onIntent}
           onMove={onMove}

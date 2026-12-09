@@ -22,9 +22,43 @@ type Schema = { safeParse(value: unknown): Parsed } | null;
 export interface HandlerOptions {
   /** Delay between streamed chat chunks, for a realistic typing effect in the browser. */
   delayMs?: number;
+  /** `?live=` timings (1.9b); tests shorten them. */
+  live?: Partial<LiveTimings>;
 }
 
+/** When the `?live=` scenarios act, counted from the first realtime connection. */
+export interface LiveTimings {
+  /** `demo`: the incoming client arrives. */
+  demoMs: number;
+  /** `reconnect`: the socket drops… */
+  dropMs: number;
+  /** …stays refused this long… */
+  downMs: number;
+  /** …and this far into the outage another client changes stage. */
+  changeMs: number;
+}
+
+export const LIVE_TIMINGS: LiveTimings = {
+  demoMs: 3_000,
+  dropMs: 5_000,
+  downMs: 3_000,
+  changeMs: 1_500,
+};
+
 export const REALTIME_URL = "*/api/realtime";
+
+/** Plays a `?live=` scenario once, from the first realtime connection (1.9b). */
+function runLiveScenario(store: MockStore, timings: LiveTimings, dropAll: () => void): void {
+  if (store.live === "demo") {
+    setTimeout(() => store.addDemoLead(), timings.demoMs);
+  } else if (store.live === "reconnect") {
+    setTimeout(() => {
+      store.realtimeDownUntil = Date.now() + timings.downMs;
+      dropAll();
+      setTimeout(() => store.changeElsewhere(), timings.changeMs);
+    }, timings.dropMs);
+  }
+}
 
 function toIssues(where: string, issues: Issue[]): ProblemIssue[] {
   return issues.slice(0, 50).map((issue) => ({
@@ -94,12 +128,28 @@ export function createHandlers(store: MockStore, options: HandlerOptions = {}) {
   });
 
   // `GET /api/realtime` with an upgrade: thin events plus the ping/pong heartbeat (ADR-0011).
+  const open = new Set<{ close: (code?: number, reason?: string) => void }>();
   const realtime = ws.link(REALTIME_URL).addEventListener("connection", ({ client }) => {
+    // `?live=reconnect`'s outage: refused, as a hub that can't be reached.
+    if (Date.now() < store.realtimeDownUntil) {
+      client.close(4013, "Try again later");
+      return;
+    }
+    open.add(client);
     const unsubscribe = store.subscribe((event) => client.send(JSON.stringify(event)));
     client.addEventListener("message", (event) => {
       if (event.data === REALTIME_PING) client.send(REALTIME_PONG);
     });
-    client.addEventListener("close", unsubscribe);
+    client.addEventListener("close", () => {
+      open.delete(client);
+      unsubscribe();
+    });
+    if (store.live !== null && !store.liveStarted) {
+      store.liveStarted = true;
+      runLiveScenario(store, { ...LIVE_TIMINGS, ...options.live }, () => {
+        for (const c of [...open]) c.close(4012, "Restarting");
+      });
+    }
   });
 
   return [...httpHandlers, realtime];

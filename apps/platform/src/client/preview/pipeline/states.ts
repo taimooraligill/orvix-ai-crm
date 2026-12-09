@@ -1,11 +1,16 @@
 import { fixtureId } from "@orvix-ai-crm/config";
-import { ENDPOINTS, type EndpointId } from "@orvix-ai-crm/contracts";
+import { ENDPOINTS, type EndpointId, type LeadDetail } from "@orvix-ai-crm/contracts";
+import { addDays, localDateOf } from "@orvix-ai-crm/core";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
 import { ApiError } from "../../api/client";
+import { freeSlots } from "../../mocks/availability";
+import { createBooking } from "../../mocks/booking";
 import { MOCK_ROUTES, type RouteContext } from "../../mocks/routes";
 import { MockStore } from "../../mocks/store";
 import type { PipelineApi } from "../../pipeline/api";
 import type { LeadStage, PipelineSearch } from "../../pipeline/search";
+import type { RemoteToast } from "../../realtime/processor";
+import type { RealtimeStatus } from "../../realtime/socket";
 import { PREVIEW_NOW } from "../chat/fixtures";
 
 /**
@@ -13,6 +18,10 @@ import { PREVIEW_NOW } from "../chat/fixtures";
  * and drawer state, each at `/__preview/pipeline/<id>`. The data comes from the real-estate seed
  * through the mock store's own routes at the 1.8a fixed instant, so filters, sorts and times
  * render the same on every run (1.13 gallery, 1.14 baselines). Sample data, labelled Demo.
+ *
+ * 1.9b adds the live states: the connection capsule, a client arriving, a booking made elsewhere,
+ * a stage changed elsewhere (each frozen at the start of its fading tint, with the toast it
+ * earns), and client search in the command menu.
  */
 
 export { PREVIEW_NOW };
@@ -26,12 +35,29 @@ export type StateAction =
   | { kind: "move"; lead: string; to: LeadStage }
   | { kind: "open-source" };
 
+/** A live change made before the page reads the store (1.9b). */
+export interface LiveChange {
+  /** Leads shown tinted (frozen at the start of the live fade). */
+  tinted: string[];
+  /** The toast the change earns, if any. */
+  toast: RemoteToast | null;
+}
+
 export interface PipelineStateView {
   search: PipelineSearch;
   /** Changes to the store before the page reads it. */
   setup?: (store: MockStore) => void;
-  /** API calls that hang or fail on purpose. */
-  api?: Partial<Record<keyof PipelineApi, "pending" | "error" | "not-found">>;
+  /** 1.9b: the connection capsule in the header ("Live" unless said otherwise). */
+  status?: RealtimeStatus;
+  /** 1.9b: a change made elsewhere, applied to the store before the page reads it. */
+  live?: (store: MockStore) => LiveChange;
+  /** 1.9b: the command menu open with this query typed (client search). */
+  command?: { query: string };
+  /**
+   * API calls that hang or fail on purpose; `search-pending` hangs only list reads with a query
+   * (the command menu's client search, 1.9b).
+   */
+  api?: Partial<Record<keyof PipelineApi, "pending" | "error" | "not-found" | "search-pending">>;
   staticDrag?: { itemId: string; overColumnId: LeadStage };
   after?: StateAction;
 }
@@ -175,7 +201,109 @@ export const PIPELINE_STATES: readonly PipelineState[] = [
     description: "A link to a client that no longer exists.",
     build: () => ({ search: { lead: "00000000-0000-4000-8000-000000000000" } }),
   },
+  // ── 1.9b: the live pipeline ──
+  {
+    id: "live",
+    title: "Live",
+    description:
+      "The board follows changes made elsewhere: the Live capsule with its pulsing dot sits next to the Demo chip.",
+    build: () => ({ search: {}, status: "live" }),
+  },
+  {
+    id: "reconnecting",
+    title: "Reconnecting",
+    description:
+      "The connection dropped: the capsule says Reconnecting… until it's back, then everything refreshes.",
+    build: () => ({ search: {}, status: "reconnecting" }),
+  },
+  {
+    id: "arrival",
+    title: "A new client arrives",
+    description:
+      "Someone wrote in through the website: their card rises into the first column with a tint that fades, and a toast offers View.",
+    build: () => ({
+      search: {},
+      status: "live",
+      live: (store) => {
+        const lead = store.addDemoLead();
+        return { tinted: [lead.id], toast: { kind: "new-client", lead: detailOf(store, lead.id) } };
+      },
+    }),
+  },
+  {
+    id: "booked-elsewhere",
+    title: "A showing booked elsewhere",
+    description:
+      "A client booked a showing through the website: their card moves to Showing booked with a fading tint, and the toast names the time.",
+    build: () => ({
+      search: {},
+      status: "live",
+      live: (store) => bookElsewhere(store, lead("thomas-reed")),
+    }),
+  },
+  {
+    id: "moved-elsewhere",
+    title: "A stage changed elsewhere",
+    description:
+      "A teammate moved a client: the card glides to its new column and its tint fades. Stage changes made elsewhere don't toast.",
+    build: () => ({
+      search: {},
+      status: "live",
+      live: (store) => {
+        const id = lead("anna-kowalski");
+        const row = store.leads.get(id);
+        if (row) store.leads.set(id, { ...row, stage: "qualified", updatedAt: store.iso() });
+        return { tinted: [id], toast: null };
+      },
+    }),
+  },
+  {
+    id: "client-search",
+    title: "Client search",
+    description:
+      "Ctrl+K finds clients by name, email or intent: the top five matches under Clients, each opening the client's drawer.",
+    build: () => ({ search: {}, status: "live", command: { query: "ma" } }),
+  },
+  {
+    id: "client-search-pending",
+    title: "Client search, searching",
+    description: "While the search runs, a Searching… row holds the Clients group's place.",
+    build: () => ({
+      search: {},
+      status: "live",
+      command: { query: "ma" },
+      api: { listLeads: "search-pending" },
+    }),
+  },
 ];
+
+function detailOf(store: MockStore, id: string): LeadDetail {
+  const detail = store.leadDetail(id);
+  if (detail === undefined) throw new Error(`No lead ${id} in the preview store`);
+  return detail;
+}
+
+/** The website books the client's first free in-person showing (the real mock booking path). */
+function bookElsewhere(store: MockStore, id: string): LiveChange {
+  const row = store.leads.get(id);
+  const service = store.config.services[0];
+  const zone = store.config.booking.timezone;
+  const from = localDateOf(store.now(), zone);
+  const slot =
+    service && freeSlots(store, { serviceKey: service.key, from, to: addDays(from, 6) }, 1)?.[0];
+  if (!row?.email || !slot) return { tinted: [], toast: null };
+  const result = createBooking(store, {
+    slotToken: slot.slotToken,
+    contact: { name: row.name ?? row.email, email: row.email, phone: row.phone },
+    catalogItemId: null,
+    channel: "widget",
+  });
+  if (!result.ok) return { tinted: [], toast: null };
+  return {
+    tinted: [id],
+    toast: { kind: "booking", lead: detailOf(store, id), booking: result.booking },
+  };
+}
 
 export const pipelineState = (id: string): PipelineState | undefined =>
   PIPELINE_STATES.find((s) => s.id === id);
@@ -208,16 +336,25 @@ const never = <T>() => new Promise<T>(() => undefined);
 const internal = () => Promise.reject(new ApiError(500, "INTERNAL", "Something went wrong"));
 
 export function previewStore(view: PipelineStateView): MockStore {
+  return previewSetup(view).store;
+}
+
+/** The state's store, with its live change (1.9b) applied. */
+export function previewSetup(view: PipelineStateView): {
+  store: MockStore;
+  change: LiveChange | null;
+} {
   const store = new MockStore({ now: () => PREVIEW_NOW });
   view.setup?.(store);
-  return store;
+  return { store, change: view.live?.(store) ?? null };
 }
 
 export function previewApi(store: MockStore, view: PipelineStateView): PipelineApi {
   const mode = (name: keyof PipelineApi) => view.api?.[name];
   return {
     listLeads: (query) =>
-      mode("listLeads") === "pending"
+      mode("listLeads") === "pending" ||
+      (mode("listLeads") === "search-pending" && query.q !== undefined)
         ? never()
         : mode("listLeads") === "error"
           ? internal()

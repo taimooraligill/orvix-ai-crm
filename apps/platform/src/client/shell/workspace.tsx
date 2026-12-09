@@ -24,10 +24,17 @@ import {
   useState,
 } from "react";
 import { meQuery } from "../api/client";
+import { RealtimeClient } from "../realtime/client";
 import type { OrvixBrand } from "./brand-types";
 import { agencyBrand, brandByKey } from "./brands";
 import { WorkspaceUnavailable } from "./errors";
-import { MEDIA, useInstantFirstPaint, useMediaQuery, useRailCollapsed } from "./hooks";
+import {
+  MEDIA,
+  useInstantFirstPaint,
+  useMediaQuery,
+  useRailCollapsed,
+  useToastArea,
+} from "./hooks";
 import { MobileDock, MobileTopBar } from "./mobile";
 import {
   AppearanceBody,
@@ -46,7 +53,9 @@ import { matchShortcut, type ShortcutPlatform, shortcutPlatform } from "./shortc
  * The workspace shell (design-system §11, ADR-0017): the session's vertical brand as a nested
  * scope (D1), the floating rail or the mobile top bar and dock, the paired assistant drawer and the
  * Appearance panel (inline from 1280 px, sheets below; both only from 1680 px), the command menu
- * (loaded on first use, prefetched when idle) and the keyboard shortcuts.
+ * (loaded on first use, prefetched when idle) and the keyboard shortcuts. From 1.9b: one realtime
+ * socket for the whole workspace (dev and preview builds until 2.13, `__ORVIX_REALTIME__`), and
+ * `openClient`, which opens a client's drawer from any page (toasts' "View", the command menu).
  */
 
 type Session = NonNullable<MeResponse["session"]>;
@@ -68,6 +77,13 @@ export interface Workspace {
    */
   closePanels: () => void;
   openCommand: () => void;
+  /**
+   * Opens a client's drawer (`/app/pipeline?lead=<id>`) from any workspace page, closing a panel
+   * (ADR-0019 owner note 1). On the pipeline itself its own opener runs (one history entry).
+   */
+  openClient: (id: string) => void;
+  /** The pipeline page registers its opener while mounted; returns the unregister. */
+  registerLeadOpener: (open: (id: string) => void) => () => void;
 }
 
 const WorkspaceContext = createContext<Workspace | null>(null);
@@ -146,6 +162,31 @@ function WorkspaceFrame({
     if (!wide && panels.ai && panels.appearance) setPanel("appearance", false);
   }, [wide, panels, setPanel]);
 
+  const leadOpener = useRef<((id: string) => void) | null>(null);
+  const registerLeadOpener = useCallback((open: (id: string) => void) => {
+    leadOpener.current = open;
+    return () => {
+      if (leadOpener.current === open) leadOpener.current = null;
+    };
+  }, []);
+  const openClient = useCallback(
+    (id: string) => {
+      const here = leadOpener.current;
+      if (here) {
+        here(id);
+        return;
+      }
+      closePanels();
+      // `panel` is set to undefined, not left out: the retained-params middleware would copy back
+      // an absent key (1.9a gotcha).
+      void navigate({
+        to: "/app/pipeline",
+        search: (prev: WorkspaceSearch) => ({ ...prev, panel: undefined, lead: id }),
+      });
+    },
+    [closePanels, navigate],
+  );
+
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandLoaded, setCommandLoaded] = useState(false);
   const openCommand = useCallback(() => {
@@ -192,7 +233,12 @@ function WorkspaceFrame({
     setPanel,
     closePanels,
     openCommand,
+    openClient,
+    registerLeadOpener,
   };
+  // Toasts keep clear of an open panel or sheet's composer and the phone dock (1.9b audit).
+  const sidePanelOpen = desktop && (panels.ai || panels.appearance);
+  const toastArea = useToastArea(sidePanelOpen, !desktop && (panels.ai || panels.appearance));
   // Preview builds only: another scope or right-to-left for the brand-switching gate.
   const scope = (__ORVIX_PREVIEW__ && search.preset) || brand.key;
   const dir = (__ORVIX_PREVIEW__ && search.dir) || brand.dir;
@@ -209,67 +255,92 @@ function WorkspaceFrame({
         <AmbientLight aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />
         <TooltipProvider>
           <ToastProvider>
-            <SkipLink />
-            <div className="flex min-h-dvh p-3">
-              {hasRail ? <WorkspaceRail className={`${sticky} me-3`} /> : null}
-              {desktop ? (
-                <SidePanel
-                  id={PANEL_IDS.ai}
-                  side="start"
-                  width={384}
-                  open={panels.ai}
-                  onOpenChange={(open) => setPanel("ai", open)}
-                  title="Assistant"
-                  description={`${brand.name} · Demo`}
-                  icon={<AssistantOrb />}
-                  closeLabel="Close the assistant"
-                  className={sticky}
-                  footer={<AssistantFooter />}
-                  headerActions={assistantUsed ? <AssistantHeaderActions /> : null}
-                  bodyClassName="gap-0 overflow-hidden p-0"
+            <Realtime brand={brand} openClient={openClient}>
+              <SkipLink />
+              <div className="flex min-h-dvh p-3">
+                {hasRail ? <WorkspaceRail className={`${sticky} me-3`} /> : null}
+                {desktop ? (
+                  <SidePanel
+                    id={PANEL_IDS.ai}
+                    side="start"
+                    width={384}
+                    open={panels.ai}
+                    onOpenChange={(open) => setPanel("ai", open)}
+                    title="Assistant"
+                    description={`${brand.name} · Demo`}
+                    icon={<AssistantOrb />}
+                    closeLabel="Close the assistant"
+                    className={sticky}
+                    footer={<AssistantFooter />}
+                    headerActions={assistantUsed ? <AssistantHeaderActions /> : null}
+                    bodyClassName="gap-0 overflow-hidden p-0"
+                  >
+                    {assistantUsed ? <AssistantBody /> : null}
+                  </SidePanel>
+                ) : null}
+                <main
+                  id="main"
+                  tabIndex={-1}
+                  data-view=""
+                  className="min-w-0 flex-1 px-1 pt-1 pb-28 outline-none md:px-3 md:pb-8 lg:px-5"
                 >
-                  {assistantUsed ? <AssistantBody /> : null}
-                </SidePanel>
+                  {hasRail ? null : <MobileTopBar />}
+                  <RouteFade>
+                    <Outlet />
+                  </RouteFade>
+                </main>
+                {desktop ? (
+                  <SidePanel
+                    id={PANEL_IDS.appearance}
+                    side="end"
+                    width={344}
+                    open={panels.appearance}
+                    onOpenChange={(open) => setPanel("appearance", open)}
+                    title="Appearance"
+                    description="Saved on this device"
+                    closeLabel="Close appearance"
+                    className={sticky}
+                  >
+                    <AppearanceBody />
+                  </SidePanel>
+                ) : null}
+              </div>
+              {desktop ? null : <PanelSheets />}
+              {hasRail ? null : <MobileDock />}
+              <Toaster style={toastArea} />
+              {commandLoaded ? (
+                <Suspense fallback={null}>
+                  <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
+                </Suspense>
               ) : null}
-              <main
-                id="main"
-                tabIndex={-1}
-                data-view=""
-                className="min-w-0 flex-1 px-1 pt-1 pb-28 outline-none md:px-3 md:pb-8 lg:px-5"
-              >
-                {hasRail ? null : <MobileTopBar />}
-                <RouteFade>
-                  <Outlet />
-                </RouteFade>
-              </main>
-              {desktop ? (
-                <SidePanel
-                  id={PANEL_IDS.appearance}
-                  side="end"
-                  width={344}
-                  open={panels.appearance}
-                  onOpenChange={(open) => setPanel("appearance", open)}
-                  title="Appearance"
-                  description="Saved on this device"
-                  closeLabel="Close appearance"
-                  className={sticky}
-                >
-                  <AppearanceBody />
-                </SidePanel>
-              ) : null}
-            </div>
-            {desktop ? null : <PanelSheets />}
-            {hasRail ? null : <MobileDock />}
-            <Toaster />
-            {commandLoaded ? (
-              <Suspense fallback={null}>
-                <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
-              </Suspense>
-            ) : null}
+            </Realtime>
           </ToastProvider>
         </TooltipProvider>
       </BrandScope>
     </WorkspaceContext.Provider>
+  );
+}
+
+/**
+ * The workspace's realtime client where it's built in (dev and preview builds until 2.13): with
+ * `__ORVIX_REALTIME__` the literal `false`, production keeps only the children, and the client
+ * module drops out of the bundle (`check:bundle` fails otherwise).
+ */
+function Realtime({
+  brand,
+  openClient,
+  children,
+}: {
+  brand: OrvixBrand;
+  openClient: (id: string) => void;
+  children: ReactNode;
+}) {
+  return __ORVIX_REALTIME__ ? (
+    <RealtimeClient brand={brand} openClient={openClient}>
+      {children}
+    </RealtimeClient>
+  ) : (
+    children
   );
 }
 

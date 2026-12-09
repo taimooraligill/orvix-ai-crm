@@ -62,6 +62,22 @@ export const CHAT_SCENARIOS = [
 ] as const;
 export type ChatScenario = (typeof CHAT_SCENARIOS)[number];
 
+/**
+ * `?live=<scenario>` (dev and preview builds, 1.9b; ADR-0019 D8): with MSW every change happens in
+ * this tab, so these stand in for someone else. `demo` adds one incoming client, labelled Demo, a
+ * few seconds after the realtime socket connects. `reconnect` drops the socket a few seconds after
+ * it connects and refuses it for a while; meanwhile another client moves a stage, which the full
+ * refetch after the reconnect brings in.
+ */
+export const LIVE_SCENARIOS = ["demo", "reconnect"] as const;
+export type LiveScenario = (typeof LIVE_SCENARIOS)[number];
+
+/** The `?live=demo` arrival: a synthetic person on reserved example domains (RFC 2606). */
+export const DEMO_ARRIVAL = {
+  name: "Avery Lindqvist",
+  email: "avery.lindqvist@example.com",
+} as const;
+
 /** What the scripted agent remembers about a conversation (the real one reads its history). */
 export interface ChatMemory {
   /** Listings shown, newest first: citation handle → catalog item ID. */
@@ -95,6 +111,11 @@ export class MockStore {
   chatMemory = new Map<string, ChatMemory>();
   /** The active `?chat=` scenario, and the one-off steps it has used. */
   scenario: ChatScenario | null = null;
+  /** The active `?live=` scenario (1.9b), and whether a connection has started it. */
+  live: LiveScenario | null = null;
+  liveStarted = false;
+  /** Realtime connections are refused until this wall-clock instant (`?live=reconnect`). */
+  realtimeDownUntil = 0;
   private readonly scenarioUsed = new Set<string>();
   private readonly listeners = new Set<(event: RealtimeEvent) => void>();
   private readonly forced = new Map<EndpointId, ErrorCode>();
@@ -177,6 +198,54 @@ export class MockStore {
     for (const listener of this.listeners) listener({ type, id });
   }
 
+  /**
+   * `?live=demo`: an incoming client, as the public widget would create one (first stage, high
+   * urgency, asking about a listing), then `lead.upserted`.
+   */
+  addDemoLead(): LeadRow {
+    this.touch();
+    const item = [...this.catalog.values()].find((row) => row.active);
+    const now = this.iso();
+    const lead: LeadRow = {
+      id: crypto.randomUUID(),
+      name: DEMO_ARRIVAL.name,
+      email: DEMO_ARRIVAL.email,
+      phone: null,
+      stage: "new",
+      urgency: "high",
+      intent: item ? `Asked about ${item.title}`.slice(0, 200) : null,
+      score: null,
+      budgetMinCents: null,
+      budgetMaxCents: null,
+      budgetInterval: null,
+      currency: this.config.currency,
+      source: "widget",
+      createdAt: now,
+      updatedAt: now,
+      qualification: Object.fromEntries(this.config.qualification.fields.map((f) => [f.key, null])),
+      conversationId: null,
+    };
+    this.leads.set(lead.id, lead);
+    this.emit("lead.upserted", lead.id);
+    return lead;
+  }
+
+  /**
+   * `?live=reconnect`: a change made elsewhere while this tab is disconnected (the newest client
+   * in the first stage is qualified). Its event reaches no one; the reconnect's refetch shows it.
+   */
+  changeElsewhere(): LeadRow | undefined {
+    const lead = [...this.leads.values()]
+      .filter((row) => row.stage === "new")
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+    if (lead === undefined) return undefined;
+    this.touch();
+    const updated: LeadRow = { ...lead, stage: "qualified", updatedAt: this.iso() };
+    this.leads.set(updated.id, updated);
+    this.emit("lead.upserted", updated.id);
+    return updated;
+  }
+
   // ── Preview scenarios: force a declared error for one endpoint (1.8 widget states) ──
 
   force(endpoint: EndpointId, code: ErrorCode | null): void {
@@ -192,6 +261,9 @@ export class MockStore {
     this.forced.clear();
     this.scenario = null;
     this.scenarioUsed.clear();
+    this.live = null;
+    this.liveStarted = false;
+    this.realtimeDownUntil = 0;
   }
 
   /** True once per session while `scenario` (or `step` of it) is active: a one-off failure. */

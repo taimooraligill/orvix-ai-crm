@@ -21,6 +21,10 @@ export interface BoardViewProps {
   filtered: boolean;
   phone: boolean;
   highlighted: ReadonlySet<string>;
+  /** Changed elsewhere (1.9b): they glide and their tint fades. */
+  live?: ReadonlySet<string>;
+  /** A live change is landing: every moved card glides (1.9b). */
+  animateMoves?: boolean;
   onOpen: (id: string) => void;
   onIntent: (id: string) => void;
   onMove: (card: LeadCard, to: LeadStage, via: "menu" | "drag") => void;
@@ -107,6 +111,8 @@ export function BoardView(props: BoardViewProps) {
       layout={phone ? "tabs" : "columns"}
       draggable={!phone}
       highlighted={highlighted}
+      live={props.live}
+      animateMoves={props.animateMoves}
       staticDrag={props.staticDrag}
       text={{
         dropHint: (column) => `Move to ${column}`,

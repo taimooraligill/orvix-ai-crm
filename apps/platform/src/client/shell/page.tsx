@@ -20,15 +20,18 @@ export function WorkspacePage({ id, children }: { id: NavId; children: ReactNode
 
 /**
  * The page header of a workspace page: breadcrumb, `<h1>`, description, the Demo chip and the
- * page's actions. `preview` adds the "Layout preview" chip for pages still awaiting their step.
+ * page's actions. `preview` adds the "Layout preview" chip for pages still awaiting their step;
+ * `status` follows the chips (the pipeline's "Live" capsule, 1.9b).
  */
 export function WorkspaceHeader({
   id,
   actions,
+  status,
   preview = false,
 }: {
   id: NavId;
   actions?: ReactNode;
+  status?: ReactNode;
   preview?: boolean;
 }) {
   const { brand } = useWorkspace();
@@ -49,6 +52,7 @@ export function WorkspaceHeader({
         <>
           <StatusBadge tone="demo">Demo</StatusBadge>
           {preview ? <StatusBadge tone="neutral">Layout preview</StatusBadge> : null}
+          {status}
         </>
       }
       actions={actions}

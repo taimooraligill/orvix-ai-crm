@@ -21,6 +21,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,6 +44,12 @@ import { prefersReducedMotion, springEasing } from "../lib/motion";
  *   side they hide on fades (the 1.6 gate's scroll cue), mirrored in right-to-left.
  * - **Tabs layout (phones, D5):** Spotlight tabs with each column's label and count over one
  *   column; a horizontal swipe moves to the neighbouring column. No dragging.
+ * - **Live changes (1.9b, ADR-0019 §14):** items the host marks `live` (changed elsewhere) glide
+ *   from their last place to their new one (FLIP on `--spring-soft`) or rise in when new, and their
+ *   tint fades over 1.6 s. While `animateMoves` is on (a live change is landing), every other item
+ *   whose place changes glides too, so neighbours slide instead of jumping (and Chrome counts no
+ *   layout shift: the transform cancels the move in the same frame). Under reduced motion nothing
+ *   moves; live items keep a static tint.
  */
 
 export interface BoardColumnView<T> {
@@ -86,8 +93,15 @@ export interface BoardProps<T> {
   layout?: "columns" | "tabs";
   /** Pointer dragging in the columns layout (default on). */
   draggable?: boolean;
-  /** Items that just changed: a tint that fades over 1.6 s. */
+  /** Items this view just moved: a static tint while the host keeps them listed (1.6 s). */
   highlighted?: ReadonlySet<string>;
+  /**
+   * Items changed elsewhere (1.9b): they glide to their new place (or rise in when new) and their
+   * tint fades. Reduced motion: a static tint only.
+   */
+  live?: ReadonlySet<string>;
+  /** A live change is landing: every item whose place changes glides there (1.9b). */
+  animateMoves?: boolean;
   /** Tabs layout: the shown column (controlled), and its change handler. */
   activeColumn?: string;
   onActiveColumnChange?: (columnId: string) => void;
@@ -118,11 +132,14 @@ function ColumnsBoard<T>({
   text,
   draggable = true,
   highlighted,
+  live,
+  animateMoves = false,
   staticDrag,
   className,
 }: BoardProps<T>) {
   const scroller = useRef<HTMLDivElement>(null);
   const overflow = useOverflowEdges(scroller);
+  useLiveMotion(scroller, live, animateMoves);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
@@ -238,6 +255,7 @@ function ColumnsBoard<T>({
               renderCard={renderCard}
               draggable={draggable}
               highlighted={highlighted}
+              live={live}
               settling={settling}
               dropHint={text.dropHint(column.label)}
               over={
@@ -279,6 +297,7 @@ function Column<T>({
   renderCard,
   draggable,
   highlighted,
+  live,
   settling,
   dropHint,
   over: dragOver,
@@ -290,6 +309,7 @@ function Column<T>({
   renderCard: BoardProps<T>["renderCard"];
   draggable: boolean;
   highlighted: ReadonlySet<string> | undefined;
+  live: ReadonlySet<string> | undefined;
   settling: string | null;
   dropHint: string;
   over: boolean;
@@ -320,7 +340,7 @@ function Column<T>({
                     key={id}
                     id={id}
                     draggable={draggable}
-                    highlighted={highlighted?.has(id) ?? false}
+                    highlight={highlightOf(id, highlighted, live)}
                     settling={settling === id}
                     staticLifted={staticDrag?.itemId === id}
                   >
@@ -371,17 +391,27 @@ function ColumnHeading<T>({ id, column }: { id: string; column: BoardColumnView<
   );
 }
 
+/** `""` for a tint this view applied, `"live"` for one that fades (a change made elsewhere). */
+function highlightOf(
+  id: string,
+  highlighted: ReadonlySet<string> | undefined,
+  live: ReadonlySet<string> | undefined,
+): "" | "live" | undefined {
+  if (highlighted?.has(id)) return "";
+  return live?.has(id) ? "live" : undefined;
+}
+
 function BoardItem({
   id,
   draggable,
-  highlighted,
+  highlight,
   settling,
   staticLifted,
   children,
 }: {
   id: string;
   draggable: boolean;
-  highlighted: boolean;
+  highlight: "" | "live" | undefined;
   settling: boolean;
   staticLifted: boolean;
   children: ReactNode;
@@ -394,13 +424,125 @@ function BoardItem({
       data-slot="board-item"
       data-item={id}
       data-dragging={isDragging || staticLifted ? "" : undefined}
-      data-highlight={highlighted ? "" : undefined}
+      data-highlight={highlight}
       data-settle={settling ? "" : undefined}
       className="board-item relative"
     >
       {children}
     </li>
   );
+}
+
+// ── Live motion (1.9b) ──────────────────────────────────────────────────────────────────────────
+
+const GLIDE_MS = 685;
+/** A place is remembered this long after its item leaves, so a remove-then-add still glides. */
+const KEEP_PLACE_MS = 3000;
+
+type Place = { x: number; y: number; at: number };
+
+/**
+ * FLIP for live changes (design-system §10: cards moving between columns use `--spring-soft`).
+ * After every commit each item's place is measured in the board's content box, at sub-pixel
+ * precision (its box minus any running translation; `offsetTop` rounds to whole pixels, which
+ * made neighbours start up to 0.5 px apart), so neither page or board scroll nor a running
+ * animation skews it. A live item whose place changed glides from the old one; a live
+ * item seen for the first time rises in; with `animateAll`, any other item that moved glides too
+ * (but not one settling from a drop). Only `transform` and `opacity` move; nothing under reduced
+ * motion.
+ */
+function useLiveMotion(
+  rootRef: React.RefObject<HTMLElement | null>,
+  live: ReadonlySet<string> | undefined,
+  animateAll: boolean,
+) {
+  const places = useRef(new Map<string, Place>());
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const now = performance.now();
+    const motion = ((live !== undefined && live.size > 0) || animateAll) && !prefersReducedMotion();
+    const origin = root.getBoundingClientRect();
+    const before = places.current;
+    const next = new Map<string, Place>();
+    const containers = root.querySelectorAll<HTMLElement>(
+      '[data-slot="board-column"], [data-slot="board-panel"]',
+    );
+    for (const container of Array.from(containers)) {
+      // A hidden phone panel has no layout.
+      if (container.getClientRects().length === 0) continue;
+      for (const item of Array.from(
+        container.querySelectorAll<HTMLElement>('[data-slot="board-item"]'),
+      )) {
+        const id = item.dataset.item;
+        if (id === undefined) continue;
+        const box = item.getBoundingClientRect();
+        const transform = getComputedStyle(item).transform;
+        const moved = transform === "none" ? null : new DOMMatrixReadOnly(transform);
+        const place = {
+          x: box.left - (moved?.e ?? 0) - origin.left + root.scrollLeft,
+          y: box.top - (moved?.f ?? 0) - origin.top + root.scrollTop,
+          at: now,
+        };
+        const last = before.get(id);
+        const isLive = live?.has(id) ?? false;
+        if (motion && (isLive || animateAll) && item.dataset.settle === undefined) {
+          if (last === undefined) {
+            if (isLive) rise(item);
+          } else if (Math.abs(last.x - place.x) > 0.5 || Math.abs(last.y - place.y) > 0.5) {
+            glide(item, last.x - place.x, last.y - place.y, isLive);
+          }
+        }
+        next.set(id, place);
+      }
+    }
+    for (const [id, place] of before) {
+      if (!next.has(id) && now - place.at < KEEP_PLACE_MS) next.set(id, place);
+    }
+    places.current = next;
+  });
+}
+
+function settleAnimation(item: HTMLElement, animation: Animation, live: boolean) {
+  item.dataset.gliding = live ? "live" : "";
+  const done = () => {
+    if (item.getAnimations().every((a) => a === animation || a.playState !== "running")) {
+      delete item.dataset.gliding;
+    }
+  };
+  animation.finished.then(done, done);
+}
+
+function glide(item: HTMLElement, dx: number, dy: number, live: boolean) {
+  for (const running of item.getAnimations()) if (running.id === "board-live") running.cancel();
+  const animation = item.animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+    { id: "board-live", duration: GLIDE_MS, easing: springEasing("spring-soft", item) },
+  );
+  settleAnimation(item, animation, live);
+}
+
+/**
+ * A new card makes room first, then appears: it stays hidden while its neighbours slide out of the
+ * way (a fading card over a sliding one shows both texts at once), then rises in.
+ */
+const RISE_DELAY_MS = 220;
+
+function rise(item: HTMLElement) {
+  const animation = item.animate(
+    [
+      { opacity: 0, transform: "translateY(0.75rem)" },
+      { opacity: 1, transform: "none" },
+    ],
+    {
+      id: "board-live",
+      delay: RISE_DELAY_MS,
+      duration: GLIDE_MS - RISE_DELAY_MS,
+      fill: "backwards",
+      easing: springEasing("spring-soft", item),
+    },
+  );
+  settleAnimation(item, animation, true);
 }
 
 /** Which sides of a horizontal scroller hide content (logical: start and end, RTL-aware). */
@@ -443,10 +585,14 @@ function TabsBoard<T>({
   getId,
   renderCard,
   highlighted,
+  live,
+  animateMoves = false,
   activeColumn,
   onActiveColumnChange,
   className,
 }: BoardProps<T>) {
+  const root = useRef<HTMLDivElement>(null);
+  useLiveMotion(root, live, animateMoves);
   const [own, setOwn] = useState(columns[0]?.id ?? "");
   const value = activeColumn ?? own;
   const [direction, setDirection] = useState<"next" | "previous" | null>(null);
@@ -464,6 +610,7 @@ function TabsBoard<T>({
   });
   return (
     <Tabs
+      ref={root}
       value={value}
       onValueChange={(next) => select(String(next), "tab")}
       data-slot="board"
@@ -492,7 +639,7 @@ function TabsBoard<T>({
           data-slot="board-panel"
           data-column={column.id}
           data-enter={column.id === value && direction ? direction : undefined}
-          className="board-panel grid gap-2.5"
+          className="board-panel relative grid gap-2.5"
           {...swipe}
         >
           {column.placeholder ??
@@ -505,7 +652,7 @@ function TabsBoard<T>({
                       key={id}
                       data-slot="board-item"
                       data-item={id}
-                      data-highlight={highlighted?.has(id) ? "" : undefined}
+                      data-highlight={highlightOf(id, highlighted, live)}
                       className="board-item relative"
                     >
                       {renderCard(item, { overlay: false })}

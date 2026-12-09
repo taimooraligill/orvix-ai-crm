@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router"
 import { useCallback, useEffect, useRef } from "react";
 import { PipelineScreen } from "../../pipeline/screen";
 import { type PipelinePatch, parsePipelineSearch, patchSearch } from "../../pipeline/search";
+import { LiveStatus } from "../../realtime/status";
 import { WorkspaceRouteError } from "../../shell/errors";
 import { WorkspaceHeader } from "../../shell/page";
 import type { WorkspaceSearch } from "../../shell/search";
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/app/pipeline")({
 type Search = ReturnType<typeof parsePipelineSearch> & WorkspaceSearch;
 
 function PipelinePage() {
-  const { brand, panels, closePanels, setPanel } = useWorkspace();
+  const { brand, panels, closePanels, setPanel, registerLeadOpener } = useWorkspace();
   const search = Route.useSearch();
   const navigate = useNavigate();
   const router = useRouter();
@@ -64,6 +65,8 @@ function PipelinePage() {
     [go, router],
   );
   const onCloseLead = useCallback(() => closeLead("user"), [closeLead]);
+  // Toasts' "View" and the command menu open clients through the workspace; here, like a card.
+  useEffect(() => registerLeadOpener(onOpenLead), [registerLeadOpener, onOpenLead]);
   useEffect(() => {
     if (search.lead === undefined) openedHere.current = false;
   }, [search.lead]);
@@ -96,7 +99,9 @@ function PipelinePage() {
       onOpenLead={onOpenLead}
       onCloseLead={onCloseLead}
       onAskAssistant={() => setPanel("ai", true)}
-      header={(actions) => <WorkspaceHeader id="pipeline" actions={actions} />}
+      header={(actions) => (
+        <WorkspaceHeader id="pipeline" actions={actions} status={<LiveStatus />} />
+      )}
     />
   );
 }

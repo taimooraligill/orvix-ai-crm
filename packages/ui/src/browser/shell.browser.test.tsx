@@ -125,6 +125,52 @@ describe("rail", () => {
     expect(tip.textContent).toBe("Calendar");
   });
 
+  it("a count in words (1.9b): read once, as text; the collapsed tooltip repeats it", async () => {
+    const counted = (collapsed: boolean) => (
+      <TooltipProvider>
+        <Rail label="Workspace" collapsed={collapsed} data-testid="rail">
+          <nav aria-label="Workspace pages">
+            <RailSection label="Main">
+              <li>
+                <RailItem
+                  data-testid="pipeline"
+                  icon={<Icon />}
+                  label="Pipeline"
+                  count="50+"
+                  countLabel="50 or more in New inquiry"
+                  render={<a href="#pipeline" />}
+                />
+              </li>
+              <li>
+                <RailItem
+                  data-testid="calendar"
+                  icon={<Icon />}
+                  label="Calendar"
+                  render={<a href="#calendar" />}
+                />
+              </li>
+            </RailSection>
+          </nav>
+        </Rail>
+      </TooltipProvider>
+    );
+    const root = await render(counted(false));
+    const pipeline = byTestId("pipeline", root);
+    const badge = pipeline.querySelector<HTMLElement>('[data-slot="rail-count"]');
+    expect(badge?.textContent).toBe("50+");
+    expect(badge?.getAttribute("aria-hidden")).toBe("true");
+    expect(pipeline.querySelector(".sr-only")?.textContent).toBe(", 50 or more in New inquiry");
+    await cleanup();
+    const collapsed = await render(counted(true));
+    await settle(byTestId("rail", collapsed));
+    byTestId("calendar", collapsed).focus();
+    await userEvent.tab({ shift: true });
+    const tip = await until(() =>
+      document.querySelector<HTMLElement>('[data-slot="tooltip-content"]'),
+    );
+    expect(tip.textContent).toBe("Pipeline · 50+");
+  });
+
   it("shows no tooltip while expanded", async () => {
     const root = await render(<DemoRail />);
     byTestId("ask", root).focus();

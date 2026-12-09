@@ -9,13 +9,18 @@ import {
   RailItem,
   RailSection,
 } from "@orvix-ai-crm/ui";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import Palette from "lucide-react/icons/palette";
 import PanelLeftClose from "lucide-react/icons/panel-left-close";
 import PanelLeftOpen from "lucide-react/icons/panel-left-open";
 import Search from "lucide-react/icons/search";
+import type { ReactNode } from "react";
+import { usePipelineEnv } from "../pipeline/api";
+import { leadListQuery } from "../pipeline/queries";
+import { pipelineBadge } from "../realtime/copy";
 import type { OrvixBrand } from "./brand-types";
-import { NAV, SECTION_LABELS } from "./nav";
+import { NAV, navEntry, SECTION_LABELS } from "./nav";
 import { AssistantOrb } from "./panels";
 import { sandboxStatus } from "./session";
 import { type ShortcutAction, shortcutKeys } from "./shortcuts";
@@ -24,7 +29,8 @@ import { PANEL_IDS, useWorkspace } from "./workspace";
 /**
  * The workspace rail (design-system §11): brand header, Ask the assistant (⌘J), Search (⌘K), the
  * grouped pages, Appearance, collapse, the guest profile and a link back to the agency, drawn in a
- * nested `agency` scope (so scopes nest both ways, ADR-0017 §4).
+ * nested `agency` scope (so scopes nest both ways, ADR-0017 §4). Pipeline carries the count of
+ * clients in the first stage (1.9b, ADR-0017 "Revision 1.9" §4), live through the shared cache.
  */
 
 export const RAIL_ID = "workspace-rail";
@@ -118,11 +124,15 @@ export function WorkspaceRail({ className }: { className?: string }) {
               const Icon = n.icon;
               return (
                 <li key={n.id}>
-                  <RailItem
-                    icon={<Icon className="size-[18px]" />}
-                    label={n.label(brand)}
-                    render={<Link to={n.to} />}
-                  />
+                  {n.id === "pipeline" ? (
+                    <PipelineRailItem brand={brand} icon={<Icon className="size-[18px]" />} />
+                  ) : (
+                    <RailItem
+                      icon={<Icon className="size-[18px]" />}
+                      label={n.label(brand)}
+                      render={<Link to={n.to} />}
+                    />
+                  )}
                 </li>
               );
             })}
@@ -168,6 +178,26 @@ export function WorkspaceRail({ className }: { className?: string }) {
         />
       </div>
     </Rail>
+  );
+}
+
+/**
+ * Pipeline with its count (D4): the first page of the first stage's list, the same query (and
+ * cache entry) as the board's unfiltered first column, so a move, an arrival or a realtime
+ * refetch updates both at once. No count until it loads (or if it fails).
+ */
+function PipelineRailItem({ brand, icon }: { brand: OrvixBrand; icon: ReactNode }) {
+  const env = usePipelineEnv();
+  const { data } = useInfiniteQuery(leadListQuery(env, { stage: "new" }));
+  const badge = pipelineBadge(brand, data?.pages[0]);
+  return (
+    <RailItem
+      icon={icon}
+      label={navEntry("pipeline").label(brand)}
+      count={badge?.count}
+      countLabel={badge?.label}
+      render={<Link to="/app/pipeline" />}
+    />
   );
 }
 

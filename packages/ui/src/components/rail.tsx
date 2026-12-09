@@ -79,8 +79,13 @@ const itemClass = [
 export interface RailItemProps extends Omit<ComponentProps<"button">, "children"> {
   icon: ReactNode;
   label: string;
-  /** A count badge (hidden while collapsed; the tooltip repeats it). */
-  count?: number;
+  /** A count badge, e.g. `8` or `"50+"` (hidden while collapsed; the tooltip repeats it). */
+  count?: number | string;
+  /**
+   * The count in words for screen readers, e.g. "8 in New inquiry" (1.9b). The visible digits are
+   * then hidden from them, so the item reads "Pipeline, 8 in New inquiry".
+   */
+  countLabel?: string;
   /** Trailing hint, e.g. a `Kbd` shortcut (hidden while collapsed). */
   trailing?: ReactNode;
   /** The element to render, e.g. a router link. Defaults to a button. */
@@ -92,6 +97,7 @@ export function RailItem({
   icon,
   label,
   count,
+  countLabel,
   trailing,
   render,
   className,
@@ -115,9 +121,16 @@ export function RailItem({
                 {label}
               </span>
               {count !== undefined ? (
-                <span className="ms-auto rounded-capsule bg-white/12 px-2 py-0.5 font-[620] text-caption tabular-nums transition-opacity duration-(--d2) group-data-collapsed/rail:opacity-0">
+                <span
+                  data-slot="rail-count"
+                  aria-hidden={countLabel === undefined ? undefined : true}
+                  className="ms-auto rounded-capsule bg-white/12 px-2 py-0.5 font-[620] text-caption tabular-nums transition-opacity duration-(--d2) group-data-collapsed/rail:opacity-0"
+                >
                   {count}
                 </span>
+              ) : null}
+              {count !== undefined && countLabel !== undefined ? (
+                <span className="sr-only">, {countLabel}</span>
               ) : null}
               {trailing ? (
                 <span className="ms-auto transition-opacity duration-(--d2) group-data-collapsed/rail:opacity-0">

@@ -31,7 +31,8 @@ import {
  * Chromium: a real mouse drag and a touch long-press move a card once; Esc cancels; a click opens;
  * the Move menu moves by keyboard; the scroll cue fades only the hiding side and mirrors in RTL;
  * rings, targets, axe and no glow; the phone tabs and their swipe; the table's sort headers; the
- * read-only transcript.
+ * read-only transcript. 1.9b: a card changed elsewhere glides from its old place (or rises in) with
+ * a fading tint, and holds a static tint under reduced motion.
  */
 
 const STAGES = [
@@ -56,6 +57,18 @@ const TEXT: BoardText = {
 };
 const log = { moves: [] as [string, string][], opens: [] as string[] };
 
+type Item = { id: string; name: string; at: string };
+/** Changes made "elsewhere" (1.9b): a remote move or arrival, and the host's live set. */
+const remote = {
+  change: (_: {
+    live: string[];
+    move?: [string, string];
+    add?: Item;
+    highlighted?: string[];
+    animate?: boolean;
+  }): void => undefined,
+};
+
 function TestBoard({
   layout = "columns",
   staticDrag,
@@ -68,12 +81,26 @@ function TestBoard({
   const [where, setWhere] = useState<Record<string, string>>(
     Object.fromEntries(ITEMS.map((i) => [i.id, i.at])),
   );
+  const [added, setAdded] = useState<Item[]>([]);
+  const [live, setLive] = useState<ReadonlySet<string>>(new Set());
+  const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(new Set());
+  const [animate, setAnimate] = useState(false);
+  remote.change = ({ live: ids, move: moved, add, highlighted: mine, animate: on }) => {
+    setLive(new Set(ids));
+    if (on !== undefined) setAnimate(on);
+    if (mine) setHighlighted(new Set(mine));
+    if (moved) setWhere((all) => ({ ...all, [moved[0]]: moved[1] }));
+    if (add) {
+      setAdded((all) => [add, ...all]);
+      setWhere((all) => ({ ...all, [add.id]: add.at }));
+    }
+  };
   const move = (id: string, to: string) => {
     log.moves.push([id, to]);
     setWhere((all) => ({ ...all, [id]: to }));
   };
   const columns = STAGES.map((s) => {
-    const items = ITEMS.filter((i) => where[i.id] === s.id);
+    const items = [...added, ...ITEMS].filter((i) => where[i.id] === s.id);
     return {
       id: s.id,
       label: s.label,
@@ -92,6 +119,9 @@ function TestBoard({
         getLabel={(i) => i.name}
         layout={layout}
         staticDrag={staticDrag}
+        live={live}
+        animateMoves={animate}
+        highlighted={highlighted}
         text={TEXT}
         onMove={move}
         renderCard={(item) => (
@@ -419,6 +449,182 @@ describe("accessibility and restraint", () => {
     await nextFrame();
     expect(style(q('[data-item="a1"] > *')).animationDuration).toBe("0.001s");
     expect(log.moves).toEqual([["a1", "qualified"]]);
+  });
+});
+
+/**
+ * A tinted card: the ring border, and `--soft` at full strength on the layer between the card's
+ * surface and its content (so it reads in dark mode too, where `--soft` is translucent).
+ */
+function expectTint(card: HTMLElement) {
+  expect(hexOf(style(card).borderColor)).toBe(token(card, "--ring"));
+  const layer = getComputedStyle(card, "::before");
+  expect(layer.opacity).toBe("1");
+  expect(layer.zIndex).toBe("-1");
+  expect(style(card).isolation).toBe("isolate");
+  const soft = token(card, "--soft");
+  expect(hexOf(layer.backgroundColor)).toBe(soft.startsWith("#") ? soft.slice(0, 7) : hexOf(soft));
+}
+
+describe("live changes (1.9b)", () => {
+  const liveAnimation = (id: string) =>
+    cardOf(id)
+      .getAnimations()
+      .find((a) => a.id === "board-live");
+  const firstFrame = (animation: Animation | undefined): ComputedKeyframe =>
+    (animation?.effect as KeyframeEffect | null)?.getKeyframes()[0] ?? {
+      offset: 0,
+      computedOffset: 0,
+      composite: "auto",
+      easing: "linear",
+    };
+
+  it("a card moved elsewhere glides from its old column, above the others, with a fading tint", async () => {
+    await render(<TestBoard />);
+    const before = cardOf("a1").getBoundingClientRect();
+    remote.change({ live: ["a1"], move: ["a1", "booked"] });
+    await until(() => cardOf("a1")?.closest('[data-column="booked"]'));
+    const animation = liveAnimation("a1");
+    expect(animation?.playState).toBe("running");
+    const from = String(firstFrame(animation).transform);
+    const [dx, dy] = (/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(from) ?? [])
+      .slice(1)
+      .map(Number);
+    // At its start, it is drawn where it was (the transform undoes the move)…
+    animation?.pause();
+    if (animation) animation.currentTime = 0;
+    const start = cardOf("a1").getBoundingClientRect();
+    expect(Math.abs(start.left - before.left)).toBeLessThan(2);
+    expect(Math.abs(start.top - before.top)).toBeLessThan(2);
+    expect(cardOf("a1").hasAttribute("data-gliding")).toBe(true);
+    // The changed card glides above the neighbours sliding out of its way.
+    expect(style(cardOf("a1")).zIndex).toBe("3");
+    expect(cardOf("a1").getAttribute("data-highlight")).toBe("live");
+    const liveCard = q('[data-item="a1"] > [data-slot="board-card"]');
+    expect(style(liveCard).animationName).toBe("orvix-board-live-ring");
+    expect(getComputedStyle(liveCard, "::before").animationName).toBe("orvix-board-live-tint");
+    // …and the offset is exactly the way back from its new place (leftwards, in LTR).
+    animation?.finish();
+    const after = cardOf("a1").getBoundingClientRect();
+    expect(dx).toBeLessThan(0);
+    expect(Math.abs((dx ?? 0) - (before.left - after.left))).toBeLessThan(2);
+    expect(Math.abs((dy ?? 0) - (before.top - after.top))).toBeLessThan(2);
+    await until(() => !cardOf("a1").hasAttribute("data-gliding"), 2000);
+    expect(glowViolations(document.body)).toEqual([]);
+  });
+
+  it("a new card rises in; cards not marked live just move", async () => {
+    await render(<TestBoard />);
+    remote.change({ live: ["z1"], add: { id: "z1", name: "Avery Lindqvist", at: "new" } });
+    await until(() => cardOf("z1"));
+    const rise = firstFrame(liveAnimation("z1"));
+    expect(Number(rise.opacity)).toBe(0);
+    expect(String(rise.transform)).toContain("translateY");
+    // It makes room first: hidden while neighbours slide away, so no text shows through it.
+    const timing = liveAnimation("z1")?.effect?.getTiming();
+    expect(Number(timing?.delay)).toBeGreaterThanOrEqual(200);
+    expect(timing?.fill).toBe("backwards");
+    remote.change({ live: [], move: ["b1", "won"] });
+    await until(() => cardOf("b1")?.closest('[data-column="won"]'));
+    expect(liveAnimation("b1")).toBeUndefined();
+    expect(cardOf("b1").hasAttribute("data-highlight")).toBe(false);
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    it(`a card this view just moved shows its tint and ring, above the card's own colours (${mode})`, async () => {
+      resetPage("lagoon", mode);
+      await render(<TestBoard />);
+      remote.change({ live: [], highlighted: ["a1"] });
+      await until(() => cardOf("a1").getAttribute("data-highlight") === "");
+      // The card fades its border in over --d1 (140 ms).
+      await wait(400);
+      expectTint(q('[data-item="a1"] > [data-slot="board-card"]'));
+      expect(
+        getComputedStyle(q('[data-item="b1"] > [data-slot="board-card"]'), "::before").content,
+      ).toBe("none");
+    });
+  }
+
+  /** A colour as painted over `layers` beneath it (canvas compositing), as `#rrggbb`. */
+  function painted(...layers: string[]): string {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    for (const fill of layers) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return `#${[r, g, b].map((v) => (v ?? 0).toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  for (const mode of ["light", "dark"] as const) {
+    it(`text on a tinted card keeps AA contrast in every preset (${mode})`, async () => {
+      const found: string[] = [];
+      let checked = 0;
+      for (const preset of PRESET_KEYS) {
+        resetPage(preset, mode);
+        await render(<TestBoard />);
+        remote.change({ live: [], highlighted: ["a1"] });
+        await until(() => cardOf("a1").getAttribute("data-highlight") === "");
+        const card = q('[data-item="a1"] > [data-slot="board-card"]');
+        const column = card.closest('[data-slot="board-column"]') as HTMLElement;
+        const surface = painted(
+          style(document.body).backgroundColor,
+          style(column).backgroundColor,
+          style(card).backgroundColor,
+          getComputedStyle(card, "::before").backgroundColor,
+        );
+        for (const text of Array.from(card.querySelectorAll<HTMLElement>("p, button"))) {
+          if (!text.textContent?.trim()) continue;
+          checked += 1;
+          const ink = painted(surface, style(text).color);
+          const ratio = contrastRatio(ink, surface);
+          if (ratio < 4.5)
+            found.push(`${preset}: "${text.textContent.trim()}" ${ratio.toFixed(2)}`);
+        }
+        await cleanup();
+      }
+      expect(checked).toBeGreaterThanOrEqual(PRESET_KEYS.length * 2);
+      expect(found).toEqual([]);
+    });
+  }
+
+  it("while a live change lands, neighbours slide instead of jumping: no layout shift", async () => {
+    await render(<TestBoard />);
+    const shifts: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        shifts.push((entry as unknown as { value: number }).value);
+    });
+    observer.observe({ type: "layout-shift" });
+    remote.change({
+      live: ["z1"],
+      animate: true,
+      add: { id: "z1", name: "Avery Lindqvist", at: "new" },
+    });
+    await until(() => cardOf("z1"));
+    // The two cards already in the column moved down one place: each glides from where it was,
+    // by the same sub-pixel distance (no half-pixel wobble between neighbours).
+    const slides = ["a1", "a2"].map((id) => String(firstFrame(liveAnimation(id)).transform));
+    for (const slide of slides) expect(slide).toMatch(/^translate\(0px, -[\d.]+px\)$/);
+    expect(slides[0]).toBe(slides[1]);
+    // Cards in other columns didn't move: no animation.
+    expect(liveAnimation("b1")).toBeUndefined();
+    await wait(800);
+    observer.disconnect();
+    expect(shifts.reduce((a, b) => a + b, 0)).toBe(0);
+  });
+
+  it("under reduced motion nothing glides and the tint holds still", async () => {
+    resetPage();
+    document.documentElement.setAttribute("data-motion", "reduced");
+    await render(<TestBoard />);
+    remote.change({ live: ["a1"], move: ["a1", "booked"] });
+    await until(() => cardOf("a1")?.closest('[data-column="booked"]'));
+    expect(liveAnimation("a1")).toBeUndefined();
+    await wait(300);
+    expectTint(q('[data-item="a1"] > [data-slot="board-card"]'));
   });
 });
 

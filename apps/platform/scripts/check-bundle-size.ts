@@ -398,6 +398,28 @@ function previewLeaks(): string[] {
 }
 
 /**
+ * The realtime client in the production client build (1.9b, ADR-0011 "Client (1.9b)"): until 2.13
+ * adds `/api/realtime`, production must not open (and retry) a socket, so no client file may name
+ * the route or construct a `WebSocket`.
+ */
+function realtimeLeaks(): string[] {
+  const leaks: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.(js|html)$/.test(entry.name)) {
+        const text = readFileSync(file, "utf8");
+        const found = ["/api/realtime", "WebSocket("].filter((marker) => text.includes(marker));
+        if (found.length) leaks.push(`${path.relative(clientDir, file)} (${found.join(", ")})`);
+      }
+    }
+  };
+  if (existsSync(clientDir)) walk(clientDir);
+  return leaks;
+}
+
+/**
  * Mock code in the production client build (1.6, ADR-0017 U3): MSW's service worker file, MSW's
  * runtime (its `[MSW]` log prefix) and seed fixture data (the first listing titles and lead emails
  * of each vertical, read from the seed files the mocks bundle; no production code shows them).
@@ -642,6 +664,7 @@ const fonts = clientAssets(".woff2");
 const shell = clientShell();
 const leaks = previewLeaks();
 const mocks = await mockLeaks();
+const realtime = realtimeLeaks();
 const landing = landingReport();
 const chunks = chunkSizes();
 
@@ -707,6 +730,13 @@ const checks: Check[] = [
     value: mocks.length ? mocks.join(", ") : "none",
     limit: "none",
     ok: mocks.length === 0,
+    kind: "own",
+  },
+  {
+    name: "no realtime socket in production (until 2.13)",
+    value: realtime.length ? realtime.join(", ") : "none",
+    limit: "none",
+    ok: realtime.length === 0,
     kind: "own",
   },
   {

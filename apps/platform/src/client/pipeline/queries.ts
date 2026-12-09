@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 import { shouldRetry } from "../api/client";
+import { type LocalWrites, localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import type { PipelineEnv } from "./api";
 import { usePipelineEnv } from "./api";
@@ -92,7 +93,7 @@ export interface MoveRequest {
   via: "menu" | "drawer" | "drag" | "undo" | "retry";
 }
 
-const MOVE_KEY = ["leads", "move"] as const;
+export const MOVE_KEY = ["leads", "move"] as const;
 export const UNDO_MS = 10_000;
 
 /** The toast manager's `add`, as the move needs it (Base UI's `useToastManager().add`). */
@@ -107,6 +108,11 @@ export interface MoveDeps {
   onApplied?: (request: MoveRequest) => void;
   /** Runs another move through the same mutation (Retry, Undo). */
   again: (request: MoveRequest) => void;
+  /**
+   * The tab's writes registry (1.9b): each move is recorded before its request, so its realtime
+   * event neither toasts nor animates a second time.
+   */
+  local?: Pick<LocalWrites, "add">;
 }
 
 /**
@@ -116,11 +122,12 @@ export interface MoveDeps {
  * toast offers Retry. Lists refetch once the last pending move settles (an earlier move's refetch
  * would otherwise overwrite a later optimistic change).
  */
-export function moveLeadOptions({ client, env, brand, toast, onApplied, again }: MoveDeps) {
+export function moveLeadOptions({ client, env, brand, toast, onApplied, again, local }: MoveDeps) {
   return {
     mutationKey: MOVE_KEY,
     mutationFn: (request: MoveRequest) => env.api.moveLead(request.card.id, request.to),
     onMutate: async (request: MoveRequest) => {
+      local?.add("board", [request.card.id]);
       await client.cancelQueries({ queryKey: leadKeys.all });
       const snapshot = client.getQueriesData({ queryKey: leadKeys.all });
       const moved: LeadCard = {
@@ -197,6 +204,7 @@ export function useMoveLead(
       toast,
       onApplied: (request) => applied.current?.(request),
       again: (request) => again.current(request),
+      local: localWrites,
     }),
   );
   again.current = mutation.mutate;

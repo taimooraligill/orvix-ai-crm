@@ -5,6 +5,7 @@ import { Button } from "../components/button";
 import {
   type CommandEntry,
   CommandMenu,
+  type CommandRecordGroup,
   commandMatches,
   groupCommands,
 } from "../components/command";
@@ -30,7 +31,8 @@ import {
 /**
  * The 1.6 command menu (ADR-0017 U2): Base UI Dialog + inline Autocomplete. Matching, keyboard
  * operation, focus return (or not, when a command moved focus itself), the empty state, nested
- * brand scopes, and axe with 0 serious or critical issues in every preset × mode.
+ * brand scopes, and axe with 0 serious or critical issues in every preset × mode. 1.9b: record
+ * groups from a server search (not filtered locally, a Searching… row, Enter opens a record).
  */
 
 beforeAll(installThemes);
@@ -234,6 +236,113 @@ describe("scope and accessibility", () => {
         }
       }
       expect(found).toEqual([]);
+    });
+  }
+});
+
+// ── 1.9b: record groups (client search) ──
+
+const CLIENTS = [
+  { id: "client:1", label: "Nadia Brooks", group: "Clients", hint: "Showing booked" },
+  { id: "client:2", label: "Marcus Hill", group: "Clients", hint: "Qualified" },
+];
+/** The host's search, answered when the test says so. */
+const search = { queries: [] as string[], answer: (): void => undefined };
+
+function RecordsDemo({ onSelect }: { onSelect: (c: CommandEntry) => boolean | undefined }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [answered, setAnswered] = useState("");
+  search.answer = () => setAnswered(query);
+  const asked = query.trim().length >= 2;
+  const records: CommandRecordGroup[] = asked
+    ? [{ group: "Clients", items: answered === query ? CLIENTS : [], pending: answered !== query }]
+    : [];
+  return (
+    <div>
+      <Button data-testid="trigger" variant="smoked" onClick={() => setOpen(true)}>
+        Search
+      </Button>
+      <CommandMenu
+        open={open}
+        onOpenChange={setOpen}
+        commands={COMMANDS}
+        records={records}
+        onQueryChange={(q) => {
+          search.queries.push(q);
+          setQuery(q);
+        }}
+        onSelect={onSelect}
+        label="Command menu"
+        closeLabel="Close command menu"
+      />
+    </div>
+  );
+}
+
+const groupLabels = () =>
+  [...document.querySelectorAll('[data-slot="command-group"]')].map((g) =>
+    g.firstElementChild?.textContent?.trim(),
+  );
+
+describe("record groups (1.9b, client search)", () => {
+  beforeEach(() => {
+    search.queries = [];
+  });
+
+  it("shows Searching… (announced) until the records arrive, then lists them unfiltered after the commands", async () => {
+    const root = await render(<RecordsDemo onSelect={() => undefined} />);
+    await openMenu(root);
+    await userEvent.keyboard("ma");
+    const row = await until(() => document.querySelector('[data-slot="command-searching"]'));
+    expect(row.textContent).toBe("Searching…");
+    expect(row.getAttribute("aria-hidden")).toBe("true");
+    expect(document.querySelector('[role="status"]')?.textContent).toBe("Searching…");
+    expect(menu()?.textContent).not.toContain("No matches");
+    expect(search.queries.at(-1)).toBe("ma");
+    search.answer();
+    await until(() => visibleItems().includes("Nadia BrooksShowing booked"));
+    // "ma" matches neither name's word starts locally ("Marcus" does), yet both server rows show.
+    expect(visibleItems()).toEqual(["Nadia BrooksShowing booked", "Marcus HillQualified"]);
+    expect(groupLabels()).toEqual(["Clients"]);
+    expect(document.querySelector('[data-slot="command-searching"]')).toBeNull();
+    expect(highlighted()?.textContent).toContain("Nadia Brooks");
+  });
+
+  it("runs a record on Enter like a command, and forgets the query when the menu closes", async () => {
+    const onSelect = vi.fn(() => true);
+    const root = await render(<RecordsDemo onSelect={onSelect} />);
+    await openMenu(root);
+    await userEvent.keyboard("na");
+    search.answer();
+    await until(() => visibleItems().length > 0);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect((onSelect.mock.calls[0] as unknown as [CommandEntry])[0].id).toBe("client:2");
+    await until(() => menu() === null);
+    expect(search.queries.at(-1)).toBe("");
+  });
+
+  it("puts matching commands first, records after", async () => {
+    const root = await render(<RecordsDemo onSelect={() => undefined} />);
+    await openMenu(root);
+    await userEvent.keyboard("ca");
+    search.answer();
+    await until(() => groupLabels().length === 2);
+    expect(groupLabels()).toEqual(["Go to", "Clients"]);
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    it(`0 serious or critical axe issues while searching and with results (${mode})`, async () => {
+      resetPage("agency", mode);
+      html.setAttribute("data-motion", "reduced");
+      const root = await render(<RecordsDemo onSelect={() => undefined} />);
+      const el = await openMenu(root);
+      await userEvent.keyboard("ma");
+      await until(() => document.querySelector('[data-slot="command-searching"]'));
+      expect(await seriousAxe(el)).toEqual([]);
+      search.answer();
+      await until(() => visibleItems().length === 2);
+      expect(await seriousAxe(el)).toEqual([]);
     });
   }
 });

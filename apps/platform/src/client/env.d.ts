@@ -7,6 +7,12 @@ declare const __ORVIX_PREVIEW__: boolean;
  */
 declare const __ORVIX_CHAT_COMPOSER__: boolean;
 
+/**
+ * ADR-0011 "Client (1.9b)": the workspace opens its realtime socket (dev and `ORVIX_PREVIEW=1`
+ * builds, answered by MSW's `ws.link()`). `false` in production until 2.13 adds `/api/realtime`.
+ */
+declare const __ORVIX_REALTIME__: boolean;
+
 declare module "virtual:orvix-theme.css";
 
 declare module "virtual:orvix-font-report" {

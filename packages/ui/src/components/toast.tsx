@@ -2,7 +2,7 @@ import { Toast as ToastPrimitive } from "@base-ui/react/toast";
 import CircleAlert from "lucide-react/icons/circle-alert";
 import CircleCheck from "lucide-react/icons/circle-check";
 import X from "lucide-react/icons/x";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { usePortalContainer } from "../lib/scope";
 
@@ -32,9 +32,15 @@ const ICONS: Record<string, ReactNode> = {
 
 export function Toaster({
   className,
+  style,
   dismissLabel = "Dismiss",
 }: {
   className?: string;
+  /**
+   * Where the toasts sit when the bottom centre of the viewport is taken (1.9b): the host passes
+   * `left` / `right` / `bottom` / `width` for the free area, e.g. above a sheet's composer.
+   */
+  style?: CSSProperties;
   dismissLabel?: string;
 }) {
   const container = usePortalContainer();
@@ -47,6 +53,7 @@ export function Toaster({
           "fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[60] mx-auto w-[min(26rem,calc(100vw-2rem))] outline-none",
           className,
         )}
+        style={style}
       >
         {toasts.map((toast) => (
           <ToastPrimitive.Root

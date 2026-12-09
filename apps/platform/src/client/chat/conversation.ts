@@ -59,6 +59,11 @@ export interface ConversationDeps {
   replayLabel: string;
   turnLimit: number;
   undoSeconds?: number;
+  /**
+   * The tab's writes registry (1.9b, the workspace only): a booking is opened as pending before
+   * its request and closed with its IDs, so its realtime events don't raise a second toast.
+   */
+  writes?: { begin(): (ids?: readonly (string | null | undefined)[]) => void };
 }
 
 type Job =
@@ -396,6 +401,20 @@ export class Conversation {
 
   /** `POST /api/bookings` (ADR-0014 D1): the click is the approval; the key makes retries safe. */
   private async book(toolCallId: string, flow: PendingFlow, contact: ContactDraft): Promise<void> {
+    const done = this.deps.writes?.begin();
+    let booking: Booking | null = null;
+    try {
+      booking = await this.requestBooking(toolCallId, flow, contact);
+    } finally {
+      done?.(booking ? [booking.id, booking.lead?.id] : []);
+    }
+  }
+
+  private async requestBooking(
+    toolCallId: string,
+    flow: PendingFlow,
+    contact: ContactDraft,
+  ): Promise<Booking | null> {
     this.contact = contact;
     const fingerprint = JSON.stringify([flow.slotToken, flow.listingId, contact]);
     let key = this.bookingKeys.get(toolCallId);
@@ -411,10 +430,11 @@ export class Conversation {
       contact: { name: contact.name, email: contact.email, phone: contact.phone || null },
       idempotencyKey: key.key,
     };
-    const back = (error: string) => {
+    const back = (error: string): null => {
       if (this.snapshot.conversationId === conversationId) {
         this.setFlow(toolCallId, { ...flow, phase: "pending", contact, error });
       }
+      return null;
     };
     let response: Response;
     try {
@@ -427,13 +447,14 @@ export class Conversation {
     } catch {
       return back("We couldn't reach the booking service. Check your connection and try again.");
     }
-    if (this.snapshot.conversationId !== conversationId) return;
     if (response.ok) {
       const booking = (await response.json()) as Booking;
+      if (this.snapshot.conversationId !== conversationId) return booking;
       this.bookingKeys.delete(toolCallId);
       this.booked(toolCallId, booking, contact.email);
-      return;
+      return booking;
     }
+    if (this.snapshot.conversationId !== conversationId) return null;
     const problem = await problemOf(response);
     switch (problem?.code) {
       case "SLOT_TAKEN": {
@@ -446,7 +467,7 @@ export class Conversation {
           contactMode: flow.contactMode,
           listingId: flow.listingId,
         });
-        return;
+        return null;
       }
       case "SLOT_TOKEN_EXPIRED":
       case "SLOT_TOKEN_INVALID":
@@ -520,6 +541,19 @@ export class Conversation {
   // ── One request to `POST /api/chat` and its stream ──────────────────────────────────────
 
   private async run(job: Job): Promise<void> {
+    // An approved booking is written by the server during this turn (1.9b registry).
+    const done = job.kind === "approval" && job.approved ? this.deps.writes?.begin() : undefined;
+    try {
+      await this.turn(job, done);
+    } finally {
+      done?.();
+    }
+  }
+
+  private async turn(
+    job: Job,
+    wrote?: (ids?: readonly (string | null | undefined)[]) => void,
+  ): Promise<void> {
     const abort = new AbortController();
     this.abort = abort;
     const conversationId = this.snapshot.conversationId;
@@ -569,7 +603,10 @@ export class Conversation {
         state = next;
         const shown = state.message.parts.length > 0;
         this.setMessage(state.message, shown ? { status: "streaming" } : {});
-        if (chunk.type === "tool-output-available") this.toolOutput(state.message, chunk);
+        if (chunk.type === "tool-output-available") {
+          const booking = this.toolOutput(state.message, chunk);
+          if (booking) wrote?.([booking.id, booking.lead?.id]);
+        }
       }
     } catch {
       if (abort.signal.aborted) return;
@@ -606,10 +643,11 @@ export class Conversation {
   }
 
   /** A confirmed `book_appointment` gets the same Undo window as a REST booking (D7). */
-  private toolOutput(message: ChatMessage, chunk: Record<string, unknown>): void {
+  private toolOutput(message: ChatMessage, chunk: Record<string, unknown>): Booking | null {
     const part = message.parts.find((p) => "toolCallId" in p && p.toolCallId === chunk.toolCallId);
-    if (part?.type !== "tool-book_appointment" || part.output?.status !== "confirmed") return;
+    if (part?.type !== "tool-book_appointment" || part.output?.status !== "confirmed") return null;
     this.booked(part.toolCallId, part.output.booking, part.input?.email ?? "");
+    return part.output.booking;
   }
 
   /** The network failed (or the browser is offline): the message stays, marked "Not sent". */

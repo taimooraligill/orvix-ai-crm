@@ -564,6 +564,9 @@
  * edge fade, only on the side that hides columns, mirrored in right-to-left), the lifted card, the
  * drop target, the settle after a drop, the tint on a card that just moved, and the phone panel's
  * slide. Only transform and opacity move; under reduced motion each runs once in 1 ms (motion.css).
+ * 1.9b: a card changed elsewhere (`data-highlight="live"`) glides above its neighbours
+ * (`data-gliding`, set while its FLIP runs) and its tint fades over 1.6 s; under reduced motion
+ * the tint stays static instead.
  * The scroller's own focus ring is drawn by its unmasked wrapper (a mask would fade it).
  */
 @layer components {
@@ -654,9 +657,12 @@
   .board-item[data-settle] > * {
     animation: orvix-board-settle 685ms var(--ease-spring-soft) both;
   }
-  .board-item[data-highlight] > [data-slot="board-card"] {
-    background-color: color-mix(in oklab, var(--soft) 55%, var(--surface));
-    border-color: var(--ring);
+  .board-item[data-gliding] {
+    z-index: 2;
+  }
+  /* A card changed elsewhere glides over the neighbours sliding out of its way. */
+  .board-item[data-gliding="live"] {
+    z-index: 3;
   }
   .board-panel {
     touch-action: pan-y;
@@ -684,6 +690,61 @@
   from {
     scale: 1.02;
   }
+}
+/*
+ * The tint (1.9a "just moved", 1.9b live): `--soft` laid over the card's own surface on a layer
+ * under its content, so it reads in both modes (dark `--soft` is the brand colour at 16 %, which a
+ * colour mix with the surface all but erased). Unlayered: the card's `bg-surface` and
+ * `border-border` utilities sit in a later layer and beat a components-layer rule (the 1.9a tint
+ * never showed). A live tint fades by the layer's opacity (only opacity moves, design-system §10);
+ * under reduced motion it holds still.
+ */
+.board-item[data-highlight] > [data-slot="board-card"] {
+  isolation: isolate;
+  border-color: var(--ring);
+}
+.board-item[data-highlight] > [data-slot="board-card"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--soft);
+  pointer-events: none;
+}
+.board-item[data-highlight="live"] > [data-slot="board-card"] {
+  animation: orvix-board-live-ring 1600ms var(--ease-standard) both;
+}
+.board-item[data-highlight="live"] > [data-slot="board-card"]::before {
+  animation: orvix-board-live-tint 1600ms var(--ease-standard) both;
+}
+@keyframes orvix-board-live-tint {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes orvix-board-live-ring {
+  0%,
+  30% {
+    border-color: var(--ring);
+  }
+  to {
+    border-color: var(--border);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board-item[data-highlight="live"] > [data-slot="board-card"],
+  .board-item[data-highlight="live"] > [data-slot="board-card"]::before {
+    animation: none;
+  }
+}
+[data-motion="reduced"] .board-item[data-highlight="live"] > [data-slot="board-card"],
+[data-motion="reduced"] .board-item[data-highlight="live"] > [data-slot="board-card"]::before {
+  animation: none;
 }
 @keyframes orvix-board-enter-next {
   from {

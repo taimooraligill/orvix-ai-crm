@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@orvix-ai-crm/ui";
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { OrvixBrand } from "../shell/brand-types";
 import { usePipelineEnv } from "./api";
 import { itemsOf } from "./cache";
@@ -60,6 +61,8 @@ export interface TableViewProps {
   filtered: boolean;
   phone: boolean;
   highlighted: ReadonlySet<string>;
+  /** Changed elsewhere (1.9b): tinted like a move made here (rows and stacked cards don't glide). */
+  live?: ReadonlySet<string>;
   onSort: (sort: LeadSort) => void;
   onOpen: (id: string) => void;
   onIntent: (id: string) => void;
@@ -69,7 +72,14 @@ export interface TableViewProps {
 }
 
 export function TableView(props: TableViewProps) {
-  const { brand, filters, stage, sort, phone, highlighted, onOpen, onIntent, onMove } = props;
+  const { brand, filters, stage, sort, phone, onOpen, onIntent, onMove } = props;
+  const highlighted = useMemo(
+    () =>
+      props.live && props.live.size > 0
+        ? new Set([...props.highlighted, ...props.live])
+        : props.highlighted,
+    [props.highlighted, props.live],
+  );
   const env = usePipelineEnv();
   const now = env.now();
   const list = useInfiniteQuery(
@@ -221,7 +231,7 @@ function Row({
       data-row={card.id}
       data-highlight={highlighted ? "" : undefined}
       onPointerEnter={() => onIntent(card.id)}
-      className="data-highlight:bg-[color-mix(in_oklab,var(--soft)_55%,transparent)]"
+      className="data-highlight:bg-soft"
     >
       <TableCell className="min-w-48">
         <button

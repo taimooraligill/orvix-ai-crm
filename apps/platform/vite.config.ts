@@ -27,9 +27,13 @@ export default defineConfig(({ command, isPreview }) => {
   const theme = loadThemeData(preview);
   // ADR-0018 D4: the chat composer only where MSW answers it, until 3.6 flips this for production.
   const chatComposer = preview;
+  // ADR-0011 "Client (1.9b)": the workspace's realtime socket only where MSW answers it, until 2.13
+  // adds `/api/realtime` and flips this for production (a missing route would be retried forever).
+  const realtime = preview;
   const defines = {
     __ORVIX_PREVIEW__: JSON.stringify(preview),
     __ORVIX_CHAT_COMPOSER__: JSON.stringify(chatComposer),
+    __ORVIX_REALTIME__: JSON.stringify(realtime),
   };
   return {
     define: defines,
