@@ -1,8 +1,8 @@
 # ADR-0014: API, tool and realtime contracts: wire rules, a Zod-free values entry, RFC 9457 problems, an endpoint registry and LLM-portable tool inputs
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a").
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9").
 - **Date:** 2026-12-08
-- **Plan step:** 1.3 (built), 1.4a (revised; MSW against the registry), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
+- **Plan step:** 1.3 (built), 1.4a (revised; MSW against the registry), 1.9a (revised; lead list query), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
 
 ## Context
 - **One source for every wire shape.** `CLAUDE.md` makes `packages/contracts` the single source of every API and tool shape. It depends on `zod` only (`docs/architecture.md`), so it can't import `@orvix-ai-crm/config`.
@@ -87,6 +87,13 @@ Building the demo fixtures showed three gaps, and the media sources for 1.4b nee
 - **U3: responsive images.** `MediaImage.variants`: up to 6 `{url, width, type}` entries (`image/avif`, `image/webp`, `image/jpeg`), no repeated format and width; `url` stays a format every browser and link preview can show.
 - **Owner addition: `credit`.** `MediaImage.credit` and `MediaVideo.credit`: `{authorName | null, authorUrl | null, sourceName, sourceUrl}` or `null`, with `HttpsUrl` (the `MediaUrl` rules, `https:` only) and "an author link needs an author name". Unsplash and Coverr API terms require visible attribution, so the field exists before 1.4b.
 - **Count correction:** the registry has **31** endpoints (1.3's notes said 32; nothing is missing).
+
+## Revision 1.9 (owner, 2026-12-09; ADR-0019 U2)
+The pipeline board and table (1.9a) filter and sort lists that are paged at 50, so filtering or sorting only the loaded page would be wrong.
+- **`LeadListQuery` gains three optional keys:** `urgency` (`LeadUrgency`), `source` (`LeadSource`) and `sort` (`LeadSort`, default `recent`). `stage`, `q` and `cursor` are unchanged.
+- **`LEAD_SORTS`** in `values.ts` (Zod-free), each with a fixed direction: `recent` (last update, newest first), `score` (highest first, unscored last), `name` (A to Z, case-insensitive, unnamed last) and `next_showing` (the soonest upcoming confirmed booking first, none last). Ties fall back to the last update, then the ID, so pages never repeat or skip a row.
+- **No new endpoint:** the registry keeps **31** entries. `PATCH /api/leads/:id` stays `{ stage }` with no version (last write wins, ADR-0019 D9).
+- **For 2.11:** the SQL implements the same orders; an index on `(tenant_id, stage, updated_at desc)` likely serves the board's per-stage queries.
 
 ## Alternatives considered
 | Option | Why not |

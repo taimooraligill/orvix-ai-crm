@@ -1,8 +1,8 @@
 # ADR-0011: Realtime through a broadcast-only `TenantHub` DO with hibernatable WebSockets
 
-- **Status:** Accepted (verified in step 0.10, 2026-12-08)
+- **Status:** Accepted (verified in step 0.10, 2026-12-08). **Revised 2026-12-09 for step 1.9** (owner: the browser client is built in 1.9b against MSW and stays off in production until 2.13; see "Client (1.9b)")
 - **Date:** 2026-12-08
-- **Plan step:** 0.10 (spike, owner-approved U1, U2, U4, R1), 2.13 (build), 3.7 (lead broadcast)
+- **Plan step:** 0.10 (spike, owner-approved U1, U2, U4, R1), 1.9b (the browser client, against MSW), 2.13 (build), 3.7 (lead broadcast)
 
 ## Context
 - The CRM board must show a new booking or lead within 2 seconds (PLAN 2.13, 3.7). The fallback is 10-second polling (PLAN B2.11).
@@ -34,6 +34,13 @@
 4. **Retries (R1, owner 2026-12-08):** callers of `publish` catch DO errors, make a fresh stub, and retry once with backoff only when `e.retryable` is set and `e.overloaded` isn't ([DO error handling](https://developers.cloudflare.com/durable-objects/best-practices/error-handling/), modified 2026-11-18). Thin events are idempotent, because the board just refetches.
 5. **The Worker validates before touching the DO:** a missing `Upgrade: websocket` header gets 426, and an `Origin` outside the app origin gets 403. In production a missing `Origin` is rejected too, because browsers always send it on a WebSocket handshake.
 6. **Deploys:** production keeps the default `deferred` code-update strategy (up to 300 s), so in-flight chat turns can finish. A hibernated hub adopts new code on its next event without dropping sockets ([code updates](https://developers.cloudflare.com/durable-objects/deployments/durable-objects-code-updates/); 0.10 probe Survive). The spike itself deploys with `immediate`, so measurements never run stale DO code (U4).
+
+## Client (1.9b; owner, 2026-12-09; ADR-0019 §14)
+- **One socket per workspace** to `/api/realtime` (the 1.3 endpoint `realtime.connect`), opened by the workspace layout and shared by every page.
+- **Heartbeat:** the client sends `ping` every 30 s (`REALTIME_PING_INTERVAL_MS`) and treats a missing `pong` as a dead connection.
+- **Reconnects** use full-jitter backoff from 1 s up to 30 s, and every (re)connect refetches everything (Decision 3: no event log or replay cursor).
+- **Events invalidate only what they affect** (TanStack Query keys); an unknown type refetches everything, as the contract requires.
+- **Gated by a build constant, `__ORVIX_REALTIME__`:** on in dev and `ORVIX_PREVIEW=1` builds (MSW's `ws.link()` answers), off in production until 2.13 adds the route, so a Phase 2 deploy can't retry a missing route forever. 2.13 flips it with the route and adds the reconnect test listed under Consequences.
 
 ## Alternatives considered
 | Option | Why not |
