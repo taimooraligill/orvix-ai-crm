@@ -1,6 +1,6 @@
 # ADR-0013: VerticalConfig: config folders as workspace packages, fixed lead stages, declarative fields, locale rules and AI disclosure
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`). **Revised 2026-12-08 in 1.4a** (resources gain `roleTitle`/`avatar`; rentals in the real-estate config; seed files are validated; `config` may depend on `core`); see "Revision 1.4a".
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`). **Revised 2026-12-08 in 1.4a** (resources gain `roleTitle`/`avatar`; rentals in the real-estate config; seed files are validated; `config` may depend on `core`); see "Revision 1.4a". **Revised 2026-12-09 for 1.7** (agency `copy` and `landing`; vertical `showcase`); see "Revision 1.7".
 - **Date:** 2026-12-08
 - **Plan step:** 1.2 (U3, the package-boundary check, is recorded in ADR-0008)
 
@@ -92,6 +92,22 @@
 - **Rentals (U4, real estate):** category `apartment`; the lead term "Client"; the `won` stage reads "Deal agreed"; qualification field `lookingTo` (buy / rent / either), with buyer-only fields labelled as such; copy "Homes for sale and rent"; out-of-scope topic "Topics unrelated to buying or renting a home"; the system prompt asks whether the client wants to buy or rent. `budgetInterval` joins the reserved lead keys.
 - **Seed files are validated:** `white-label:validate` (and the new `pnpm fixtures:validate`) parse `seed/catalog.json`, `seed/leads.json`, `seed/bookings.json` and `seed/docs/*.md` and materialize them at now and six anchor dates (ADR-0015). The 1.2 note "file existence is checked once 1.4 creates them" is closed for seeds; the eval cases file is still checked in Phase 3.
 - **Package boundary:** `config` may depend on `core` (relative-time and UUIDv5 helpers); verticals and the agency reach `core` through `config`, so their allow lists include it.
+
+## Revision 1.7 (owner, 2026-12-09: D3, D5, D7 of the 1.7 plan)
+- **`AgencyConfig = { locale, brand, copy, landing }`.**
+  - `copy` is the shared `CopySchema` with the same limits and checks as a vertical's (hero, 3–4 value props shown as the landing's proof strip, 3–8 FAQs, closing call to action).
+  - `landing` holds what `CopySchema` doesn't cover:
+    - `seo`: `title` ≤ 60 characters, `description` ≤ 160, `siteUrl` (an `https:` origin with no path, used for the canonical and Open Graph URLs);
+    - `trust`: 2–3 short trust-row items (≤ 32 characters each);
+    - `sections`: a short label (nav link and eyebrow) and a headline (≤ 8 words, ≤ 60 characters) per landing section, with an optional lede (≤ 160);
+    - `steps`: 3–4 "how it works" steps (title ≤ 32, body ≤ 90);
+    - `verticals`: the featured demo verticals in display order (1–6 slugs; one today, the switcher in 4.6).
+  - Every string goes through the same copy rules (graphemes, `Intl.Segmenter` words, NFC, no emoji or bidi controls, hype-word warnings). The validator checks that each featured vertical exists.
+- **`VerticalConfig.showcase` (new; the vertical owns and validates its own seed):**
+  - `scenarios`: exactly 3, each with a chip `label` (≤ 24 characters, ≤ 3 words), the key of a seed lead whose replay conversation it shows, and how many of its opening messages to show (2–4);
+  - `listings`: 1–2 featured, active listing keys whose walkthrough clip supplies a self-hosted still (D4: no hotlinked photo on the landing page).
+  - `white-label:validate` and `fixtures:validate` check that the keys exist, the conversation is long enough, and each listing has a clip poster.
+- **Why the scenarios live with the vertical:** the vertical's validator already loads and checks its seed, and each vertical brings its own scenarios to the 4.6 switcher. The agency only chooses which verticals to feature.
 
 ## Alternatives considered
 | Option | Why not |

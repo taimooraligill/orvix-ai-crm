@@ -1,6 +1,6 @@
 # ADR-0001: One Cloudflare Worker running a Vite React SPA and a Hono API
 
-- **Status:** Accepted (verified in 0.4, 0.8 and 0.11; 0.11 revised the Worker build: minify with keepNames)
+- **Status:** Accepted (verified in 0.4, 0.8 and 0.11; 0.11 revised the Worker build: minify with keepNames; **1.7 revised the HTML fallback**: `404-page` with static route shells, see "Revision 2026-12-09")
 - **Date:** 2026-12-06
 - **Plan step:** 0.0
 
@@ -27,6 +27,11 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
 - **Decisions by pre-set rules (results in Verification, 0.11):**
   - **Minify (U4):** adopt it if it reduces gzip size or Cloudflare startup and stack traces still map to `.ts` sources.
   - **Lazy-load the agent stack in `ChatAgentDO` (U5):** adopt it only for at least a 25% startup cut.
+
+### Revision 2026-12-09 (step 1.7, owner-approved D2; details in ADR-0017 "Revision 1.7")
+- **HTML fallback:** `assets.not_found_handling` moves from `single-page-application` to **`404-page`**. The SPA fallback answers every unmatched path with the root `index.html`, which from 1.7 holds the prerendered landing page, so deep links into `/app/*` would paint it first.
+- The build writes the un-prerendered SPA shell (with `noindex`) once per static route (`app.html`, `app/<page>.html`) and as `404.html`. Unknown paths get the nearest `404.html` with HTTP 404, and the client renders the right 404 page. `run_worker_first: ["/api/*"]` is unchanged.
+- HTML is still served by Static Assets with no Worker invocation (navigation requests skip the Worker since the 2025-04-01 compatibility date). If the 1.7 probe fails, the fallback is a Worker-served shell for unmatched navigations.
 
 ## Alternatives considered
 | Option | Why not |

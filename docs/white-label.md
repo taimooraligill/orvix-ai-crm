@@ -25,7 +25,7 @@ Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@or
 | `media/` | Self-hosted listing clips and posters (content-hashed, served at `/media/<key>/`), `clips.json` (clip sources, trims and credits; input to `pnpm media:build`) and `credits.json` (provenance of every hotlinked photo). Listing photos themselves are hotlinked, so they take 0 bytes here (1.4b) |
 | `evals/cases.yaml` | Vertical-specific eval cases (Phase 3) |
 
-**The agency layer** (Orvix Systems) lives in `agency/` (`@orvix-ai-crm/agency`): `{ locale, brand }` today, with landing copy added in 1.7. A fork that resells under its own name swaps that folder.
+**The agency layer** (Orvix Systems) lives in `agency/` (`@orvix-ai-crm/agency`): `{ locale, brand, copy, landing }` from 1.7 (ADR-0013 "Revision 1.7": the landing copy, SEO with the site's `https:` origin, trust row, section titles, steps and the featured verticals). Each vertical brings its own landing `showcase` (3 replay scenarios and 1–2 listings with self-hosted stills). A fork that resells under its own name swaps that folder.
 
 ## Markets (owner, 2026-12-08)
 
