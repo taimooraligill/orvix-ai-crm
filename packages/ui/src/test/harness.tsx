@@ -84,6 +84,11 @@ export async function cleanup(): Promise<void> {
   document.body.replaceChildren();
   await cdp().send("Emulation.setEmulatedMedia", { features: [] });
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  // Move the pointer off the page. One pointer serves every file in a tab, so a click at the
+  // top-left (where each test renders) would hover the next test's first control and change its
+  // styles: the rail's 2 px hover nudge failed CI 48219898872. (-1, -1) clears :hover; (0, 0)
+  // doesn't, as the test frame starts there.
+  await cdp().send("Input.dispatchMouseEvent", { type: "mouseMoved", x: -1, y: -1 });
 }
 
 export const style = (el: Element) => getComputedStyle(el);
