@@ -11,6 +11,7 @@ import type {
 } from "@orvix-ai-crm/contracts";
 import { LIMITS } from "@orvix-ai-crm/contracts/values";
 import { addDays, zonedTimeToEpochMs } from "@orvix-ai-crm/core";
+import { compareLeads, nameCollator } from "../pipeline/order";
 import { freeSlots, isFree, slotForToken } from "./availability";
 import { createBooking, nearestAlternatives } from "./booking";
 import { catalogCard, rankCatalog } from "./catalog";
@@ -240,13 +241,15 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     const q = query.q?.toLowerCase();
     const rows = [...store.leads.values()]
       .filter((lead) => query.stage === undefined || lead.stage === query.stage)
+      .filter((lead) => query.urgency === undefined || lead.urgency === query.urgency)
+      .filter((lead) => query.source === undefined || lead.source === query.source)
       .filter(
         (lead) =>
           q === undefined ||
           [lead.name, lead.email, lead.intent].some((field) => field?.toLowerCase().includes(q)),
       )
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map((lead) => leadCard(store, lead));
+      .map((lead) => leadCard(store, lead))
+      .sort(compareLeads(query.sort ?? "recent", nameCollator(store.config.locale)));
     return reply(spec, paginate(rows, query.cursor, LIMITS.pageSize));
   },
   "leads.get": ({ store, request, params, spec }) => {

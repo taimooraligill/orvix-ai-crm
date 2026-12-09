@@ -63,6 +63,7 @@ export {
 } from "./chat/rich-text";
 export { groupSlotsByDay, SlotPicker, type SlotPickerProps, timeOfSlot } from "./chat/slot-picker";
 export { ChatThread, type ChatThreadProps, Suggestions } from "./chat/thread";
+export { type TranscriptEntry, TranscriptLog, type TranscriptLogProps } from "./chat/transcript";
 export type {
   BookAppointmentToolPart,
   BookingFlow,
@@ -203,6 +204,16 @@ export { Skeleton } from "./components/skeleton";
 export { SkipLink, type SkipLinkProps } from "./components/skip-link";
 export { LiveDot, StatusBadge, type StatusBadgeProps, type StatusTone } from "./components/status";
 export { Switch } from "./components/switch";
+export {
+  type SortDirection,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  type TableHeadProps,
+  TableRow,
+} from "./components/table";
 export { Tabs, TabsList, TabsPanel, TabsTab } from "./components/tabs";
 export { ThemeSwitch, type ThemeSwitchProps } from "./components/theme-switch";
 export {
@@ -226,7 +237,17 @@ export {
 export { cn } from "./lib/cn";
 export { GLOW_LIMIT, glowCounts, glowViewOf, glowViolations } from "./lib/glow";
 export { initials, type MonogramTone, monogramTone } from "./lib/monogram";
+// Pipeline (1.9a; ADR-0019): the board (dnd-kit stays inside it), card shell, Move menu, table.
+export { prefersReducedMotion, springEasing } from "./lib/motion";
 export { BrandScope, type BrandScopeProps, usePortalContainer } from "./lib/scope";
+export {
+  Board,
+  type BoardColumnView,
+  type BoardProps,
+  type BoardText,
+} from "./pipeline/board";
+export { BoardCard, type BoardCardProps } from "./pipeline/card";
+export { MoveMenu, type MoveMenuProps } from "./pipeline/move-menu";
 export {
   HEADING_TOKENS,
   type HeadingStyle,

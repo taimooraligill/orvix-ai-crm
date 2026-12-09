@@ -1,4 +1,3 @@
-import { LEAD_STAGES } from "@orvix-ai-crm/contracts/values";
 import { PageHeader, Skeleton, StatusBadge } from "@orvix-ai-crm/ui";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -8,65 +7,56 @@ import { useWorkspace } from "./workspace";
 
 /**
  * A workspace page: title, breadcrumb and description from the nav registry, the Demo chip, and a
- * body. Until 1.9–1.12 fill them, bodies are layout previews, labelled as such (no invented data).
+ * body. Until 1.10–1.12 fill them, bodies are layout previews, labelled as such (no invented data).
  */
 export function WorkspacePage({ id, children }: { id: NavId; children: ReactNode }) {
-  const { brand } = useWorkspace();
-  const entry = navEntry(id);
-  const title = entry.label(brand);
-  useDocumentTitle(`${title} · ${brand.name}`);
   return (
     <div className="grid gap-6">
-      <PageHeader
-        title={title}
-        crumbs={[
-          <Link key="workspace" to="/app" className="rounded-[4px] hover:text-foreground">
-            {brand.name}
-          </Link>,
-          title,
-        ]}
-        description={entry.description(brand)}
-        meta={
-          <>
-            <StatusBadge tone="demo">Demo</StatusBadge>
-            <StatusBadge tone="neutral">Layout preview</StatusBadge>
-          </>
-        }
-      />
+      <WorkspaceHeader id={id} preview />
       {children}
     </div>
   );
 }
 
-const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-
-/** Pipeline: the vertical's stage labels over skeleton cards (the board arrives in 1.9). */
-export function PipelinePreview() {
+/**
+ * The page header of a workspace page: breadcrumb, `<h1>`, description, the Demo chip and the
+ * page's actions. `preview` adds the "Layout preview" chip for pages still awaiting their step.
+ */
+export function WorkspaceHeader({
+  id,
+  actions,
+  preview = false,
+}: {
+  id: NavId;
+  actions?: ReactNode;
+  preview?: boolean;
+}) {
   const { brand } = useWorkspace();
+  const entry = navEntry(id);
+  const title = entry.label(brand);
+  useDocumentTitle(`${title} · ${brand.name}`);
   return (
-    <section
-      aria-label="Pipeline stages, layout preview"
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontally scrolling region must take keyboard focus to be scrolled (WCAG 2.1.1; only Chromium makes scrollers focusable itself).
-      tabIndex={0}
-      className="-mx-1 flex snap-x gap-3 overflow-x-auto rounded-surface px-1 pb-2"
-    >
-      {LEAD_STAGES.map((stage, i) => (
-        <div key={stage} className="card grid w-64 shrink-0 snap-start content-start gap-3 p-3">
-          <h2 className="flex items-center justify-between font-[620] text-foreground text-small">
-            {brand.stages?.[stage] ?? stage}
-          </h2>
-          {range(4 - (i % 3)).map((n) => (
-            <div key={n} className="grid gap-2 rounded-control border border-border p-3">
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-              <Skeleton className="h-3 w-2/3" />
-            </div>
-          ))}
-        </div>
-      ))}
-    </section>
+    <PageHeader
+      title={title}
+      crumbs={[
+        <Link key="workspace" to="/app" className="rounded-[4px] hover:text-foreground">
+          {brand.name}
+        </Link>,
+        title,
+      ]}
+      description={entry.description(brand)}
+      meta={
+        <>
+          <StatusBadge tone="demo">Demo</StatusBadge>
+          {preview ? <StatusBadge tone="neutral">Layout preview</StatusBadge> : null}
+        </>
+      }
+      actions={actions}
+    />
   );
 }
+
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 export function CatalogPreview() {
   return (

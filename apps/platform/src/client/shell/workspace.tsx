@@ -62,6 +62,11 @@ export interface Workspace {
   setRailCollapsed: (collapsed: boolean) => void;
   panels: Record<PanelId, boolean>;
   setPanel: (id: PanelId, open: boolean) => void;
+  /**
+   * Closes both panels without touching the URL: a page that opens its own modal drawer (the
+   * client drawer, ADR-0019 owner note 1) drops `panel` in the same navigation.
+   */
+  closePanels: () => void;
   openCommand: () => void;
 }
 
@@ -131,6 +136,11 @@ function WorkspaceFrame({
     },
     [navigate, wide],
   );
+  const closePanels = useCallback(() => {
+    const next = { ai: false, appearance: false };
+    panelsRef.current = next;
+    setPanels(next);
+  }, []);
   // Narrowing below 1680 px keeps only the assistant open.
   useEffect(() => {
     if (!wide && panels.ai && panels.appearance) setPanel("appearance", false);
@@ -180,6 +190,7 @@ function WorkspaceFrame({
     setRailCollapsed,
     panels,
     setPanel,
+    closePanels,
     openCommand,
   };
   // Preview builds only: another scope or right-to-left for the brand-switching gate.

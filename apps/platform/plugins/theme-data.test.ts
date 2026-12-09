@@ -54,7 +54,17 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
     expect(brands.map((b) => b.key)).toEqual(THEMED_BRANDS.map((b) => b.key));
     for (const b of brands)
       expect(Object.keys(b).sort()).toEqual(
-        ["chat", "dir", "key", "locale", "logo", "name", "stages", "terminology"].sort(),
+        [
+          "chat",
+          "dir",
+          "key",
+          "locale",
+          "logo",
+          "name",
+          "qualification",
+          "stages",
+          "terminology",
+        ].sort(),
       );
     const [agency, realEstate] = brands;
     expect(agency?.terminology).toBeNull();
@@ -96,6 +106,25 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
     expect(realEstate?.chat?.cardSpec.fields.map((f) => f.key)).toEqual(
       vertical?.catalog.cardFields,
     );
+  });
+
+  it("carries each vertical's qualification labels for the client drawer (1.9a, U3), not its LLM descriptions", () => {
+    const [agency, realEstate] = brands;
+    expect(agency?.qualification).toBeNull();
+    const fields = THEMED_BRANDS[1]?.vertical?.qualification.fields ?? [];
+    expect(realEstate?.qualification?.map((f) => [f.key, f.type, f.label])).toEqual(
+      fields.map((f) => [f.key, f.type, f.label]),
+    );
+    for (const spec of realEstate?.qualification ?? []) {
+      expect(Object.keys(spec)).not.toContain("description");
+      const source = fields.find((f) => f.key === spec.key);
+      if (spec.type === "enum" || spec.type === "multiEnum")
+        expect(spec.options).toEqual(
+          source && "options" in source
+            ? source.options.map(({ value, label }) => ({ value, label }))
+            : [],
+        );
+    }
   });
 });
 

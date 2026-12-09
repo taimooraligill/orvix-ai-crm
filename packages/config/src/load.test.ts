@@ -92,7 +92,11 @@ describe("validateVertical", () => {
     expect((await validateVertical(broken)).errors[0]).toMatch(/^index\.ts: could not be loaded/);
   });
 
-  it("checks logo files: present, small, safe and inside the folder", async () => {
+  // Imports vertical modules through tsx: 0.55 s alone, 5.3 s once under 21 parallel turbo tasks
+  // (1.9a verify); the 1.5a precedent for load-sensitive tests.
+  it("checks logo files: present, small, safe and inside the folder", {
+    timeout: 30_000,
+  }, async () => {
     const missing = await writeVertical("missing-mark");
     await rm(path.join(missing, "assets/mark.svg"));
     expect((await validateVertical(missing)).errors).toEqual([

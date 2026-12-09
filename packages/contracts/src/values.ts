@@ -17,6 +17,13 @@ export const RESOURCE_KINDS = ["agent", "staff", "room"] as const;
 export const LEAD_URGENCIES = ["low", "med", "high"] as const;
 /** `leads.source`: the channel that created the lead. */
 export const LEAD_SOURCES = ["agent", "widget", "admin", "seed"] as const;
+/**
+ * `GET /api/leads` orders (ADR-0014 "Revision 1.9"), each with a fixed direction: `recent` (last
+ * update, newest first), `score` (highest first, unscored last), `name` (A to Z, case-insensitive,
+ * unnamed last), `next_showing` (soonest upcoming confirmed booking first, none last). Ties fall
+ * back to the last update, then the ID.
+ */
+export const LEAD_SORTS = ["recent", "score", "name", "next_showing"] as const;
 /** `bookings.status`. */
 export const BOOKING_STATUSES = ["confirmed", "cancelled"] as const;
 /** `bookings.created_via`: chat agent (tool + approval), widget slot picker (REST) or admin. */

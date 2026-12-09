@@ -27,7 +27,9 @@
  * 1.8b (ADR-0018 U6): the chat's lazy chunks exist and stay off the landing's first load (no chat
  * logic or thread module in it; only the light frame, composer and copy), no Zod reaches that
  * first load, the chat chunk's size is reported, and the production `/` has no composer (D4: 1.7's
- * samples until 3.6). 1.15 adds Lighthouse.
+ * samples until 3.6). 1.9a (ADR-0019 U4): the pipeline page and its client drawer are lazy chunks,
+ * dnd-kit is in them, and none of it (bar the route tree's search-param parser) reaches a first load;
+ * both chunks' sizes are reported. 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -486,6 +488,18 @@ const CHAT_ONLY = [
   /^packages\/ui\/src\/chat\/(?!(frame|composer|types)\.tsx?$)/,
 ];
 const ZOD = /(^|\/)node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?zod\//;
+/**
+ * Pipeline code that must load with the pipeline page only (ADR-0019 U4): dnd-kit, the board
+ * primitives and table, and the pipeline modules, except the search-param parser the route tree
+ * keeps (`validateSearch` isn't split out by the router).
+ */
+const DND_KIT = /(^|\/)node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?@dnd-kit\//;
+const PIPELINE_ONLY = [
+  DND_KIT,
+  /^packages\/ui\/src\/pipeline\//,
+  /^packages\/ui\/src\/components\/table\.tsx$/,
+  /^apps\/platform\/src\/client\/pipeline\/(?!search\.ts$)/,
+];
 
 function landingReport() {
   const reportPath = path.join(appDir, "dist", "prerender.json");
@@ -500,6 +514,9 @@ function landingReport() {
       chatHero?: string[];
       chatDrawer?: string[];
       landingModules?: string[];
+      pipeline?: string[];
+      pipelineDrawer?: string[];
+      pipelineModules?: string[];
     };
   };
   if (!report.chunks) fail("dist/prerender.json has no landing chunk list");
@@ -523,6 +540,12 @@ function landingReport() {
     ...modules.filter((m) => CHAT_ONLY.some((pattern) => pattern.test(m))),
   ];
   const zodInFirstLoad = modules.filter((m) => ZOD.test(m));
+  // U4 (ADR-0019): the pipeline (dnd-kit included) stays a lazy chunk, off every first load.
+  if (!report.chunks.pipeline || !report.chunks.pipelineDrawer || !report.chunks.pipelineModules) {
+    fail("dist/prerender.json has no pipeline chunk lists (1.9a prerender)");
+  }
+  const pipelineInFirstLoad = modules.filter((m) => PIPELINE_ONLY.some((p) => p.test(m)));
+  const dndInPipeline = report.chunks.pipelineModules.some((m) => DND_KIT.test(m));
   const html = readFileSync(path.join(clientDir, "index.html"), "utf8");
   const root = /<div id="root">([\s\S]*)<\/div>\s*<\/body>/.exec(html)?.[1] ?? "";
   const h1 = (root.match(/<h1\b/g) ?? []).length;
@@ -578,6 +601,12 @@ function landingReport() {
     chatDrawerGzip: gzipOf(report.chunks.chatDrawer ?? []),
     chatInFirstLoad,
     zodInFirstLoad,
+    pipelineFiles: report.chunks.pipeline,
+    pipelineGzip: gzipOf(report.chunks.pipeline),
+    pipelineDrawerFiles: report.chunks.pipelineDrawer,
+    pipelineDrawerGzip: gzipOf(report.chunks.pipelineDrawer),
+    pipelineInFirstLoad,
+    dndInPipeline,
     landingModules: modules.length,
     htmlGzip: gzipSync(html).length,
     h1,
@@ -709,6 +738,21 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "pipeline off the first load (U4)",
+    value: landing.pipelineInFirstLoad.length
+      ? landing.pipelineInFirstLoad.slice(0, 3).join(", ")
+      : !landing.dndInPipeline
+        ? "dnd-kit not in the pipeline chunk"
+        : `${landing.pipelineFiles.length + landing.pipelineDrawerFiles.length} lazy file(s)`,
+    limit: "lazy only",
+    ok:
+      landing.pipelineInFirstLoad.length === 0 &&
+      landing.dndInPipeline &&
+      landing.pipelineFiles.length > 0 &&
+      landing.pipelineDrawerFiles.length > 0,
+    kind: "own",
+  },
+  {
     name: "no chat composer on / (D4)",
     value: `${landing.composers}`,
     limit: "0 until 3.6",
@@ -797,6 +841,9 @@ console.log(
 );
 console.log(
   `  chat (on intent, U6): the hero adds ${landing.chatHeroFiles.length} file(s), gzip ${kib(landing.chatHeroGzip)} to the landing; the drawer adds ${landing.chatDrawerFiles.length} file(s), gzip ${kib(landing.chatDrawerGzip)} to the workspace`,
+);
+console.log(
+  `  pipeline (lazy, U4): the page adds ${landing.pipelineFiles.length} file(s), gzip ${kib(landing.pipelineGzip)} to the workspace; the client drawer adds ${landing.pipelineDrawerFiles.length} file(s), gzip ${kib(landing.pipelineDrawerGzip)} on intent`,
 );
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {

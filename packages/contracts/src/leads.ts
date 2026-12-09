@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { Booking } from "./booking";
 import { AttributeValue } from "./catalog";
-import { LeadSource, LeadStage, LeadUrgency, PriceInterval } from "./enums";
+import { LeadSort, LeadSource, LeadStage, LeadUrgency, PriceInterval } from "./enums";
 import {
   Currency,
   Cursor,
@@ -58,10 +58,16 @@ export const LeadDetail = z.strictObject({
 });
 export type LeadDetail = z.infer<typeof LeadDetail>;
 
-/** `GET /api/leads` query strings. */
+/**
+ * `GET /api/leads` query strings. `urgency`, `source` and `sort` (ADR-0014 "Revision 1.9") filter
+ * and order on the server, so they stay correct across pages; `sort` defaults to `recent`.
+ */
 export const LeadListQuery = z.strictObject({
   stage: LeadStage.optional(),
   q: singleLine(80).optional(),
+  urgency: LeadUrgency.optional(),
+  source: LeadSource.optional(),
+  sort: LeadSort.optional(),
   cursor: Cursor.optional(),
 });
 export type LeadListQuery = z.infer<typeof LeadListQuery>;

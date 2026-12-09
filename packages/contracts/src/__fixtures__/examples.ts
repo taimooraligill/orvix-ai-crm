@@ -727,8 +727,18 @@ export const EXAMPLES: Record<string, Examples> = {
     ],
   },
   LeadListQuery: {
-    valid: [{}, { stage: "new", q: "Lee", cursor: "abc" }],
-    invalid: [{ value: { limit: "10" } }],
+    valid: [
+      {},
+      { stage: "new", q: "Lee", cursor: "abc" },
+      { urgency: "high", source: "agent", sort: "next_showing" },
+      { stage: "won", sort: "score" },
+    ],
+    invalid: [
+      { value: { limit: "10" } },
+      { value: { urgency: "urgent" }, path: ["urgency"] },
+      { value: { source: "email" }, path: ["source"] },
+      { value: { sort: "oldest" }, path: ["sort"] },
+    ],
   },
   LeadListResponse: {
     valid: [{ items: [leadCard()], nextCursor: "next" }],

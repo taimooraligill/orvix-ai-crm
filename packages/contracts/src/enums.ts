@@ -12,6 +12,7 @@ import {
   EXCEPTION_KINDS,
   FILTER_KINDS,
   INSIGHTS_WINDOWS,
+  LEAD_SORTS,
   LEAD_SOURCES,
   LEAD_STAGES,
   LEAD_URGENCIES,
@@ -43,6 +44,10 @@ export type LeadUrgency = z.infer<typeof LeadUrgency>;
 
 export const LeadSource = z.enum(LEAD_SOURCES);
 export type LeadSource = z.infer<typeof LeadSource>;
+
+/** `GET /api/leads` orders (ADR-0014 "Revision 1.9"). */
+export const LeadSort = z.enum(LEAD_SORTS);
+export type LeadSort = z.infer<typeof LeadSort>;
 
 export const BookingStatus = z.enum(BOOKING_STATUSES);
 export type BookingStatus = z.infer<typeof BookingStatus>;

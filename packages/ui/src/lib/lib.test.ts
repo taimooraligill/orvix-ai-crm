@@ -38,6 +38,9 @@ describe("monogram initials", () => {
     ["— —", ""],
     ["王小明", "王"],
     ["ʻIolani Kealoha", "IK"],
+    // Letters that expand when upper-cased keep one grapheme (a fast-check counterexample, 1.9a).
+    ["ﬀ 0", "F0"],
+    ["ßen Koch", "SK"],
   ])("%j → %j", (name, expected) => {
     expect(initials(name)).toBe(expected);
   });

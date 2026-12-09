@@ -1,5 +1,6 @@
 import type { LEAD_STAGES } from "@orvix-ai-crm/contracts/values";
 import type { CardSpec } from "../chat/card-spec";
+import type { QualificationFieldSpec } from "../pipeline/qualification-spec";
 
 /**
  * One entry of the build-time brand registry, `virtual:orvix-brands` (ADR-0017 U5): only what the
@@ -34,6 +35,8 @@ export interface OrvixBrand {
   readonly stages: Readonly<Record<LeadStage, string>> | null;
   /** What the chat widget shows (1.8b, ADR-0018); `null` for the agency. */
   readonly chat: BrandChat | null;
+  /** The qualification fields the client drawer shows (1.9a, ADR-0019 U3); `null` for the agency. */
+  readonly qualification: readonly QualificationFieldSpec[] | null;
 }
 
 /** A vertical's chat copy, from its config (no brand literal in widget code). */

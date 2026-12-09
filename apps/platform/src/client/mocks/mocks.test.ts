@@ -519,6 +519,46 @@ describe("catalog, pipeline and knowledge", () => {
     expect(list.items.map((l) => l.id)).toContain(lead?.id);
   });
 
+  it("filters leads by urgency and source and orders them by each sort (ADR-0014 rev. 1.9)", async () => {
+    type Card = {
+      id: string;
+      name: string | null;
+      urgency: string | null;
+      source: string;
+      score: number | null;
+      updatedAt: string;
+      nextBooking: { start: string } | null;
+    };
+    const list = async (query: Record<string, string>) =>
+      (
+        (await (await call("leads.list", { path: "/api/leads", query })).json()) as {
+          items: Card[];
+        }
+      ).items;
+    const high = await list({ urgency: "high" });
+    expect(high.length).toBeGreaterThan(0);
+    expect(high.every((l) => l.urgency === "high")).toBe(true);
+    expect(await list({ source: "agent" })).toEqual([]);
+    expect((await list({ source: "seed" })).length).toBe(store.leads.size);
+
+    const recent = await list({});
+    expect(recent.map((l) => l.updatedAt)).toEqual(
+      [...recent.map((l) => l.updatedAt)].sort().reverse(),
+    );
+    const scores = (await list({ sort: "score" })).map((l) => l.score);
+    const scored = scores.filter((s): s is number => s !== null);
+    expect(scored).toEqual([...scored].sort((a, b) => b - a));
+    expect(scores.slice(scored.length).every((s) => s === null)).toBe(true);
+    const names = (await list({ sort: "name" })).map((l) => l.name);
+    const named = names.filter((n): n is string => n !== null);
+    expect(named).toEqual([...named].sort((a, b) => a.localeCompare(b, "en-US")));
+    const next = (await list({ sort: "next_showing" })).map((l) => l.nextBooking?.start ?? null);
+    const booked = next.filter((s): s is string => s !== null);
+    expect(booked.length).toBeGreaterThan(0);
+    expect(booked).toEqual([...booked].sort());
+    expect(next.slice(booked.length).every((s) => s === null)).toBe(true);
+  });
+
   it("caps guest uploads at 3 and keeps inherited documents", async () => {
     for (let i = 0; i < 3; i++) {
       const res = await call("documents.create", {

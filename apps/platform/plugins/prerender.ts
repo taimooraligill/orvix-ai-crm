@@ -162,6 +162,12 @@ export function orvixPrerender({
         chatDrawer: string[];
         /** Repo-relative modules with code in the landing's first load (U6: no chat, no Zod). */
         landingModules: string[];
+        /** What the pipeline page adds to the workspace (ADR-0019 U4). */
+        pipeline: string[];
+        /** What the client drawer adds on intent, on top of the pipeline page. */
+        pipelineDrawer: string[];
+        /** Repo-relative modules with code in the pipeline page's chunks (dnd-kit must be here). */
+        pipelineModules: string[];
       }
     | undefined;
   return {
@@ -212,17 +218,28 @@ export function orvixPrerender({
       if (chatEntries.length === 0)
         this.error("orvix:prerender: the chat's lazy chunks weren't found");
       const repo = path.resolve(appRoot, "..", "..");
-      const landingModules = landing.flatMap((file) => {
-        const chunk = byFile.get(file);
-        return Object.entries(chunk?.modules ?? {})
-          .filter(([, info]) => info.renderedLength > 0)
-          .map(([id]) => path.relative(repo, id.replace(/^\0/, "")).split(path.sep).join("/"));
-      });
+      const modulesOf = (files: readonly string[]) =>
+        files.flatMap((file) => {
+          const chunk = byFile.get(file);
+          return Object.entries(chunk?.modules ?? {})
+            .filter(([, info]) => info.renderedLength > 0)
+            .map(([id]) => path.relative(repo, id.replace(/^\0/, "")).split(path.sep).join("/"));
+        });
+      const landingModules = modulesOf(landing);
       const facade = (pattern: RegExp) =>
         chunks.filter((c) => pattern.test(c.facadeModuleId ?? "")).map((c) => c.fileName);
       const heroEntry = facade(/\/src\/client\/chat\/hero-live\.tsx$/);
       const workspace = closure([...entry, ...facade(/\/src\/client\/routes\/app\.tsx(\?|$)/)]);
       const drawer = closure(facade(/\/src\/client\/chat\/workspace-chat\.tsx$/));
+      // The pipeline page and its client drawer (ADR-0019 U4): lazy, on top of the workspace.
+      const pipelineRoute = facade(/\/src\/client\/routes\/app\/pipeline\.tsx\?/);
+      const leadDrawer = facade(/\/src\/client\/pipeline\/lead-drawer\.tsx$/);
+      if (pipelineRoute.length === 0 || leadDrawer.length === 0) {
+        this.error(
+          "orvix:prerender: the pipeline page's or the client drawer's chunk wasn't found",
+        );
+      }
+      const pipeline = closure(pipelineRoute).filter((file) => !workspace.includes(file));
       landingChunks = {
         entry: closure(entry),
         landing,
@@ -230,6 +247,11 @@ export function orvixPrerender({
         chatHero: closure(heroEntry).filter((file) => !landing.includes(file)),
         chatDrawer: drawer.filter((file) => !workspace.includes(file)),
         landingModules: [...new Set(landingModules)].sort(),
+        pipeline,
+        pipelineDrawer: closure(leadDrawer).filter(
+          (file) => !workspace.includes(file) && !pipeline.includes(file),
+        ),
+        pipelineModules: [...new Set(modulesOf(pipeline))].sort(),
       };
     },
     async closeBundle() {

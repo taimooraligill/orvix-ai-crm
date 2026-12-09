@@ -284,6 +284,12 @@ describe("sheet", () => {
   it("slides in at the inline end: the right edge in LTR, the left edge in RTL", async () => {
     const root = await render(<SheetDemo />);
     let sheet = await open("sheet-content", root);
+    // Wait for the end state, not for animations: a CSS transition starts a frame after
+    // `data-starting-style` is removed, so under load `settle` can sample before the slide begins
+    // (1.9a verify: -348 px, the start). A sheet that never arrives still fails (the 1.8a pattern).
+    const at = (edge: () => number) =>
+      until(() => Math.abs(edge() - 12) < 0.5, 3000).catch(() => false);
+    await at(() => innerWidth - sheet.getBoundingClientRect().right);
     expect(innerWidth - sheet.getBoundingClientRect().right).toBeCloseTo(12, 0);
     await userEvent.keyboard("{Escape}");
     await until(() => gone("sheet-content"));
@@ -295,6 +301,7 @@ describe("sheet", () => {
       </BrandScope>,
     );
     sheet = await open("sheet-content", rtl);
+    await at(() => sheet.getBoundingClientRect().left);
     expect(sheet.getBoundingClientRect().left).toBeCloseTo(12, 0);
   });
 });

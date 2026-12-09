@@ -75,3 +75,6 @@ const twMerge = extendTailwindMerge({
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
+
+/** `data-*` attributes in a props object (TypeScript only allows hyphenated keys in JSX). */
+export type DataAttributes = { [key: `data-${string}`]: string | undefined };

@@ -34,6 +34,7 @@ const VERTICAL: OrvixBrand = {
     suggestions: ["Ask about items"],
     cardSpec: { locale: "en-US", fields: [] },
   },
+  qualification: [],
 };
 const AGENCY: OrvixBrand = {
   ...VERTICAL,
@@ -42,6 +43,7 @@ const AGENCY: OrvixBrand = {
   terminology: null,
   stages: null,
   chat: null,
+  qualification: null,
 };
 
 /** Full paths declared in the generated route tree (`FileRoutesByFullPath`). */
