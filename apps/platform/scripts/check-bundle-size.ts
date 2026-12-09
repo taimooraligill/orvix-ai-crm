@@ -19,7 +19,12 @@
  * ≤ 170 KiB (owner, 1.5a gate: Inter weight-only + Source Serif 4 optical size = 166.62 KiB).
  * 1.6 (ADR-0017 U3): no mock code in a production build: no `mockServiceWorker.js`, no MSW code
  * and no seed fixture data; JS chunks are reported by size (route-level code splitting).
- * 1.15 adds the landing-page checks.
+ * 1.7 (ADR-0017 "Revision 1.7", U1): the landing's JS (the entry and the `/` route chunk with their
+ * static imports, from `dist/prerender.json`) ≤ 250 KiB gzip; `index.html` is prerendered (one
+ * `<h1>`); every route shell and `404.html` exists, is `noindex`, loads the same assets and has the
+ * one hashed inline script; `og.png` (1200×630, ≤ 200 KiB), `favicon.svg`, `robots.txt` and
+ * `sitemap.xml` ship. Seed markers skip the listings a vertical showcases on the landing page.
+ * 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -47,6 +52,8 @@ const LIMITS = {
   clientCssGzipBytes: 32 * KIB, // owner decision 1.5 U7 (2026-12-08)
   initialJsGzipBytes: 250 * KIB, // owner decision 1.5 U7 (2026-12-08); PLAN 1.15's landing figure
   firstLoadFontBytes: 170 * KIB, // owner, 1.5a gate (2026-12-09): optical-size serif, 166.62 KiB + ~2%
+  landingJsGzipBytes: 250 * KIB, // owner, 1.7 U1 (2026-12-09): PLAN 1.15's landing figure, moved forward
+  ogImageBytes: 200 * KIB, // 1.7: the 1200×630 Open Graph image (captured from /__preview/og)
 } as const;
 
 type Module = { name: string; type: string; content: Buffer };
@@ -390,7 +397,7 @@ function previewLeaks(): string[] {
  * runtime (its `[MSW]` log prefix) and seed fixture data (the first listing titles and lead emails
  * of each vertical, read from the seed files the mocks bundle; no production code shows them).
  */
-function mockLeaks(): string[] {
+async function mockLeaks(): Promise<string[]> {
   if (!existsSync(clientDir)) return [];
   const require = createRequire(path.join(appDir, "package.json"));
   const pkg = JSON.parse(readFileSync(path.join(appDir, "package.json"), "utf8")) as {
@@ -404,9 +411,13 @@ function mockLeaks(): string[] {
       const full = path.join(dir, file);
       return existsSync(full) ? (JSON.parse(readFileSync(full, "utf8")) as T) : undefined;
     };
-    const catalog = read<{ items?: { title?: string }[] }>("seed/catalog.json");
+    const catalog = read<{ items?: { key?: string; title?: string }[] }>("seed/catalog.json");
     const leads = read<{ leads?: { email?: string }[] }>("seed/leads.json");
-    for (const item of catalog?.items?.slice(0, 3) ?? []) if (item.title) seedIds.push(item.title);
+    // Showcased listings ship on purpose (the landing's display projection, D5); the rest mustn't.
+    const vertical = (await import(name)) as { default?: { showcase?: { listings?: string[] } } };
+    const showcased = new Set(vertical.default?.showcase?.listings ?? []);
+    const others = (catalog?.items ?? []).filter((item) => !showcased.has(item.key ?? ""));
+    for (const item of others.slice(0, 3)) if (item.title) seedIds.push(item.title);
     for (const lead of leads?.leads?.slice(0, 3) ?? []) if (lead.email) seedIds.push(lead.email);
   }
   if (seedIds.length === 0) fail("mock check: no seed markers found to look for");
@@ -438,6 +449,103 @@ function chunkSizes(): { file: string; gzip: number }[] {
     .sort((a, b) => b.gzip - a.gzip);
 }
 
+// ── 5. landing (1.7, ADR-0017 "Revision 1.7", U1) ───────────────────────────────
+
+/** `<script src>` and `<link href>` asset references of a document, in order. */
+function assetRefs(html: string): string[] {
+  return [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="(\/[^"]+)"/g)].map(
+    (m) => m[1] as string,
+  );
+}
+
+function inlineHashes(html: string): string[] {
+  return [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
+    (m) =>
+      `sha256-${createHash("sha256")
+        .update(m[1] ?? "", "utf8")
+        .digest("base64")}`,
+  );
+}
+
+function pngSize(file: string): { width: number; height: number } | undefined {
+  const head = readFileSync(file).subarray(0, 24);
+  if (head.subarray(1, 4).toString("latin1") !== "PNG") return undefined;
+  return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
+}
+
+function landingReport() {
+  const reportPath = path.join(appDir, "dist", "prerender.json");
+  if (!existsSync(reportPath)) fail("dist/prerender.json is missing: the prerender didn't run");
+  const report = JSON.parse(readFileSync(reportPath, "utf8")) as {
+    indexSha256?: string;
+    shells: string[];
+    chunks?: { entry: string[]; landing: string[] };
+  };
+  if (!report.chunks) fail("dist/prerender.json has no landing chunk list");
+  const indexSha = createHash("sha256")
+    .update(readFileSync(path.join(clientDir, "index.html")))
+    .digest("hex");
+  if (report.indexSha256 !== indexSha) {
+    fail("dist/prerender.json is stale: it doesn't describe this build's index.html");
+  }
+  const jsGzip = report.chunks.landing.reduce(
+    (n, file) => n + gzipSync(readFileSync(path.join(clientDir, file))).length,
+    0,
+  );
+  const html = readFileSync(path.join(clientDir, "index.html"), "utf8");
+  const root = /<div id="root">([\s\S]*)<\/div>\s*<\/body>/.exec(html)?.[1] ?? "";
+  const h1 = (root.match(/<h1\b/g) ?? []).length;
+  const inlineStyles = (root.match(/\sstyle="/g) ?? []).length;
+
+  const expectedRefs = assetRefs(html).filter((ref) => !ref.startsWith("/favicon"));
+  const shellProblems: string[] = [];
+  for (const required of ["404.html", "app.html"]) {
+    if (!report.shells.includes(required)) shellProblems.push(`${required} missing`);
+  }
+  for (const file of report.shells) {
+    const full = path.join(clientDir, file);
+    if (!existsSync(full)) {
+      shellProblems.push(`${file} missing`);
+      continue;
+    }
+    const shellHtml = readFileSync(full, "utf8");
+    if (!shellHtml.includes('<meta name="robots" content="noindex" />'))
+      shellProblems.push(`${file} not noindex`);
+    if (!shellHtml.includes('<div id="root"></div>')) shellProblems.push(`${file} not empty`);
+    const refs = assetRefs(shellHtml).filter((ref) => !ref.startsWith("/favicon"));
+    if (refs.join(" ") !== expectedRefs.join(" ")) shellProblems.push(`${file} assets differ`);
+    const hashes = inlineHashes(shellHtml);
+    if (hashes.length !== 1 || hashes[0] !== APPEARANCE_SCRIPT_CSP_HASH)
+      shellProblems.push(`${file} inline scripts`);
+  }
+
+  const seoProblems: string[] = [];
+  const og = path.join(clientDir, "og.png");
+  if (!existsSync(og)) seoProblems.push("og.png missing");
+  else {
+    const size = pngSize(og);
+    if (size?.width !== 1200 || size.height !== 630) seoProblems.push("og.png not 1200×630");
+    if (readFileSync(og).length > LIMITS.ogImageBytes) seoProblems.push("og.png too large");
+  }
+  for (const file of ["favicon.svg", "robots.txt", "sitemap.xml"]) {
+    if (!existsSync(path.join(clientDir, file))) seoProblems.push(`${file} missing`);
+  }
+  for (const tag of ['rel="canonical"', 'property="og:image"', 'name="description"']) {
+    if (!html.includes(tag)) seoProblems.push(`no ${tag}`);
+  }
+  return {
+    jsFiles: report.chunks.landing,
+    jsGzip,
+    htmlGzip: gzipSync(html).length,
+    h1,
+    prerendered: root.length > 0,
+    inlineStyles,
+    shells: report.shells,
+    shellProblems,
+    seoProblems,
+  };
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 const kib = (bytes: number) =>
@@ -461,7 +569,8 @@ const clientCss = clientAssets(".css");
 const fonts = clientAssets(".woff2");
 const shell = clientShell();
 const leaks = previewLeaks();
-const mocks = mockLeaks();
+const mocks = await mockLeaks();
+const landing = landingReport();
 const chunks = chunkSizes();
 
 const checks: Check[] = [
@@ -529,6 +638,36 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "landing JS gzip (entry + /)",
+    value: kib(landing.jsGzip),
+    limit: kib(LIMITS.landingJsGzipBytes),
+    ok: landing.jsGzip <= LIMITS.landingJsGzipBytes,
+    kind: "own",
+  },
+  {
+    name: "landing prerendered (<h1>)",
+    value: landing.prerendered ? `${landing.h1}` : "empty #root",
+    limit: "1",
+    ok: landing.prerendered && landing.h1 === 1,
+    kind: "own",
+  },
+  {
+    name: "route shells (noindex)",
+    value: landing.shellProblems.length
+      ? landing.shellProblems.join(", ")
+      : `${landing.shells.length} ok`,
+    limit: "all ok",
+    ok: landing.shellProblems.length === 0,
+    kind: "own",
+  },
+  {
+    name: "SEO files and tags",
+    value: landing.seoProblems.length ? landing.seoProblems.join(", ") : "ok",
+    limit: "ok",
+    ok: landing.seoProblems.length === 0,
+    kind: "own",
+  },
+  {
     name: "inline scripts = CSP hash",
     value:
       shell.hashes.length === 1
@@ -582,6 +721,9 @@ console.log(
 console.log(
   `  fonts: ${fonts.files} file(s), ${kib(fonts.raw)}; preloaded on first load: ${shell.preloads.length} file(s), ${kib(shell.preloadBytes)}`,
 );
+console.log(
+  `  landing: ${landing.jsFiles.length} JS file(s) gzip ${kib(landing.jsGzip)}; index.html gzip ${kib(landing.htmlGzip)}; inline style attributes in the prerendered markup: ${landing.inlineStyles} (CSP note for 4.3)`,
+);
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {
   const initial = shell.initial.some((href) => href.endsWith(`/${c.file}`)) ? "  (initial)" : "";
@@ -610,6 +752,7 @@ const report = {
   mockLeaks: mocks,
   chunks,
   inlineScriptHashes: shell.hashes,
+  landing,
   checks,
 };
 writeFileSync(path.join(outDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

@@ -28,8 +28,17 @@ export {
   dayHoursProblems,
   defineAgency,
   defineVertical,
+  LANDING_LIMITS,
+  LANDING_SECTIONS,
+  type Landing,
+  LandingSchema,
+  landingEntries,
   RESERVED_CATALOG_KEYS,
   RESERVED_LEAD_KEYS,
+  SHOWCASE_LIMITS,
+  type Showcase,
+  ShowcaseSchema,
+  SiteOrigin,
   TERMS,
   type VerticalConfig,
   VerticalConfigSchema,
@@ -60,6 +69,18 @@ export {
   parseSeedDoc,
   type SeedSource,
 } from "./seed-files";
+export {
+  buildShowcase,
+  type ShowcaseBooking,
+  type ShowcaseFact,
+  type ShowcaseListing,
+  type ShowcaseMessage,
+  type ShowcasePart,
+  type ShowcaseResult,
+  type ShowcaseScenario,
+  type ShowcaseView,
+  showcaseProblems,
+} from "./showcase";
 export { svgProblems } from "./svg";
 export {
   copyTextProblems,

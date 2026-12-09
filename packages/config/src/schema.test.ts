@@ -1,9 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type * as z from "zod";
+import { validAgency } from "./__fixtures__/agency";
 import { validVertical } from "./__fixtures__/vertical";
 import { formatIssues } from "./load";
-import { AgencyConfigSchema, type VerticalConfig, VerticalConfigSchema } from "./schema";
+import {
+  type AgencyConfig,
+  AgencyConfigSchema,
+  type VerticalConfig,
+  VerticalConfigSchema,
+} from "./schema";
 import { localeDirection } from "./text";
 
 type Path = (string | number)[];
@@ -596,6 +602,70 @@ const REJECTIONS: [string, (c: VerticalConfig) => void, string, string][] = [
     "evals.casesFile",
     ".yaml",
   ],
+  // Showcase (1.7)
+  ["no showcase", (c) => set(c, ["showcase"], undefined, true), "showcase", "expected object"],
+  ["no scenarios", (c) => set(c, ["showcase", "scenarios"], []), "showcase.scenarios", ">=1"],
+  [
+    "four scenarios",
+    (c) =>
+      set(
+        c,
+        ["showcase", "scenarios"],
+        [1, 2, 3, 4].map((n) => ({ label: `Chip ${n}`, lead: `lead-${n}`, messages: 2 })),
+      ),
+    "showcase.scenarios",
+    "<=3",
+  ],
+  [
+    "a scenario label over 3 words",
+    (c) => set(c, ["showcase", "scenarios", 0, "label"], "Ask about our suits"),
+    "showcase.scenarios[0].label",
+    "at most 3 words",
+  ],
+  [
+    "a scenario label over 24 characters",
+    (c) => set(c, ["showcase", "scenarios", 0, "label"], chars(25)),
+    "showcase.scenarios[0].label",
+    "at most 24 characters",
+  ],
+  [
+    "one message",
+    (c) => set(c, ["showcase", "scenarios", 0, "messages"], 1),
+    "showcase.scenarios[0].messages",
+    ">=2",
+  ],
+  [
+    "five messages",
+    (c) => set(c, ["showcase", "scenarios", 0, "messages"], 5),
+    "showcase.scenarios[0].messages",
+    "<=4",
+  ],
+  [
+    "the same lead twice",
+    (c) =>
+      set(
+        c,
+        ["showcase", "scenarios"],
+        [
+          { label: "One", lead: "ada-moss", messages: 2 },
+          { label: "Two", lead: "ada-moss", messages: 2 },
+        ],
+      ),
+    "showcase.scenarios[1].lead",
+    "duplicate",
+  ],
+  [
+    "three listings",
+    (c) => set(c, ["showcase", "listings"], ["a", "b", "c"]),
+    "showcase.listings",
+    "<=2",
+  ],
+  [
+    "a listing twice",
+    (c) => set(c, ["showcase", "listings"], ["a", "a"]),
+    "showcase.listings[1]",
+    "duplicate",
+  ],
 ];
 
 describe("VerticalConfigSchema", () => {
@@ -695,24 +765,165 @@ describe("VerticalConfigSchema robustness", () => {
   });
 });
 
-describe("AgencyConfigSchema", () => {
-  const agency = () => ({ locale: "en-US", brand: validVertical().brand });
+type AgencyMutation = [string, (c: AgencyConfig) => void, string, string];
 
-  it("accepts a brand-only agency config", () => {
-    expect(AgencyConfigSchema.safeParse(agency()).success).toBe(true);
+/** One rule per row (1.7, ADR-0013 "Revision 1.7"). */
+const AGENCY_REJECTIONS: AgencyMutation[] = [
+  ["missing copy", (c) => set(c, ["copy"], undefined, true), "copy", "expected object"],
+  ["missing landing", (c) => set(c, ["landing"], undefined, true), "landing", "expected object"],
+  [
+    "agency hero over 8 words",
+    (c) => set(c, ["copy", "hero", "headline"], words(9)),
+    "copy.hero.headline",
+    "at most 8 words",
+  ],
+  [
+    "SEO title over 60 characters",
+    (c) => set(c, ["landing", "seo", "title"], chars(61)),
+    "landing.seo.title",
+    "at most 60 characters",
+  ],
+  [
+    "SEO description over 160",
+    (c) => set(c, ["landing", "seo", "description"], chars(161)),
+    "landing.seo.description",
+    "at most 160 characters",
+  ],
+  [
+    "http site URL",
+    (c) => set(c, ["landing", "seo", "siteUrl"], "http://example.com"),
+    "landing.seo.siteUrl",
+    "https: origin",
+  ],
+  [
+    "site URL with a path",
+    (c) => set(c, ["landing", "seo", "siteUrl"], "https://example.com/landing"),
+    "landing.seo.siteUrl",
+    "https: origin",
+  ],
+  [
+    "site URL with a trailing slash",
+    (c) => set(c, ["landing", "seo", "siteUrl"], "https://example.com/"),
+    "landing.seo.siteUrl",
+    "https: origin",
+  ],
+  ["one trust item", (c) => set(c, ["landing", "trust"], ["Only one"]), "landing.trust", ">=2"],
+  [
+    "a long trust item",
+    (c) => set(c, ["landing", "trust", 0], chars(33)),
+    "landing.trust[0]",
+    "at most 32 characters",
+  ],
+  [
+    "section headline over 8 words",
+    (c) => set(c, ["landing", "sections", "how", "headline"], words(9)),
+    "landing.sections.how.headline",
+    "at most 8 words",
+  ],
+  [
+    "section label over 3 words",
+    (c) => set(c, ["landing", "sections", "faq", "label"], "Your common questions here"),
+    "landing.sections.faq.label",
+    "at most 3 words",
+  ],
+  [
+    "section lede over 160",
+    (c) => set(c, ["landing", "sections", "demo", "lede"], chars(161)),
+    "landing.sections.demo.lede",
+    "at most 160 characters",
+  ],
+  [
+    "an unknown section",
+    (c) => set(c, ["landing", "sections", "pricing"], { label: "x", headline: "x" }),
+    "landing.sections",
+    "Unrecognized key",
+  ],
+  [
+    "a missing section",
+    (c) => set(c, ["landing", "sections", "faq"], undefined, true),
+    "landing.sections.faq",
+    "expected object",
+  ],
+  [
+    "two steps",
+    (c) => set(c, ["landing", "steps"], c.landing.steps.slice(0, 2)),
+    "landing.steps",
+    ">=3",
+  ],
+  [
+    "step body over 90",
+    (c) => set(c, ["landing", "steps", 1, "body"], chars(91)),
+    "landing.steps[1].body",
+    "at most 90 characters",
+  ],
+  [
+    "duplicate step titles",
+    (c) => set(c, ["landing", "steps", 1, "title"], "A CUSTOMER ASKS"),
+    "landing.steps[1].title",
+    "duplicate",
+  ],
+  ["no featured vertical", (c) => set(c, ["landing", "verticals"], []), "landing.verticals", ">=1"],
+  [
+    "a featured vertical twice",
+    (c) => set(c, ["landing", "verticals"], ["demo-shop", "demo-shop"]),
+    "landing.verticals[1]",
+    "duplicate",
+  ],
+  [
+    "a non-slug vertical",
+    (c) => set(c, ["landing", "verticals", 0], "Demo Shop"),
+    "landing.verticals[0]",
+    "lowercase slug",
+  ],
+  [
+    "an emoji in landing copy",
+    (c) => set(c, ["landing", "trust", 1], "No sign-up 🚀"),
+    "landing.trust[1]",
+    "emoji",
+  ],
+];
+
+function agencyIssues(config: unknown): string[] {
+  const result = AgencyConfigSchema.safeParse(config);
+  return result.success ? [] : formatIssues(result.error);
+}
+
+describe("AgencyConfigSchema", () => {
+  it("accepts the valid fixture", () => {
+    expect(agencyIssues(validAgency())).toEqual([]);
+  });
+
+  it("has identical input and output types (no defaults or transforms)", () => {
+    expectTypeOf<z.input<typeof AgencyConfigSchema>>().toEqualTypeOf<
+      z.output<typeof AgencyConfigSchema>
+    >();
+  });
+
+  it.each(AGENCY_REJECTIONS)("rejects %s", (_name, mutate, path, message) => {
+    const config = validAgency();
+    mutate(config);
+    const issues = agencyIssues(config);
+    const match = issues.find((issue) => issue.startsWith(`${path}:`) && issue.includes(message));
+    expect(match, `expected "${path}: …${message}…" in:\n${issues.join("\n")}`).toBeDefined();
   });
 
   it("uses the same brand rules as a vertical", () => {
-    const config = agency();
+    const config = validAgency();
     config.brand.tokens.primary = "#FFF";
-    const result = AgencyConfigSchema.safeParse(config);
-    expect(result.success).toBe(false);
-    expect(result.success ? [] : formatIssues(result.error)).toEqual([
+    expect(agencyIssues(config)).toEqual([
       "brand.tokens.primary: must be an opaque #RRGGBB colour (no #RGB shorthand, alpha, or rgb()/oklch())",
     ]);
   });
 
   it("rejects vertical-only keys", () => {
-    expect(AgencyConfigSchema.safeParse({ ...agency(), currency: "USD" }).success).toBe(false);
+    expect(AgencyConfigSchema.safeParse({ ...validAgency(), currency: "USD" }).success).toBe(false);
+  });
+
+  it("never throws on an invalid locale (the word limits use it)", () => {
+    fc.assert(
+      fc.property(fc.string(), (locale) => {
+        expect(() => AgencyConfigSchema.safeParse({ ...validAgency(), locale })).not.toThrow();
+      }),
+    );
   });
 });

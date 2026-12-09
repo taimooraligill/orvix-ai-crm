@@ -352,6 +352,114 @@ export const EvalsSchema = z.strictObject({ casesFile: relativePath(".yaml") });
 
 // ── Roots ───────────────────────────────────────────────────────────────────────────────────
 
+// ── Landing page (1.7, ADR-0013 "Revision 1.7") ─────────────────────────────────────────────
+
+export const SHOWCASE_LIMITS = {
+  scenarios: { min: 1, max: 3 },
+  scenarioLabel: { chars: 24, words: 3 },
+  messages: { min: 2, max: 4 },
+  listings: { min: 0, max: 2 },
+} as const;
+
+/**
+ * What a vertical shows on the agency landing page (1.7): 1–3 scenario chips, each replaying the
+ * opening of a seed lead's conversation, and up to 2 featured listings whose walkthrough clip
+ * supplies a self-hosted still (no hotlinked photo on the landing page, D4). Keys are checked against the
+ * seed by `white-label:validate` and `fixtures:validate`.
+ */
+export const ShowcaseSchema = z.strictObject({
+  scenarios: z
+    .array(
+      z.strictObject({
+        label: copyText(SHOWCASE_LIMITS.scenarioLabel.chars),
+        lead: Slug,
+        messages: z.int().min(SHOWCASE_LIMITS.messages.min).max(SHOWCASE_LIMITS.messages.max),
+      }),
+    )
+    .min(SHOWCASE_LIMITS.scenarios.min)
+    .max(SHOWCASE_LIMITS.scenarios.max),
+  listings: z.array(Slug).min(SHOWCASE_LIMITS.listings.min).max(SHOWCASE_LIMITS.listings.max),
+});
+export type Showcase = z.infer<typeof ShowcaseSchema>;
+
+export const LANDING_LIMITS = {
+  seoTitle: { chars: 60 },
+  seoDescription: { chars: 160 },
+  trust: { min: 2, max: 3, chars: 32 },
+  sectionLabel: { chars: 24, words: 3 },
+  sectionHeadline: { chars: 60, words: 8 },
+  sectionLede: { chars: 160 },
+  steps: { min: 3, max: 4 },
+  stepTitle: { chars: 32 },
+  stepBody: { chars: 90 },
+  verticals: { min: 1, max: 6 },
+} as const;
+
+const LL = LANDING_LIMITS;
+
+/** The site's public origin: `https:`, a dotted host name, no path, query or trailing slash. */
+export const SiteOrigin = z
+  .string()
+  .regex(
+    /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$/,
+    "must be an https: origin such as `https://example.com` (no path or trailing slash)",
+  );
+
+const SectionHead = z.strictObject({
+  /** The nav link and the section's eyebrow. */
+  label: copyText(LL.sectionLabel.chars),
+  headline: copyText(LL.sectionHeadline.chars),
+  lede: copyText(LL.sectionLede.chars).optional(),
+});
+
+export const LANDING_SECTIONS = ["proof", "how", "demo", "faq"] as const;
+
+export const LandingSchema = z.strictObject({
+  seo: z.strictObject({
+    title: copyText(LL.seoTitle.chars),
+    description: copyText(LL.seoDescription.chars),
+    siteUrl: SiteOrigin,
+  }),
+  trust: z.array(copyText(LL.trust.chars)).min(LL.trust.min).max(LL.trust.max),
+  sections: z.strictObject({
+    proof: SectionHead,
+    how: SectionHead,
+    demo: SectionHead,
+    faq: SectionHead,
+  }),
+  steps: z
+    .array(
+      z.strictObject({ title: copyText(LL.stepTitle.chars), body: copyText(LL.stepBody.chars) }),
+    )
+    .min(LL.steps.min)
+    .max(LL.steps.max),
+  /** Featured demo verticals in display order (one today; the switcher arrives in 4.6). */
+  verticals: z.array(Slug).min(LL.verticals.min).max(LL.verticals.max),
+});
+export type Landing = z.infer<typeof LandingSchema>;
+
+/** Every landing string with its path (for word limits and voice warnings). */
+export function landingEntries(landing: Landing): { path: (string | number)[]; text: string }[] {
+  const entries: { path: (string | number)[]; text: string }[] = [
+    { path: ["seo", "title"], text: landing.seo.title },
+    { path: ["seo", "description"], text: landing.seo.description },
+  ];
+  landing.trust.forEach((text, i) => {
+    entries.push({ path: ["trust", i], text });
+  });
+  for (const key of LANDING_SECTIONS) {
+    const head = landing.sections[key];
+    entries.push({ path: ["sections", key, "label"], text: head.label });
+    entries.push({ path: ["sections", key, "headline"], text: head.headline });
+    if (head.lede !== undefined) entries.push({ path: ["sections", key, "lede"], text: head.lede });
+  }
+  landing.steps.forEach((step, i) => {
+    entries.push({ path: ["steps", i, "title"], text: step.title });
+    entries.push({ path: ["steps", i, "body"], text: step.body });
+  });
+  return entries;
+}
+
 export const VerticalConfigSchema = z
   .strictObject({
     key: Slug,
@@ -368,12 +476,15 @@ export const VerticalConfigSchema = z
     agent: AgentSchema,
     seed: SeedSchema,
     evals: EvalsSchema,
+    showcase: ShowcaseSchema,
   })
   .superRefine(checkVertical);
 export type VerticalConfig = z.infer<typeof VerticalConfigSchema>;
 
-/** The agency (Orvix Systems) layer. Landing copy (`CopySchema`) joins in step 1.7. */
-export const AgencyConfigSchema = z.strictObject({ locale: Locale, brand: BrandSchema });
+/** The agency (Orvix Systems) layer: brand, landing copy and landing page (1.7). */
+export const AgencyConfigSchema = z
+  .strictObject({ locale: Locale, brand: BrandSchema, copy: CopySchema, landing: LandingSchema })
+  .superRefine(checkAgency);
 export type AgencyConfig = z.infer<typeof AgencyConfigSchema>;
 
 /** Identity helpers: full type checking and autocompletion in config files, no runtime cost. */
@@ -390,8 +501,43 @@ function checkVertical(config: VerticalConfig, ctx: z.RefinementCtx) {
   checkReferences(config, ctx);
 }
 
+function checkAgency(config: AgencyConfig, ctx: z.RefinementCtx) {
+  if (isCanonicalLocale(config.locale)) {
+    checkCopy(config.copy, config.locale, ctx, ["copy"]);
+    const limits: [(p: (string | number)[]) => boolean, number][] = [
+      [(p) => p[0] === "sections" && p[2] === "headline", LL.sectionHeadline.words],
+      [(p) => p[0] === "sections" && p[2] === "label", LL.sectionLabel.words],
+    ];
+    for (const { path, text } of landingEntries(config.landing)) {
+      const limit = limits.find(([match]) => match(path))?.[1];
+      if (limit === undefined) continue;
+      const count = countWords(text, config.locale);
+      if (count > limit) {
+        issue(ctx, ["landing", ...path], `must be at most ${limit} words (has ${count})`);
+      }
+    }
+  }
+  unique(ctx, ["landing", "verticals"], undefined, config.landing.verticals);
+  unique(
+    ctx,
+    ["landing", "steps"],
+    "title",
+    config.landing.steps.map((step) => lower(step.title)),
+  );
+}
+
 function checkLocaleRules(config: VerticalConfig, ctx: z.RefinementCtx) {
   checkCopy(config.copy, config.locale, ctx, ["copy"]);
+  config.showcase.scenarios.forEach((scenario, i) => {
+    const count = countWords(scenario.label, config.locale);
+    if (count > SHOWCASE_LIMITS.scenarioLabel.words) {
+      issue(
+        ctx,
+        ["showcase", "scenarios", i, "label"],
+        `must be at most ${SHOWCASE_LIMITS.scenarioLabel.words} words (has ${count})`,
+      );
+    }
+  });
 
   // Terminology carries exactly the plural forms the locale uses.
   const needed = new Set(pluralCategories(config.locale));
@@ -417,6 +563,20 @@ function checkLocaleRules(config: VerticalConfig, ctx: z.RefinementCtx) {
 }
 
 function checkReferences(config: VerticalConfig, ctx: z.RefinementCtx) {
+  const scenarios = config.showcase.scenarios;
+  unique(
+    ctx,
+    ["showcase", "scenarios"],
+    "label",
+    scenarios.map((s) => lower(s.label)),
+  );
+  unique(
+    ctx,
+    ["showcase", "scenarios"],
+    "lead",
+    scenarios.map((s) => s.lead),
+  );
+  unique(ctx, ["showcase", "listings"], undefined, config.showcase.listings);
   const stages = Object.entries(config.pipeline.stages);
   for (const [index, label] of duplicates(stages.map(([, label]) => lower(label)))) {
     issue(ctx, ["pipeline", "stages", stages[index]?.[0] ?? index], `duplicate label "${label}"`);

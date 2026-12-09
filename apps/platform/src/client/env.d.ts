@@ -14,3 +14,9 @@ declare module "virtual:orvix-brands" {
   const brands: readonly import("./shell/brand-types").OrvixBrand[];
   export default brands;
 }
+
+declare module "virtual:orvix-landing" {
+  /** Agency landing copy and the featured verticals' showcase (ADR-0017 "Revision 1.7"). */
+  const landing: import("./landing/types").LandingData;
+  export default landing;
+}

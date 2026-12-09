@@ -6,11 +6,11 @@
 ## 1. Current Phase & Step
 
 - **Phase:** 1 — Design system, contracts, and the visual preview gate (in progress). Phase 0 closed at gate 0.12 (2026-12-08; final CI run `47935503942` green on `bdd389f`).
-- **Last completed:** **1.6 App shell and routing** (2026-12-09; PASS, owner signed off the `127.0.0.1:4517` gate and approved four small deviations, decision 28). **Pushed** (owner-approved, 2026-12-09 00:46 UTC): `13fa34d..4d6cba0` = `f2b1233` (pre-use docs) + `4d6cba0` (`Step: 1.6`). **CI `48199023334` green:** job `verify` **54 s** on runner image `ubuntu-26.04` (20261111.635); the **Playwright cache hit** again (`Linux-playwright-1.65.2-headless-shell` restored, no install step, no `install-deps`); `pnpm verify` 18.8 s (Biome 271 files, boundaries 204 files in 10 packages, turbo 21/21 with 16 cached and 5 executed; `ui:test` 156 tests, **116 in Chromium**: theme 35, primitives 21, craft 15, overlays 18, shell 15, command 12; `platform:test` 277); `pnpm check:bundle` about 10 s, **10/10 PASS** (Worker 23.18 / 9.01 KiB, startup median 9.7 ms on `ubuntu-latest`, client CSS 15.55 KiB, initial JS 117.77 KiB, fonts 2 · 166.62 KiB, no preview code, no mock code, 1 inline script = CSP hash); the new **"Route tree is up to date"** step passed on its first run.
-  - File-based TanStack Router with automatic code splitting, the session-branded workspace shell (rail, paired panels, phone dock), the Base UI command menu, focus and announcements, MSW in dev/preview only, `/media/<key>/` with immutable caching; first-load JS 117.77 KiB.
-- **Before that:** 1.5b pushed as `13fa34d` (CI `48178573476` green: job `verify` 1 m 3 s, the first Playwright cache hit restored in about 2.8 s with no `install-deps` step needed; `pnpm verify` about 18 s, turbo 21/21, ui 89 browser tests; `check:bundle` 9/9, startup median 9.7 ms on `ubuntu-latest`, initial JS 67.13 KiB).
-- **Earlier:** 1.5a pushed as `079090b` with `4b79e8b` and `29fefd8` (CI `48143963496` green: job `verify` 1 m 38 s, Chromium cache miss → `playwright install --with-deps --only-shell chromium` about 16 s, cache saved as `Linux-playwright-1.65.2-headless-shell`; `pnpm verify` 31 s, turbo 21/21, ui 58 incl. 35 in Chromium; `check:bundle` 9/9 PASS, startup median 11.9 ms on `ubuntu-latest`). 1.4b as `3d6dd9a` (CI `48123016672`); 1.4a as `29ccd99` (CI `48054263041`); 1.3 as `34b1f73` (CI `47975250795`); 1.2 as `9313470` (CI `47966593378`); 1.1 as `b6685d6` (CI `47957164895`). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
-- **Active step:** **1.7 Landing page** (prerendered). Plan approved by the owner on 2026-12-09 (decision 29): pre-use docs commit (local, not pushed), then the D1/D2 probes, the build, the full verification and the `127.0.0.1:4518` gate; **pause before committing 1.7**.
+- **Last completed:** **1.7 Landing page** (2026-12-09; PASS, owner signed off the `127.0.0.1:4518` gate with one polish applied before the commit, decision 30). **Committed locally, not pushed:** `c12f232` (pre-use docs) + the commit with `Step: 1.7`.
+  - The agency landing page prerendered at build time with `react-dom/static` and hydrated in the browser; static route shells + `404.html` with `not_found_handling: "404-page"` (real 404s, no Worker calls); agency `copy` + `landing` and vertical `showcase` config; the replay-backed assistant slot; the agency header with section links and the mobile menu sheet; SEO tags, `og.png`, favicon, `robots.txt`, `sitemap.xml`; landing checks in `check:bundle` (landing JS 142.04 KiB).
+- **Before that:** 1.6 pushed as `f2b1233` + `4d6cba0` (CI `48199023334` green: job `verify` 54 s, Playwright cache hit, `pnpm verify` 18.8 s with 116 Chromium tests, `check:bundle` 10/10, the route-tree drift step passed on its first run).
+- **Earlier:** 1.5b pushed as `13fa34d` (CI `48178573476` green). 1.5a pushed as `079090b` with `4b79e8b` and `29fefd8` (CI `48143963496` green: job `verify` 1 m 38 s, Chromium cache miss → `playwright install --with-deps --only-shell chromium` about 16 s, cache saved as `Linux-playwright-1.65.2-headless-shell`; `pnpm verify` 31 s, turbo 21/21, ui 58 incl. 35 in Chromium; `check:bundle` 9/9 PASS, startup median 11.9 ms on `ubuntu-latest`). 1.4b as `3d6dd9a` (CI `48123016672`); 1.4a as `29ccd99` (CI `48054263041`); 1.3 as `34b1f73` (CI `47975250795`); 1.2 as `9313470` (CI `47966593378`); 1.1 as `b6685d6` (CI `47957164895`). Live app (unchanged since 0.12): https://orvix-ai-crm.taimoorali.workers.dev
+- **Active step:** none. Waiting for the owner to approve pushing `c12f232` + the 1.7 commit to `origin/main`, then **1.8 Chat widget, all states**.
 
 ## 2. Completed Steps
 
@@ -39,6 +39,7 @@
 | 1.5a Token engine, theming, fonts, CSS pipeline and guards | 2026-12-09 | pre-use `4b79e8b`, flake fix `29fefd8` + `079090b` (pushed; CI `48143963496` green) | **Golden:** 6 presets × 2 modes × 28 tokens identical to 1.1; the 197 checks within 0.10. **Checks:** 497 (82 per brand + 5 status), 0 failures; light-sidebar ring 2.33 → 4.39:1 (Lagoon), 1.74 → 3.38:1 (Brass & Pine); 27,220 seed triples all fit. `pnpm verify` 21/21 (also with 0 cached; Biome 193 files, boundaries 126 files in 10 packages): core **52** (was 18), ui **58** (was 1; 35 in headless Chromium 1255), config **218** (was 216), agency 3, real estate 20, platform **252** (was 248), contracts 753. `pnpm check:bundle` PASS: Worker 23.18 / 9.01 KiB (unchanged), client CSS 6.46 KiB, initial JS 66.98 KiB, first-load fonts 166.62 KiB (≤ 170), 0 preview code, 1 inline script = CSP hash. `white-label:validate` valid (0 warnings); `fixtures:validate` valid. **Negative probes (7, reverted byte for byte):** a tightened threshold → `white-label:validate` exit 1 + build failure naming both brands' pair; a planted seed colour + brand name → guard fails; `ml-2` → guard fails; `@theme` without `inline` → nested-scope test fails; a changed head script → hash test + `check:bundle` fail; preview code in production → `check:bundle` fails; a 160 KiB font limit → fails. **Gate page:** 0 external requests, 0 console errors, CLS 0, axe 0 serious/critical in 16 runs (2 modes × 8 brands). Owner signed off on `127.0.0.1`. | PASS |
 | 1.5b Primitives and craft layer | 2026-12-09 | `13fa34d` (pushed; CI `48178573476` green, first Playwright cache hit) | `pnpm verify` 21/21 (Biome 230+ files, boundaries 162 files in 10 packages): ui **129** (was 58; node 40, browser **89** in Chromium), platform 252, contracts 753, config 218, core 52, real estate 20, agency 3. `pnpm check:bundle` 9/9 PASS: Worker 23.18 / 9.01 KiB (unchanged), client CSS **12.36 KiB** (was 6.46), initial JS **67.13 KiB** (+0.15), fonts 166.62 KiB, 0 preview code, CSP hash. `white-label:validate` and `fixtures:validate` valid. Browser tests: axe 0 serious/critical for every primitive and open overlay in 6 presets × 2 modes; keyboard, focus trap and return; rings ≥ 3:1 on every Tab stop; 24 / 44 px targets; forced colours; RTL geometry; glow budget; overlays keep a nested brand. **Negative probes (5, reverted byte for byte):** no hit area, `outline-none`, a planted `:dir(rtl)`, no glow report, a Select portal without the scope host → each failed. **Gate page** (`/__preview/primitives`, 27 loads): 0 external requests, 0 console errors/warnings, CLS 0, axe 0 serious/critical in 22 page runs and 14 of 16 open-overlay runs (the other 2: the accepted Select focus guards), glow ≤ 1 per view, 90 Tab stops ringed in both modes, 6 top-level theme toggles without a crash. Owner signed off on `127.0.0.1`. | PASS |
 | 1.6 App shell and routing | 2026-12-09 | pre-use `f2b1233` + `4d6cba0` (pushed; CI `48199023334` green: job 54 s, Playwright cache hit, 116 Chromium tests, route-tree step passed) | `pnpm verify` 21/21 (Biome 271 files, boundaries 204 files in 10 packages): ui **156** (was 129; shell 15, command 12), platform **277** (was 252; shell 17, media and `_headers` 5, brand registry 3), contracts 753, config 218, core 52, real estate 20, agency 3. `pnpm check:bundle` **10/10 PASS**: Worker 23.18 / 9.01 KiB (unchanged), startup median 15.2–20.9 ms (two runs), client CSS **15.55 KiB** (was 12.36), initial JS **117.77 KiB** (was 67.13), fonts 166.62 KiB, 0 preview code, **0 mock code** (new), CSP hash. `white-label:validate` and `fixtures:validate` valid. Route tree identical across rebuilds. **Negative probes (5, reverted byte for byte):** a nav entry without a route; an unguarded MSW boot (`check:bundle` FAIL, 7 markers); no ring on the command search row; no workspace skip link (first Tab stop became a rail item); an unhashed `tour.mp4` (build fails naming it). **Dev-server route check:** 11 routes, 0 console errors, 0 external requests. **Gate checker** (`ORVIX_PREVIEW=1` build, `127.0.0.1:4517`): 72 page loads (9 routes × 4 viewports × 2 modes) + 16 brand + 2 RTL runs + every interaction, **0 failures** (axe 0 serious/critical, CLS 0, glow ≤ 1, no horizontal scroll, 12 ringed Tab stops per mode); `/media/*` served `immutable` by `vite preview`. Owner signed off on `127.0.0.1`. | PASS |
+| 1.7 Landing page (prerendered) | 2026-12-09 | pre-use `c12f232` + the commit with `Step: 1.7` (both local, not pushed) | `pnpm verify` 21/21 (Biome 288 files, boundaries 221 files in 10 packages; forced run: config **266** (was 218), ui **160** (was 156; 120 in Chromium), platform **293** (was 277), contracts 753, core 52, real estate 20, agency 3). `pnpm check:bundle` **14/14 PASS**: Worker 23.18 / 9.01 KiB (unchanged), startup median 15.3 ms, client CSS 16.50 KiB, initial JS 118.03 KiB, fonts 166.62 KiB, 0 preview or mock code, **landing JS 142.04 KiB** (new, ≤ 250), `/` prerendered (one `<h1>`), 7 route shells `noindex`, SEO files and tags, 1 inline script = CSP hash; `index.html` 8.13 KiB gzip, 11 inline style attributes (4.3 note). `white-label:validate` real estate and **agency**, `fixtures:validate` valid. **Probes:** D1 hydration (prerendered node kept, 0 console errors) and D2 routing (`/app/<unknown>` and `/<unknown>` 404 with the right page) passed. **Negative probes (6, reverted byte for byte):** `window` in landing code (build fails naming `landing-page.tsx:28`); a time-dependent value (React #418); prerender off (`check:bundle` refuses the stale report); a second glow (2 counted); a 9-word agency headline (`white-label:validate agency` exit 1, build fails); a seed title in landing code (`check:bundle` mock FAIL). **Dev-server route check:** 5 routes, 0 console errors (React development build). **Gate checker** (`127.0.0.1:4518`): 8 page loads + 20 interaction runs, **0 failures** (axe 0, CLS 0 incl. hydration, glow 1, no horizontal scroll, 0 external requests, LCP = hero `<h1>`). Owner signed off. |
 
 > Spike-branch SHAs in this table (and the `spikes/*` paths in PLAN 0.6–0.11) resolve only in the local archive bundle `~/orvix-archive/spike-phase0-2026-12-08.bundle`; `spike/phase0` was deleted in 0.12.
 
@@ -425,6 +426,30 @@
     - **Research (2026-12-09):** Cloudflare's SPA mode answers every unmatched path with the root `index.html` (so a prerendered `/` would paint on `/app/*` deep links); `404-page` serves "the nearest `404.html` … with a `404 Not Found` status", and with a Worker plus a compatibility date ≥ 2025-04-01 navigation requests don't invoke the Worker; `auto-trailing-slash` (the default) serves `file.html` at `/file` with 200 (ledger row added before use). TanStack Router documents hydration only for its SSR setup, hence the probe. React's `react-dom/static` `prerender` / `prerenderToNodeStream` wait for Suspense before resolving. Exclusive `<details name>` accordions are supported from Chrome 120, Firefox 130 and Safari 17.2 (not needed: the FAQ allows several open answers).
     - **Execution order (owner):** this bookkeeping and the local pre-use docs commit (not pushed); the D1/D2 probes; build 1.7; full verification (incl. the 6 negative probes and the scripted checker across 390/768/1440/1920, light/dark, reduced motion and RTL); serve the `127.0.0.1:4518` gate (contact sheet + live server) and **pause before committing 1.7**.
 
+
+30. **Step 1.7 gate (owner, 2026-12-09; PLAN 1.7, ADR-0017 "Revision 1.7", ADR-0013, ADR-0001, `docs/security.md`, design-system §11):**
+    - **Signed off** the `127.0.0.1:4518` review (contact sheet with 25 screenshots, the copy, all four widths in light and dark), including the reported implementation choices:
+      - showcase keys live with the vertical (`VerticalConfig.showcase`, 1–3 scenarios, 0–2 listings);
+      - one `virtual:orvix-landing` module;
+      - `pnpm white-label:validate agency`, plus a build that refuses invalid agency copy;
+      - display strings formatted at build time;
+      - no `fetchpriority="high"` on the hero still (the `<h1>` is the LCP element at every width);
+      - dev keeps the SPA fallback;
+      - the build report is tied to its `index.html`;
+      - `router.ssr` set when hydrating;
+      - two load-related test timeouts raised to 30 s.
+    - **Polish before the commit (owner):** no gap between a citation chip and the punctuation after it. The chip keeps inline-start margin only; 0 px measured for all 8 chips. `og.png` recaptured with the same chip.
+    - **Inline style attributes (owner):** the `docs/security.md` note is corrected now; the CSP choice (`style-src-attr 'unsafe-inline'` vs hashed attributes) stays with 4.3.
+    - **Findings that changed code:**
+      - On Node the router takes its server path (`isServer` from export conditions), which needs its own memory-history router, and its scroll-restoration script would have been a second inline script.
+      - The client must mark its router as hydrating (`router.ssr`) so its tree matches the server's.
+      - `ThemeSwitch` read `document` during render.
+      - `Segmented` showed no chosen segment before hydration.
+      - Biome rejects `return void` inside `forEach` callbacks.
+      - The Cloudflare plugin applies `404-page` in dev.
+      - A prerender-less build left a stale report.
+      - `fixtures:validate` didn't run the showcase check.
+    - **Teardown:** the review server (`127.0.0.1:4518`), the probe server and the dev server (5179) were stopped; the ports refuse connections. Production was rebuilt, so `.wrangler/deploy/config.json` points at `dist/worker/wrangler.json` again. `/tmp/orvix-previews/step-1-7/` (build, `review/`, `__review/`) and `/tmp/orvix-1.7/` (checker, probes, logs) are scratch on tmpfs.
 **Decisions** (full list in `PLAN.md` Part A and `docs/adr/`):
 - Hosting is Cloudflare Workers on `*.workers.dev`, with a public GitHub repo. Vercel Hobby was rejected because its terms are non-commercial only (ADR-0007).
 - Real estate is the flagship vertical. Auth is guest sessions plus GitHub OAuth for the owner, with no passwords.
@@ -537,6 +562,15 @@
   - A TanStack `navigate()` that only changes search params scrolls to the top unless `resetScroll: false`.
   - `pgrep -f`/`kill` by a pattern also matched the Bash tool's own shell again (exit 144); use the `[v]ite/bin/vite.js` bracket trick or exact PIDs.
   - In JSX, a Biome suppression for an attribute goes on its own line inside the opening tag, right above the attribute.
+- **Step 1.7 gotchas:**
+  - `vite preview` with the Cloudflare plugin serves whatever `.wrangler/deploy/config.json` points at and ignores `--outDir`. A production `vite build` after a preview build silently swaps what the review server shows. Build the review last, and rebuild production after the review.
+  - Vite 8 refuses a second `vite preview` for the same project (`vite:command-lock`). Stop the review server before serving a probe build.
+  - The Cloudflare plugin's `config` customizer is deep-merged, and arrays are concatenated. Return only the changed field: spreading `assets` duplicated `run_worker_first` and dev refused to start.
+  - A module script delays `DOMContentLoaded`. To inspect prerendered HTML before hydration, navigate with `waitUntil: "commit"` and wait for an element.
+  - Playwright `boundingBox()` is viewport-relative, and a click scrolls the target into view first. Compare document-relative positions (`top + scrollY`).
+  - Importing the same `index.ts` path twice in one test run returns the cached module. Give each CLI case its own folder.
+  - `Intl` `hour: "numeric"` in `en-GB` gives `9:30`, not `09:30`.
+  - Reduced motion clamps loops to a single 1 ms run, so `animationPlayState` still reads `running`. Check `animation-duration` instead.
 - **pnpm `strictDepBuilds` quirk (0.8):** after an install fails on an unreviewed build script, adding `allowBuilds: { pkg: false }` isn't enough. pnpm keeps re-reporting the stale `ignoredBuilds` entry in `node_modules/.modules.yaml`, even with `--force`.
   - A fresh install honours `false` (tested in a scratch workspace).
   - Fix: remove that one stale entry from the generated `.modules.yaml`, then `pnpm install`.
@@ -571,18 +605,24 @@
 
 ## 4. Exact Next Step
 
-**Step 1.7 Landing page is in progress** (plan approved, decision 29). Done so far: the bookkeeping and the local pre-use docs commit (not pushed).
+**Step 1.7 is committed locally (not pushed).** Waiting for the owner to approve `git push` of `c12f232` (pre-use docs) + the 1.7 commit to `origin/main`.
 
-**Next, in order:**
-1. **D1/D2 probes** on an `ORVIX_PREVIEW=1` build under `vite preview`: `react-dom/static` prerender of `/` through Vite and hydration after `router.load()` (0 recoverable errors); static shells + `404-page`: `/`, `/app`, `/app/pipeline`, `/app/pipeline/`, `/app/<unknown>` (workspace 404 inside the shell, HTTP 404), `/<unknown>` (agency 404, HTTP 404), `/api/nope` (JSON problem). If either probe fails, stop and report before building on it.
-2. Build 1.7: agency `copy` + `landing` (schema, tests, `white-label:validate`), the vertical showcase (replay scenarios, featured stills), landing sections, the agency header with section links and the mobile sheet, SSR-safe `ThemeSwitch`, the prerender plugin with route shells, `404.html`, `robots.txt`, `sitemap.xml`, SEO meta, the SVG favicon and the 1200×630 Open Graph image, and the U1 checks in `check:bundle`.
-3. Full verification and the 6 negative probes; the scripted checker; the `127.0.0.1:4518` gate; **pause before committing 1.7**.
+**1.7 push checklist:**
+- Summarize the diff and check results, then ask before `git push`.
+- Watch the CI run:
+  - the platform build now runs the prerender (a nested Vite SSR build plus `react-dom/static`) and writes the route shells;
+  - `check:bundle` has 14 checks, including the landing JS budget and the stale-report guard;
+  - `ui:test` has 120 Chromium tests;
+  - the route-tree drift step must stay clean.
+- The live site isn't redeployed in 1.7. On the next deploy, re-check `404-page`, the shells and `_headers` live (ledger).
+
+**Next step: 1.8 Chat widget, all states** (`PLAN.md` Phase 1), after the push and the owner's go-ahead. Mount the widget in the landing's `#assistant-slot` (lazy, without moving the page) and add the `/__preview/chat/<state>` states.
 
 **For 1.9 (owner, 1.6 gate):** a subtle horizontal-scroll cue on the pipeline board at 1440 px (PLAN 1.9 note).
 
 Carry-overs from 1.4b:
 - ~~1.6 serves `verticals/<key>/media/` at `/media/<key>/`~~ done in 1.6 (immutable caching, hashed names enforced).
-- 1.7: a high-priority hero image; one flagship has no clip. **Changed by D4 (decision 29):** `/` uses self-hosted clip stills only, so no Unsplash `preconnect` on the landing page; the covers keep their `<picture>` rule in the widget and workspace.
+- ~~1.7: a high-priority hero image~~ done in 1.7: `/` uses self-hosted clip stills only (D4, no `preconnect`); the hero `<h1>` is the LCP element at every width, so the still is eager without `fetchpriority="high"` (decision 30). The covers keep their `<picture>` rule in the widget and workspace.
 - 1.8–1.10: a fallback for withdrawn photos.
 - 1.14: a local Unsplash cache for screenshots.
 - 1.15: the heavy covers.

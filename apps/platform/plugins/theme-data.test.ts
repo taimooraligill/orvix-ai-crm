@@ -87,3 +87,41 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
       expect(json.includes(leak), leak).toBe(false);
   });
 });
+
+describe("landing data, virtual:orvix-landing (ADR-0017 'Revision 1.7')", () => {
+  const { landing, favicon } = themeData({ preview: false });
+
+  it("carries the agency copy and each featured vertical's showcase", () => {
+    expect(landing.copy.hero.headline.length).toBeGreaterThan(0);
+    expect(landing.showcase.map((s) => s.key)).toEqual(landing.landing.verticals);
+    expect(landing.metrics).toEqual([]);
+    const [featured] = landing.showcase;
+    expect(featured?.scenarios).toHaveLength(3);
+    expect(
+      featured?.listings.every((l) => l.still.webp.startsWith(`/media/${featured.key}/`)),
+    ).toBe(true);
+  });
+
+  it("ships no lead names, emails or phone numbers, and no hotlinked photo", () => {
+    const json = JSON.stringify(landing);
+    expect(json).not.toMatch(/@[a-z0-9-]+\.[a-z]{2,}/i);
+    expect(json).not.toMatch(/\(\d{3}\) \d{3}-\d{4}/);
+    expect(json).not.toContain("images.unsplash.com");
+    for (const name of ["Elena Vasquez", "Nadia Brooks", "Tyler Nguyen"])
+      expect(json).not.toContain(name);
+  });
+
+  it("formats display strings at build time", () => {
+    const listing = landing.showcase[0]?.listings[0];
+    expect(listing?.priceLabel).toMatch(/^\$[\d,]+/);
+    expect(listing?.factLabels.length).toBeGreaterThan(0);
+    const booked = landing.showcase[0]?.scenarios.flatMap((s) => s.messages).find((m) => m.booking);
+    expect(booked?.booking?.timeLabel).toMatch(/\d:\d{2}/);
+  });
+
+  it("builds the favicon from the agency tile with no CSS variables", () => {
+    expect(favicon).toMatch(/^<svg /);
+    expect(favicon).not.toContain("var(");
+    expect(favicon).not.toContain("aria-hidden");
+  });
+});

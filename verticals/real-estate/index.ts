@@ -6,6 +6,7 @@ import { catalog } from "./catalog";
 import { copy } from "./copy";
 import { qualification } from "./qualification";
 import { services } from "./services";
+import { showcase } from "./showcase";
 import { pipeline, terminology } from "./terminology";
 
 /**
@@ -32,4 +33,5 @@ export default defineVertical({
     bookingsFile: "seed/bookings.json",
   },
   evals: { casesFile: "evals/cases.yaml" },
+  showcase,
 });

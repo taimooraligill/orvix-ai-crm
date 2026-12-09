@@ -10,11 +10,13 @@ import {
   AgencyConfigSchema,
   type Brand,
   copyEntries,
+  landingEntries,
   type VerticalConfig,
   VerticalConfigSchema,
 } from "./schema";
 import { materializeSeed } from "./seed";
 import { CatalogFixtureFile, type SeedSource } from "./seed-files";
+import { showcaseProblems } from "./showcase";
 import { svgProblems } from "./svg";
 import { copyVoiceWarnings, countGraphemes } from "./text";
 
@@ -85,10 +87,14 @@ export async function validateVertical(dir: string, loaded?: unknown): Promise<V
   return report;
 }
 
-/** Validate the agency folder: package name, schema, logo SVGs and the brand contrast gate. */
+/**
+ * Validate the agency folder: package name, schema, logo SVGs, the brand contrast gate, the featured
+ * verticals (each must be a folder in `verticalsDir`) and copy voice warnings.
+ */
 export async function validateAgency(
   dir: string = AGENCY_DIR,
   loaded?: unknown,
+  verticalsDir: string = path.join(path.dirname(dir), "verticals"),
 ): Promise<ValidationReport> {
   const report: ValidationReport = { target: "agency", errors: [], warnings: [] };
   await checkPackageName(dir, "@orvix-ai-crm/agency", report);
@@ -100,8 +106,24 @@ export async function validateAgency(
     report.errors.push(...formatIssues(parsed.error));
     return report;
   }
-  await checkBrandFiles(dir, parsed.data.brand, report);
-  report.errors.push(...brandContrastProblems(parsed.data.brand.tokens));
+  const agency = parsed.data;
+  await checkBrandFiles(dir, agency.brand, report);
+  report.errors.push(...brandContrastProblems(agency.brand.tokens));
+  const verticals = await listVerticals(verticalsDir);
+  agency.landing.verticals.forEach((key, i) => {
+    if (!verticals.includes(key)) {
+      report.errors.push(`landing.verticals[${i}]: no vertical "${key}" in verticals/`);
+    }
+  });
+  const voice = [
+    ...copyEntries(agency.copy).map((e) => ({ path: ["copy", ...e.path], text: e.text })),
+    ...landingEntries(agency.landing).map((e) => ({ path: ["landing", ...e.path], text: e.text })),
+  ];
+  for (const entry of voice) {
+    for (const warning of copyVoiceWarnings(entry.text)) {
+      report.warnings.push(`${formatPath(entry.path)}: ${warning}`);
+    }
+  }
   return report;
 }
 
@@ -315,6 +337,7 @@ export async function checkSeed(
       report.errors.push(anchor.label === "now" ? error : `${error} [at ${anchor.label}]`);
     }
   }
+  if (seen.size === 0) report.errors.push(...showcaseProblems(config, source));
   const catalogFile = CatalogFixtureFile.safeParse(source.catalog);
   if (catalogFile.success) {
     const avatars = config.booking.resources.flatMap((r) => r.avatar ?? []);

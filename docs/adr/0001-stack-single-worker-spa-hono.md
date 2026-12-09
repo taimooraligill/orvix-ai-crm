@@ -32,6 +32,7 @@ Use React 19 + Vite + TanStack Router as an SPA, with a prerendered landing page
 - **HTML fallback:** `assets.not_found_handling` moves from `single-page-application` to **`404-page`**. The SPA fallback answers every unmatched path with the root `index.html`, which from 1.7 holds the prerendered landing page, so deep links into `/app/*` would paint it first.
 - The build writes the un-prerendered SPA shell (with `noindex`) once per static route (`app.html`, `app/<page>.html`) and as `404.html`. Unknown paths get the nearest `404.html` with HTTP 404, and the client renders the right 404 page. `run_worker_first: ["/api/*"]` is unchanged.
 - HTML is still served by Static Assets with no Worker invocation (navigation requests skip the Worker since the 2025-04-01 compatibility date). If the 1.7 probe fails, the fallback is a Worker-served shell for unmatched navigations.
+- **Verified in 1.7 (2026-12-09, `vite preview` on workerd):** `/` 200 (prerendered); `/app`, `/app/pipeline` 200 (shells); trailing-slash and `.html` forms 307 to the clean path; `/app/<unknown>` and `/<unknown>` 404 with the shell; `/api/nope` 404 JSON problem even with navigation headers. Dev (`vite`) keeps the SPA fallback through the plugin's `config` option, since no shells exist there. Re-check live on the next deploy.
 
 ## Alternatives considered
 | Option | Why not |

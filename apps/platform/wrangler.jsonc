@@ -8,8 +8,9 @@
   // No compatibility_flags needed: dates >= 2026-08-04 enable nodejs_compat (+ v2) by default.
   // Verified in step 0.7 with postgres.js over Hyperdrive (ADR-0002).
   "assets": {
-    // Unknown non-API paths serve index.html (client-side routing).
-    "not_found_handling": "single-page-application",
+    // Unknown paths get the nearest 404.html (the SPA shell) with HTTP 404; each static route has
+    // its own shell file and /index.html is the prerendered landing page (ADR-0017 "Revision 1.7").
+    "not_found_handling": "404-page",
     // /api/* always reaches the Hono Worker first (incl. future /api/auth/* OAuth callbacks).
     "run_worker_first": ["/api/*"]
   },

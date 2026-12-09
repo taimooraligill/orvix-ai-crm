@@ -1,13 +1,21 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { isVerticalKey, listVerticals, VERTICALS_DIR, validateVertical } from "./load";
+import {
+  isVerticalKey,
+  listVerticals,
+  VERTICALS_DIR,
+  validateAgency,
+  validateVertical,
+} from "./load";
 
 /**
- * `pnpm white-label:validate <key>` (PLAN 1.2, ADR-0013).
+ * `pnpm white-label:validate <key>` (PLAN 1.2, ADR-0013); `agency` validates the agency folder (its
+ * landing copy and featured verticals, 1.7), which sits next to `verticals/`.
  * Exit codes: 0 valid (warnings allowed), 1 invalid config, 2 usage error.
  */
 
-export const USAGE = "Usage: pnpm white-label:validate <vertical-key>   (for example: real-estate)";
+export const USAGE =
+  "Usage: pnpm white-label:validate <vertical-key | agency>   (for example: real-estate)";
 
 export interface CliIO {
   out: (line: string) => void;
@@ -31,12 +39,19 @@ export async function run(
     return 2;
   }
   const available = await listVerticals(verticalsDir);
-  if (!available.includes(key)) {
+  if (key !== "agency" && !available.includes(key)) {
     io.err(`No vertical "${key}" in verticals/. Available: ${available.join(", ") || "(none)"}`);
     return 2;
   }
 
-  const report = await validateVertical(path.join(verticalsDir, key));
+  const report =
+    key === "agency"
+      ? await validateAgency(
+          path.join(path.dirname(verticalsDir), "agency"),
+          undefined,
+          verticalsDir,
+        )
+      : await validateVertical(path.join(verticalsDir, key));
   for (const warning of report.warnings) io.out(`  warning  ${warning}`);
   if (report.errors.length > 0) {
     for (const error of report.errors) io.err(`  error    ${error}`);

@@ -2,6 +2,7 @@ import "@orvix-ai-crm/ui/styles/fonts-compare.css";
 import "./preview.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { OgPage } from "./og-page";
 import { PrimitivesPage } from "./primitives-page";
 import { TokensPage } from "./tokens-page";
 
@@ -12,6 +13,7 @@ const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = 
     title: "Primitives and craft layer (1.5b)",
     render: () => <PrimitivesPage />,
   },
+  "/__preview/og": { title: "Open Graph image, 1200×630 (1.7)", render: () => <OgPage /> },
 };
 
 function PreviewIndex() {

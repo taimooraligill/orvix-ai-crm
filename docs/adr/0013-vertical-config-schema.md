@@ -104,9 +104,10 @@
     - `verticals`: the featured demo verticals in display order (1–6 slugs; one today, the switcher in 4.6).
   - Every string goes through the same copy rules (graphemes, `Intl.Segmenter` words, NFC, no emoji or bidi controls, hype-word warnings). The validator checks that each featured vertical exists.
 - **`VerticalConfig.showcase` (new; the vertical owns and validates its own seed):**
-  - `scenarios`: exactly 3, each with a chip `label` (≤ 24 characters, ≤ 3 words), the key of a seed lead whose replay conversation it shows, and how many of its opening messages to show (2–4);
-  - `listings`: 1–2 featured, active listing keys whose walkthrough clip supplies a self-hosted still (D4: no hotlinked photo on the landing page).
-  - `white-label:validate` and `fixtures:validate` check that the keys exist, the conversation is long enough, and each listing has a clip poster.
+  - `scenarios`: 1–3 (owner-approved at the 1.7 gate; real estate uses 3), each with a chip `label` (≤ 24 characters, ≤ 3 words), the key of a seed lead whose replay conversation it shows, and how many of its opening messages to show (2–4); labels and leads are unique;
+  - `listings`: 0–2 active listing keys whose walkthrough clip supplies a self-hosted still (D4: no hotlinked photo on the landing page; a vertical without clips shows none; real estate uses 2).
+  - `white-label:validate` and `fixtures:validate` check that the keys exist, the conversation is long enough and opens with the visitor, a shown booking has its booking fixture, and each listing is active with a clip poster under `/media/<key>/`.
+- **Agency validation (1.7):** `pnpm white-label:validate agency` validates the agency folder (schema, logo files, contrast gate, featured verticals that exist, copy voice warnings), and the build refuses an agency config that fails the schema, like the brand contrast gate.
 - **Why the scenarios live with the vertical:** the vertical's validator already loads and checks its seed, and each vertical brings its own scenarios to the 4.6 switcher. The agency only chooses which verticals to feature.
 
 ## Alternatives considered
@@ -141,6 +142,7 @@
   - Per-tenant full-text-search language for non-English verticals in 2.1 (`chunks.tsv` hard-codes `'english'`).
 
 ## Verification
+- **Step 1.7 (2026-12-09): PASS.** Config **266 passed** (was 218): 32 new rejection rows (22 agency, 10 showcase), the agency type and invalid-locale tests, `buildShowcase` (projection with renumbered citations, card facts and stills; no lead name, email or phone in the output; the booked card; each seed error), the agency validator (featured verticals, voice warnings) and CLI path (exit 0 / 1). `pnpm white-label:validate real-estate`, `pnpm white-label:validate agency` and `pnpm fixtures:validate` valid; a listing without a clip in the showcase fails both seed validators; a 9-word agency headline fails the CLI (exit 1) and the build.
 - **Step 1.4a (2026-12-08): PASS.** Config **187 passed** (was 151): the seed builder (33 tests, incl. a 300-run property over any "now" from 2026 to 2028), fixture-file loading, anchor-labelled errors and the `fixtures:validate` CLI (exit 0 / 1 / 2). Real estate **12 passed** (docs state the configured hours, lead time, horizon, service lengths, holidays and agents; listings sit in real ZIPs with consistent neighborhoods and calibrated prices). `pnpm white-label:validate real-estate` → valid, 0 warnings.
 
 - **Step 1.2 (2026-12-08): PASS.**

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validAgency } from "./__fixtures__/agency";
 import { validSeedFiles } from "./__fixtures__/seed";
 import { validVertical } from "./__fixtures__/vertical";
 import { run as runFixtures } from "./fixtures-cli";
@@ -159,7 +160,7 @@ describe("validateVertical", () => {
 });
 
 describe("validateAgency", () => {
-  it("validates brand-only config and its logo files", async () => {
+  async function writeAgency(): Promise<string> {
     const dir = path.join(root, "agency");
     await mkdir(path.join(dir, "assets"), { recursive: true });
     await writeFile(path.join(dir, "assets/mark.svg"), MARK);
@@ -167,15 +168,43 @@ describe("validateAgency", () => {
       path.join(dir, "package.json"),
       JSON.stringify({ name: "@orvix-ai-crm/agency" }),
     );
-    const brand = validVertical().brand;
-    expect(await validateAgency(dir, { locale: "en-US", brand })).toEqual({
+    return dir;
+  }
+
+  it("validates the config, its logo files and the featured verticals", async () => {
+    const dir = await writeAgency();
+    await writeVertical("demo-shop");
+    expect(await validateAgency(dir, validAgency())).toEqual({
       target: "agency",
       errors: [],
       warnings: [],
     });
-    expect((await validateAgency(dir, { locale: "en-US", brand, copy: {} })).errors).toEqual([
-      '(root): Unrecognized key: "copy"',
+    expect((await validateAgency(dir, { ...validAgency(), currency: "USD" })).errors).toEqual([
+      '(root): Unrecognized key: "currency"',
     ]);
+  });
+
+  it("requires every featured vertical to exist", async () => {
+    const dir = await writeAgency();
+    const config = validAgency();
+    config.landing.verticals = ["demo-shop", "no-such-shop"];
+    expect((await validateAgency(dir, config)).errors).toEqual([
+      'landing.verticals[1]: no vertical "no-such-shop" in verticals/',
+    ]);
+  });
+
+  it("turns voice problems in copy and landing into warnings", async () => {
+    const dir = await writeAgency();
+    await writeVertical("demo-shop");
+    const config = validAgency();
+    config.landing.steps[0] = { title: "A customer asks!", body: "A seamless start." };
+    expect(await validateAgency(dir, config)).toMatchObject({
+      errors: [],
+      warnings: [
+        "landing.steps[0].title: exclamation mark (voice: calm, plain)",
+        "landing.steps[0].body: hype word: seamless",
+      ],
+    });
   });
 });
 
@@ -203,6 +232,37 @@ describe("white-label:validate CLI", () => {
     ]);
   });
 
+  it("validates the agency folder next to verticals/ (1.7)", async () => {
+    // Each case gets its own folder: a module path is imported once per test run.
+    async function writeAgencyRoot(name: string, config: unknown): Promise<string> {
+      const base = path.join(root, name);
+      const dir = path.join(base, "agency");
+      await mkdir(path.join(dir, "assets"), { recursive: true });
+      await mkdir(path.join(base, "verticals", "demo-shop"), { recursive: true });
+      await writeFile(path.join(dir, "assets/mark.svg"), MARK);
+      await writeFile(
+        path.join(dir, "package.json"),
+        JSON.stringify({ name: "@orvix-ai-crm/agency" }),
+      );
+      await writeFile(path.join(dir, "index.ts"), `export default ${JSON.stringify(config)};\n`);
+      return path.join(base, "verticals");
+    }
+    const good = capture();
+    expect(
+      await run(["agency"], await writeAgencyRoot("cli-agency-good", validAgency()), good.io),
+    ).toBe(0);
+    expect(good.lines).toEqual(["✔ agency: valid (0 warning(s))"]);
+
+    const config = validAgency();
+    config.copy.hero.headline = "one two three four five six seven eight nine";
+    const bad = capture();
+    expect(await run(["agency"], await writeAgencyRoot("cli-agency-bad", config), bad.io)).toBe(1);
+    expect(bad.lines).toEqual([
+      "  error    copy.hero.headline: must be at most 8 words (has 9)",
+      "✖ agency: 1 error(s), 0 warning(s)",
+    ]);
+  });
+
   it.each([
     ["no argument", []],
     ["two arguments", ["a", "b"]],
@@ -222,7 +282,8 @@ describe("white-label:validate CLI", () => {
     expect(keys).not.toContain("Not A Key");
   });
 
-  it("sets the process exit code when run as a program", () => {
+  // Spawns tsx (about 1 s alone); 6 s once under a forced 21-task turbo run on 4 cores (1.7).
+  it("sets the process exit code when run as a program", { timeout: 30_000 }, () => {
     const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     const tsx = path.join(packageDir, "node_modules/.bin/tsx");
     const result = spawnSync(tsx, ["src/validate-cli.ts", "../.."], {

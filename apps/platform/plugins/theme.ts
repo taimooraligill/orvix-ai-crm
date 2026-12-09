@@ -6,7 +6,8 @@ import type { Plugin } from "vite";
 import type { ThemeData } from "./theme-data.ts";
 
 /**
- * `virtual:orvix-theme.css`, `virtual:orvix-font-report`, `virtual:orvix-brands` (ADR-0017 U5) and
+ * `virtual:orvix-theme.css`, `virtual:orvix-font-report`, `virtual:orvix-brands` (ADR-0017 U5),
+ * `virtual:orvix-landing` (ADR-0017 "Revision 1.7") and
  * the HTML shell's appearance
  * (ADR-0012 revision 1.5, ADR-0016). The data comes from `theme-data.ts`, run through tsx: Vite 8's
  * config loader leaves workspace packages external, and Node 22 can't load their TypeScript. The
@@ -16,6 +17,7 @@ import type { ThemeData } from "./theme-data.ts";
 const THEME_ID = "virtual:orvix-theme.css";
 const FONT_REPORT_ID = "virtual:orvix-font-report";
 const BRANDS_ID = "virtual:orvix-brands";
+const LANDING_ID = "virtual:orvix-landing";
 const resolved = (id: string) => `\0${id}`;
 
 export function loadThemeData(preview: boolean): ThemeData {
@@ -32,12 +34,14 @@ export function loadThemeData(preview: boolean): ThemeData {
   return JSON.parse(res.stdout) as ThemeData;
 }
 
-export function orvixTheme({ preview }: { preview: boolean }): Plugin {
-  const data = loadThemeData(preview);
+/** The virtual modules alone: also used by the build-time prerender (`prerender.ts`). */
+export function themeModules(data: ThemeData): Plugin {
   return {
-    name: "orvix:theme",
+    name: "orvix:theme-modules",
     resolveId(id) {
-      if (id === THEME_ID || id === FONT_REPORT_ID || id === BRANDS_ID) return resolved(id);
+      if (id === THEME_ID || id === FONT_REPORT_ID || id === BRANDS_ID || id === LANDING_ID) {
+        return resolved(id);
+      }
       return undefined;
     },
     load(id) {
@@ -45,8 +49,18 @@ export function orvixTheme({ preview }: { preview: boolean }): Plugin {
       if (id === resolved(FONT_REPORT_ID))
         return `export default ${JSON.stringify(data.fontReport)};`;
       if (id === resolved(BRANDS_ID)) return `export default ${JSON.stringify(data.brands)};`;
+      if (id === resolved(LANDING_ID)) return `export default ${JSON.stringify(data.landing)};`;
       return undefined;
     },
+  };
+}
+
+export function orvixTheme({ data }: { data: ThemeData }): Plugin {
+  const modules = themeModules(data);
+  return {
+    name: "orvix:theme",
+    resolveId: modules.resolveId,
+    load: modules.load,
     transformIndexHtml: {
       order: "post",
       handler(html, ctx) {
@@ -91,6 +105,11 @@ export function orvixTheme({ preview }: { preview: boolean }): Plugin {
               attrs: { name: "theme-color", content: data.themeColor },
               injectTo: "head",
             },
+            {
+              tag: "link",
+              attrs: { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+              injectTo: "head",
+            },
             ...preloads,
           ],
         };
@@ -98,6 +117,7 @@ export function orvixTheme({ preview }: { preview: boolean }): Plugin {
     },
     generateBundle() {
       if (this.environment.name !== "client") return;
+      this.emitFile({ type: "asset", fileName: "favicon.svg", source: data.favicon });
       for (const licence of data.licences) {
         this.emitFile({ type: "asset", fileName: licence.fileName, source: licence.source });
       }

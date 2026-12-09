@@ -3,7 +3,14 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import agency from "@orvix-ai-crm/agency";
-import { type Brand, localeDirection, type VerticalConfig } from "@orvix-ai-crm/config";
+import {
+  AgencyConfigSchema,
+  type Brand,
+  buildShowcase,
+  localeDirection,
+  type VerticalConfig,
+} from "@orvix-ai-crm/config";
+import { formatIssues, VERTICALS_DIR } from "@orvix-ai-crm/config/node";
 import { describeCheck, generateBrandTheme, PRESETS } from "@orvix-ai-crm/core";
 import {
   APPEARANCE_DEFAULTS,
@@ -16,6 +23,8 @@ import {
   themeCss,
 } from "@orvix-ai-crm/ui/build";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
+import { factLabel, priceLabel, timeLabel } from "../src/client/landing/format.ts";
+import type { LandingData, LandingShowcase } from "../src/client/landing/types.ts";
 import type { OrvixBrand } from "../src/client/shell/brand-types.ts";
 
 /**
@@ -34,7 +43,7 @@ export interface ThemedBrand {
   readonly packageName: string;
   readonly locale: string;
   /** Verticals only. */
-  readonly vertical?: Pick<VerticalConfig, "terminology" | "pipeline">;
+  readonly vertical?: VerticalConfig;
 }
 
 export const THEMED_BRANDS: readonly ThemedBrand[] = [
@@ -65,6 +74,73 @@ export interface ThemeData {
   fontReport: Record<string, number>;
   /** `virtual:orvix-brands` (ADR-0017 U5). */
   brands: OrvixBrand[];
+  /** `virtual:orvix-landing` (ADR-0017 "Revision 1.7"). */
+  landing: LandingData;
+  /** `/favicon.svg`: the agency's tile with its light-mode colours filled in (no CSS variables). */
+  favicon: string;
+}
+
+/** The brand tile as a standalone SVG: `var(--primary)` and friends become the generated hex. */
+export function faviconSvg(tile: string, tokens: Record<string, string>): string {
+  const svg = tile
+    .replace(/\s*aria-hidden="true"/, "")
+    .replace(/var\((--[a-z0-9-]+)\)/g, (match, name: string) => {
+      const value = tokens[name];
+      if (value === undefined)
+        throw new Error(`favicon: the tile uses ${match}, which isn't a token`);
+      return value;
+    });
+  if (svg.includes("var(")) throw new Error("favicon: unresolved CSS variable in the tile");
+  return `${svg}\n`;
+}
+
+/**
+ * The landing page's data: the agency's copy and each featured vertical's showcase, checked
+ * against its seed (the build fails naming the problem, like `white-label:validate`).
+ */
+export function landingData(brands: readonly ThemedBrand[], year: number): LandingData {
+  // The build refuses landing copy that breaks the agency schema (limits, voice-free rules, slugs),
+  // like the brand contrast gate; `pnpm white-label:validate agency` reports the same problems.
+  const parsed = AgencyConfigSchema.safeParse(agency);
+  if (!parsed.success) {
+    throw new Error(`agency/ is invalid (ADR-0013):\n  ${formatIssues(parsed.error).join("\n  ")}`);
+  }
+  const showcase = agency.landing.verticals.map((key) => {
+    const vertical = brands.find((b) => b.key === key)?.vertical;
+    if (vertical === undefined) {
+      throw new Error(`landing.verticals: "${key}" is not a themed vertical (theme-data.ts)`);
+    }
+    const dir = path.join(VERTICALS_DIR, key);
+    const json = (file: string) =>
+      JSON.parse(readFileSync(path.join(dir, file), "utf8")) as unknown;
+    const result = buildShowcase(vertical, {
+      catalog: json(vertical.seed.catalogFile),
+      leads: json(vertical.seed.leadsFile),
+      bookings: json(vertical.seed.bookingsFile),
+      docs: [],
+    });
+    if (!result.ok) throw new Error(`verticals/${key}: ${result.errors.join("; ")}`);
+    const { locale, currency } = result.view;
+    const view: LandingShowcase = {
+      ...result.view,
+      name: vertical.brand.name,
+      scenarios: result.view.scenarios.map((scenario) => ({
+        ...scenario,
+        messages: scenario.messages.map(({ booking, ...message }) =>
+          booking
+            ? { ...message, booking: { ...booking, timeLabel: timeLabel(booking.time, locale) } }
+            : message,
+        ),
+      })),
+      listings: result.view.listings.map((listing) => ({
+        ...listing,
+        priceLabel: priceLabel(listing.price, listing.priceInterval, locale, currency),
+        factLabels: listing.facts.map((fact) => factLabel(fact, locale)),
+      })),
+    };
+    return view;
+  });
+  return { copy: agency.copy, landing: agency.landing, showcase, metrics: [], buildYear: year };
 }
 
 /** The shell's view of each brand: names, logo SVGs, direction and vocabulary, nothing else. */
@@ -167,6 +243,11 @@ export function themeData({ preview }: { preview: boolean }): ThemeData {
     })),
     fontReport: preview ? fontReport() : {},
     brands: brandRegistry(THEMED_BRANDS),
+    landing: landingData(THEMED_BRANDS, new Date().getUTCFullYear()),
+    favicon: faviconSvg(
+      brandRegistry(THEMED_BRANDS).find((b) => b.key === "agency")?.logo.tile ?? "",
+      agencyTheme.theme.light as Record<string, string>,
+    ),
   };
 }
 

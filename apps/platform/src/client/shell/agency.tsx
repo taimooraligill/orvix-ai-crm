@@ -1,34 +1,123 @@
 import registry from "virtual:orvix-brands";
+import landing from "virtual:orvix-landing";
 import { AmbientLight, buttonVariants, Logo, SkipLink, ThemeSwitch } from "@orvix-ai-crm/ui";
 import { Link } from "@tanstack/react-router";
-import ArrowRight from "lucide-react/icons/arrow-right";
-import type { ReactNode } from "react";
+import Menu from "lucide-react/icons/menu";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { NAV_SECTIONS, revealSection, SECTION_IDS } from "../landing/anchors";
 import { agencyBrand } from "./brands";
-import { useDocumentTitle } from "./hooks";
 
 /**
- * The agency layout (design-system §3, ADR-0017 §4): Orvix chrome on the page-level `agency`
- * scope. A top bar (logo, theme switch, "Open the demo"), the main region and a footer. The landing
- * page (1.7) fills it and gains section links; its mobile menu arrives with them.
+ * The agency layout (design-system §3, ADR-0017 §4 and "Revision 1.7"): Orvix chrome on the
+ * page-level `agency` scope. A floating glass top bar with the landing's section links (from
+ * 1024 px), the theme switch and "Open the demo"; below 1024 px a menu button opens an end-side
+ * sheet (1.6 gate deviation 1), loaded on first use. The main region and a footer follow.
  */
+
+const AgencyMenu = lazy(() => import("./agency-menu"));
+const prefetchMenu = () => void import("./agency-menu");
+
+const navLink =
+  "inline-flex min-h-9 items-center rounded-capsule px-3 font-[560] text-muted-foreground text-ui no-underline transition-colors duration-(--d1) ease-standard hover:bg-neutral-3 hover:text-foreground";
+
+export function SectionLink({
+  section,
+  className,
+  onNavigate,
+  children,
+}: {
+  section: (typeof NAV_SECTIONS)[number];
+  className?: string;
+  onNavigate?: () => void;
+  children: ReactNode;
+}) {
+  const id = SECTION_IDS[section];
+  return (
+    <Link
+      to="/"
+      hash={id}
+      hashScrollIntoView={false}
+      resetScroll={false}
+      className={className}
+      onClick={() => {
+        onNavigate?.();
+        revealSection(id);
+      }}
+    >
+      {children}
+    </Link>
+  );
+}
 
 export function AgencyLayout({ children }: { children: ReactNode }) {
   const agency = agencyBrand(registry);
+  const { sections } = landing.landing;
+  const [menu, setMenu] = useState(false);
+  const [menuLoaded, setMenuLoaded] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // Preview builds only (the RTL sanity check, like the workspace's `?dir=rtl`): applied to <html>
+  // after hydration, so the prerendered markup and the first client render still agree.
+  useEffect(() => {
+    if (__ORVIX_PREVIEW__ && new URLSearchParams(location.search).get("dir") === "rtl") {
+      document.documentElement.dir = "rtl";
+    }
+  }, []);
   return (
     <div className="relative isolate flex min-h-dvh flex-col">
       <AmbientLight aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />
       <SkipLink />
-      <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 md:px-6">
-        <Link to="/" className="shrink-0 whitespace-nowrap rounded-control py-1">
-          <Logo brand={agency.logo} size={24} />
-        </Link>
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <ThemeSwitch />
-          <Link to="/app/pipeline" className={buttonVariants({ variant: "smoked", size: "sm" })}>
-            Open the demo
+      <header className="sticky top-0 z-40 px-3 pt-3">
+        <div className="glass mx-auto flex w-full max-w-6xl items-center gap-3 rounded-panel py-2 ps-4 pe-2 shadow-float sm:ps-5">
+          <Link to="/" className="shrink-0 whitespace-nowrap rounded-control py-1">
+            <Logo brand={agency.logo} size={24} />
           </Link>
+          <nav aria-label="Sections" className="ms-4 hidden flex-1 lg:block">
+            <ul className="flex items-center gap-0.5">
+              {NAV_SECTIONS.map((key) => (
+                <li key={key}>
+                  <SectionLink section={key} className={navLink}>
+                    {sections[key].label}
+                  </SectionLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="ms-auto flex items-center gap-2 sm:gap-2.5">
+            <ThemeSwitch className="hidden sm:inline-flex" />
+            <Link
+              to="/app/pipeline"
+              className={buttonVariants({
+                variant: "smoked",
+                size: "sm",
+                className: "max-sm:hidden",
+              })}
+            >
+              {landing.copy.hero.primaryAction}
+            </Link>
+            <button
+              ref={menuButton}
+              type="button"
+              aria-label="Open menu"
+              aria-haspopup="dialog"
+              aria-expanded={menu}
+              onPointerEnter={prefetchMenu}
+              onFocus={prefetchMenu}
+              onClick={() => {
+                setMenuLoaded(true);
+                setMenu(true);
+              }}
+              className={buttonVariants({ variant: "ghost", size: "icon", className: "lg:hidden" })}
+            >
+              <Menu aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </header>
+      {menuLoaded ? (
+        <Suspense fallback={null}>
+          <AgencyMenu open={menu} onOpenChange={setMenu} returnFocus={menuButton} />
+        </Suspense>
+      ) : null}
       <main
         id="main"
         tabIndex={-1}
@@ -37,38 +126,13 @@ export function AgencyLayout({ children }: { children: ReactNode }) {
       >
         {children}
       </main>
-      <footer className="mx-auto w-full max-w-6xl px-4 py-8 text-caption text-muted-foreground md:px-6">
-        © {new Date().getFullYear()} {agency.name}. Every name, listing and booking in the demo is
-        fictional.
+      <footer className="mx-auto mt-8 grid w-full max-w-6xl gap-3 border-border border-t px-4 py-8 text-caption text-muted-foreground md:flex md:items-center md:justify-between md:px-6">
+        <Logo brand={agency.logo} size={20} />
+        <p>
+          © {landing.buildYear} {agency.name}. Every name, listing and booking in the demo is
+          fictional.
+        </p>
       </footer>
     </div>
-  );
-}
-
-/** `/` until the landing page (1.7, prerendered) replaces it. */
-export function LandingPlaceholder() {
-  const agency = agencyBrand(registry);
-  useDocumentTitle(agency.name);
-  return (
-    <AgencyLayout>
-      <section className="grid min-h-[62dvh] content-center gap-6 py-12">
-        <h1 tabIndex={-1} className="display max-w-[16ch] text-hero text-foreground outline-none">
-          {agency.name}
-        </h1>
-        <p className="max-w-[52ch] text-lede text-muted-foreground">
-          An AI booking assistant and CRM, demonstrated on a fictional client with sample data.
-        </p>
-        <div>
-          <Link
-            to="/app/pipeline"
-            data-glow=""
-            className={buttonVariants({ variant: "primary", size: "lg" })}
-          >
-            Open the demo
-            <ArrowRight aria-hidden="true" className="rtl:-scale-x-100" />
-          </Link>
-        </div>
-      </section>
-    </AgencyLayout>
   );
 }

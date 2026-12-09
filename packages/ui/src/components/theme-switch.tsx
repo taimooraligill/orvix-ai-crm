@@ -1,5 +1,5 @@
 import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { resolvedMode, setAppearance } from "../appearance/appearance";
 import { cn } from "../lib/cn";
 
@@ -17,18 +17,32 @@ export interface ThemeSwitchProps {
   className?: string;
 }
 
-/** The painted mode; flips optimistically on input (the View Transition applies it a frame later). */
-function usePaintedDark(): [boolean, (dark: boolean) => void] {
-  const [dark, setDark] = useState(() => resolvedMode() === "dark");
+function subscribePaintedMode(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-mode"] });
+  return () => observer.disconnect();
+}
+
+const paintedDark = () => resolvedMode() === "dark";
+/** The HTML default (design-system §13: Dark) is what a prerendered page carries. */
+const serverDark = () => true;
+
+/**
+ * The painted mode (`<html data-mode>`), safe to prerender and hydrate (ADR-0017 "Revision 1.7"):
+ * the server snapshot is the HTML default, and the client snapshot follows the attribute. A switch
+ * by the user shows at once (`pending`) while the View Transition applies the mode a frame later.
+ */
+function usePaintedDark(): {
+  dark: boolean;
+  pending: boolean | null;
+  flip: (dark: boolean) => void;
+} {
+  const painted = useSyncExternalStore(subscribePaintedMode, paintedDark, serverDark);
+  const [pending, setPending] = useState<boolean | null>(null);
   useEffect(() => {
-    const observer = new MutationObserver(() => setDark(resolvedMode() === "dark"));
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-mode"],
-    });
-    return () => observer.disconnect();
-  }, []);
-  return [dark, setDark];
+    if (pending !== null && pending === painted) setPending(null);
+  }, [pending, painted]);
+  return { dark: pending ?? painted, pending, flip: setPending };
 }
 
 export function ThemeSwitch({
@@ -37,8 +51,9 @@ export function ThemeSwitch({
   onCheckedChange,
   className,
 }: ThemeSwitchProps) {
-  const [paintedDark, setPaintedDark] = usePaintedDark();
-  const dark = checked ?? paintedDark;
+  const painted = usePaintedDark();
+  const followsMode = checked === undefined;
+  const dark = checked ?? painted.dark;
   return (
     <SwitchPrimitive.Root
       data-slot="theme-switch"
@@ -46,9 +61,16 @@ export function ThemeSwitch({
       checked={dark}
       onCheckedChange={(next) => {
         if (onCheckedChange) return onCheckedChange(next);
-        setPaintedDark(next);
+        painted.flip(next);
         setAppearance({ mode: next ? "dark" : "light" });
       }}
+      // Uncontrolled, the look follows `<html data-mode>` (set by the head script before the first
+      // paint), so a prerendered switch is right before hydration; `data-pending` shows a switch in
+      // flight. Controlled switches use `data-checked` (components.css).
+      data-follow-mode={followsMode ? "" : undefined}
+      data-pending={
+        followsMode && painted.pending !== null ? (painted.pending ? "dark" : "light") : undefined
+      }
       className={cn("theme-switch hit-area pointer-coarse:my-[7px]", className)}
     >
       <span aria-hidden="true" className="theme-switch-stars" />

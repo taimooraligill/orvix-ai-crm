@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { APPEARANCE_STORAGE_KEY } from "../appearance/preferences";
@@ -225,6 +226,78 @@ describe("Solar / Lunar theme switch", () => {
       2,
     );
     expect(style(knob).transitionTimingFunction).toMatch(/^linear\(0 0%, 0\.066 /);
+  });
+});
+
+describe("prerendered markup before hydration (ADR-0017 'Revision 1.7')", () => {
+  /** Server markup in the page, as a prerendered document has it (no React attached). */
+  function serverRender(markup: string): HTMLElement {
+    const host = document.createElement("div");
+    host.innerHTML = markup;
+    document.body.append(host);
+    return host;
+  }
+  const knobAtEnd = (sw: Element) => {
+    const s = sw.getBoundingClientRect();
+    const k = (sw.querySelector(".theme-switch-knob") as Element).getBoundingClientRect();
+    return near(s.right - k.right, 4, 1.5);
+  };
+
+  it("an uncontrolled theme switch follows <html data-mode>, whatever the server assumed", async () => {
+    const host = serverRender(renderToString(<ThemeSwitch />));
+    const sw = host.querySelector('[role="switch"]') as HTMLElement;
+    // The server snapshot is the HTML default (dark), so the markup says checked.
+    expect(sw.hasAttribute("data-checked")).toBe(true);
+    expect(sw.hasAttribute("data-follow-mode")).toBe(true);
+    html.setAttribute("data-mode", "light");
+    await settle(sw);
+    expect(knobAtEnd(sw)).toBe(false);
+    html.setAttribute("data-mode", "dark");
+    await settle(sw);
+    expect(knobAtEnd(sw)).toBe(true);
+    host.remove();
+  });
+
+  it("a pending choice wins over the painted mode until it lands", async () => {
+    const host = serverRender(renderToString(<ThemeSwitch />));
+    const sw = host.querySelector('[role="switch"]') as HTMLElement;
+    html.setAttribute("data-mode", "light");
+    sw.setAttribute("data-pending", "dark");
+    await settle(sw);
+    expect(knobAtEnd(sw)).toBe(true);
+    host.remove();
+  });
+
+  it("a controlled switch keeps following its own checked state", async () => {
+    const host = serverRender(renderToString(<ThemeSwitch checked onCheckedChange={() => {}} />));
+    const sw = host.querySelector('[role="switch"]') as HTMLElement;
+    expect(sw.hasAttribute("data-follow-mode")).toBe(false);
+    html.setAttribute("data-mode", "light");
+    await settle(sw);
+    expect(knobAtEnd(sw)).toBe(true);
+    host.remove();
+  });
+
+  it("the sliding glass switcher shows its choice before the lens is measured", async () => {
+    const host = serverRender(
+      renderToString(
+        <Segmented
+          label="View"
+          value="b"
+          onValueChange={() => {}}
+          options={[
+            { value: "a", label: "Board" },
+            { value: "b", label: "Table" },
+          ]}
+        />,
+      ),
+    );
+    expect(host.querySelector('[data-slot="segmented-lens"]')).toBeNull();
+    const [a, b] = [...host.querySelectorAll('[data-slot="segmented-item"]')] as HTMLElement[];
+    expect(style(b as Element).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(style(b as Element).boxShadow).not.toBe("none");
+    expect(style(a as Element).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    host.remove();
   });
 });
 

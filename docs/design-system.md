@@ -265,6 +265,14 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Route changes** fade the main region in (opacity, `--d2`), with no motion under reduced motion; no View Transition (§10).
 - **Brand scopes:** the workspace (rail included) takes the session's vertical brand; the rail's footer link back to Orvix Systems sits in a nested `agency` scope.
 
+### Landing page (1.7; owner sign-off 2026-12-09; ADR-0017 "Revision 1.7")
+- **Flow:** a floating glass header (section links from 1024 px; below that a menu button opens an end-side sheet with the links, the theme switch and "Open the demo"); hero; Guarantees (the 3–4 value props, plus measured metric tiles once real results exist); How it works (3–4 numbered steps); Demo (each featured vertical in its own brand scope with its listings); Questions (native `<details>`, several may be open); a closing call to action; the footer.
+- **Hero:** eyebrow, the serif headline (at most 18ch wide), the subhead, "Open the demo" (the page's **only glowing action**) and "How it works", then a 2–3-item trust row. Beside it (below it under 1024 px) sits the **assistant slot** (`#assistant-slot`): the featured vertical's widget frame in its own brand scope, labelled **Demo** and **Replay**, with the sliding glass switcher over 1–3 sample conversations. Every scenario shares one grid cell, so switching never moves the page; the hidden ones are `inert`. 1.8 mounts the live widget in the same slot.
+- **Citations in replayed answers:** a numbered chip (inline-start margin only, so punctuation follows it with no gap) and a "Sources: 1 …" line under the answer.
+- **Section links** move focus to the section heading and scroll it into view: smoothly, or instantly under reduced motion.
+- **Prerendered, then hydrated:** anything that depends on the stored appearance is right before the page's JavaScript runs. The uncontrolled theme switch takes its look from `<html data-mode>`, and the sliding switcher's chosen segment draws the lens look until the lens is measured. Display strings are formatted at build time.
+- **Images:** self-hosted clip stills only (`<picture>`, AVIF then WebP, intrinsic size set); eager in the hero, lazy below the fold; no `fetchpriority="high"`, since the hero `<h1>` is the LCP element.
+
 ### Navigation
 - **Sliding glass switcher** (segmented):
   - The lens measures the chosen item and springs to its position and width (`--spring`).

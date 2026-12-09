@@ -16,7 +16,11 @@ import vertical from "./index";
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 describe("@orvix-ai-crm/vertical-real-estate", () => {
-  it("validates: schema, package name, logo SVG and system prompt", async () => {
+  // About 1 s alone (fixtures at 7 anchors, media and the landing showcase); the explicit timeout
+  // leaves room for 21 parallel turbo tasks on a small runner (the 1.5 flake pattern).
+  it("validates: schema, package name, logo SVG and system prompt", {
+    timeout: 30_000,
+  }, async () => {
     const report = await validateVertical(here);
     expect(report.errors).toEqual([]);
     expect(report.warnings).toEqual([]);

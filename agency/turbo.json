@@ -1,5 +1,10 @@
 {
   "$schema": "../node_modules/turbo/schema.json",
   "extends": ["//"],
-  "tags": ["agency"]
+  "tags": ["agency"],
+  "tasks": {
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/verticals/*/package.json"]
+    }
+  }
 }

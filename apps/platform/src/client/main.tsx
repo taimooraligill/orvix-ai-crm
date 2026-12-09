@@ -2,8 +2,8 @@ import "@orvix-ai-crm/ui/styles/fonts.css";
 import "./styles.css";
 import "virtual:orvix-theme.css";
 import { startAppearance } from "@orvix-ai-crm/ui";
-import { createRoot } from "react-dom/client";
-import { App } from "./router";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { App, createAppRouter, markHydrating } from "./router";
 
 startAppearance();
 
@@ -29,7 +29,17 @@ async function boot(): Promise<void> {
     await startMocks();
   }
   // Nothing fetches until the router renders, so the mocks are ready before the first request.
-  createRoot(root).render(<App />);
+  const router = createAppRouter();
+  // `/` arrives prerendered (ADR-0017 "Revision 1.7"): resolve its route chunk first, so the first
+  // client render matches the markup and React adopts it. Every other path starts from the empty
+  // route shell.
+  if (root.firstElementChild && location.pathname === "/") {
+    markHydrating(router);
+    await router.load();
+    hydrateRoot(root, <App router={router} />);
+  } else {
+    createRoot(root).render(<App router={router} />);
+  }
 }
 
 void boot();

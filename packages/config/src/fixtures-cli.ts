@@ -11,6 +11,7 @@ import { checkMedia } from "./media";
 import { VerticalConfigSchema } from "./schema";
 import { materializeSeed } from "./seed";
 import { CatalogFixtureFile } from "./seed-files";
+import { showcaseProblems } from "./showcase";
 
 /**
  * `pnpm fixtures:validate [key…]` (PLAN 1.4, ADR-0015): every vertical's seed files (or the named
@@ -81,6 +82,8 @@ export async function run(
           summary = describe(result.seed);
         }
       }
+      // The landing showcase (1.7): its leads, conversations and listings must exist in the seed.
+      if (seen.size === 0) report.errors.push(...showcaseProblems(config, source));
       const catalogFile = CatalogFixtureFile.safeParse(source.catalog);
       if (catalogFile.success) {
         const avatars = config.booking.resources.flatMap((r) => r.avatar ?? []);

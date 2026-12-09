@@ -5,7 +5,8 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { msw } from "msw/vite";
 import { defineConfig } from "vite";
-import { orvixTheme } from "./plugins/theme.ts";
+import { orvixPrerender } from "./plugins/prerender.ts";
+import { loadThemeData, orvixTheme } from "./plugins/theme.ts";
 import { verticalMedia } from "./plugins/vertical-media.ts";
 import { VERTICAL_PACKAGES, verticalSeed } from "./plugins/vertical-seed.ts";
 
@@ -13,11 +14,17 @@ import { VERTICAL_PACKAGES, verticalSeed } from "./plugins/vertical-seed.ts";
 // Worker's name in wrangler.jsonc (white-label copies rename it). PLAN 0.11, ADR-0001.
 const WORKER_ENV = "worker";
 
-export default defineConfig(({ command }) => {
+export default defineConfig(({ command, isPreview }) => {
+  // `vite` (dev) serves source: no route shells or 404.html exist (the build writes them), so dev
+  // keeps the SPA fallback. Builds and `vite preview` use wrangler.jsonc's `404-page`
+  // (ADR-0017 "Revision 1.7").
+  const dev = command === "serve" && !isPreview;
   // `/__preview/*` pages and the six preset scopes exist only in dev and in `ORVIX_PREVIEW=1`
   // builds (ADR-0016, U6). An env var, not `--mode`: a custom mode changes NODE_ENV through the
   // Cloudflare plugin (0.11).
   const preview = command === "serve" || process.env.ORVIX_PREVIEW === "1";
+  // Brand data, generated once (tsx) and shared by the theme modules and the build-time prerender.
+  const theme = loadThemeData(preview);
   return {
     define: { __ORVIX_PREVIEW__: JSON.stringify(preview) },
     plugins: [
@@ -35,13 +42,23 @@ export default defineConfig(({ command }) => {
       }),
       react(),
       tailwindcss(),
-      orvixTheme({ preview }),
-      cloudflare({ viteEnvironment: { name: WORKER_ENV } }),
+      orvixTheme({ data: theme }),
+      cloudflare({
+        viteEnvironment: { name: WORKER_ENV },
+        ...(dev
+          ? {
+              // A partial, deep-merged into wrangler.jsonc (arrays would be concatenated).
+              config: { assets: { not_found_handling: "single-page-application" } },
+            }
+          : {}),
+      }),
       verticalSeed(VERTICAL_PACKAGES),
       verticalMedia(VERTICAL_PACKAGES),
       // MSW's service worker (ADR-0017 U3): `worker-only` (no virtual module), and the plugin exists
       // only in dev and preview builds, so production can't emit mockServiceWorker.js.
       ...(preview ? [msw({ mode: "worker-only" })] : []),
+      // `/` prerendered into index.html, plus the route shells and 404.html (ADR-0017 "Revision 1.7").
+      orvixPrerender({ data: theme, preview }),
     ],
     environments: {
       [WORKER_ENV]: {

@@ -141,5 +141,9 @@ export function validVertical(): VerticalConfig {
       bookingsFile: "seed/bookings.json",
     },
     evals: { casesFile: "evals/cases.yaml" },
+    showcase: {
+      scenarios: [{ label: "Ask about suits", lead: "ada-moss", messages: 2 }],
+      listings: [],
+    },
   };
 }
