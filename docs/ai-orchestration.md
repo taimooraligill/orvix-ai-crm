@@ -126,6 +126,8 @@ Each tool has three contracts in `TOOL_CONTRACTS`:
 **Approval cards (D3).** The card shows only the `SlotOffer` from a server-produced `check_availability` output (or `slot_taken` alternatives) with the same `slotToken`, and the listing from a `search_catalog` output with the same handle. With no match, Approve is disabled. Text from the model is never shown as the slot being approved.
 
 **REST twin (D1).** The widget's slot picker books without the LLM through `GET /api/availability` and `POST /api/bookings` (client idempotency key). Both paths call the same booking service.
+- **In the chat (ADR-0018 D3, owner 2026-12-09):** choosing a time in the picker that renders a `check_availability` output opens the approval card at once (that `SlotOffer`, the listing from a `search_catalog` result with the same handle, contact fields), and the approval click books through `POST /api/bookings`, with no LLM call in between. A model-initiated `book_appointment` approval renders the same card with read-only details. `GET /api/availability` feeds standalone pickers (admin 1.11, the 4.4 widget).
+- **For 3.5:** the conversation must learn about REST bookings (and an Undo): append a booking note to the stored history so the model knows a showing was booked or cancelled.
 
 ## Citations (U5, ADR-0014)
 
