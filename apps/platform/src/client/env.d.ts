@@ -1,6 +1,12 @@
 /** True in dev and in `ORVIX_PREVIEW=1` builds; `/__preview/*` code is dropped otherwise (ADR-0016). */
 declare const __ORVIX_PREVIEW__: boolean;
 
+/**
+ * ADR-0018 D4: the chat composer works (dev and `ORVIX_PREVIEW=1` builds, answered by the MSW
+ * agent). `false` in production until 3.6 wires the chat API, so the landing keeps 1.7's samples.
+ */
+declare const __ORVIX_CHAT_COMPOSER__: boolean;
+
 declare module "virtual:orvix-theme.css";
 
 declare module "virtual:orvix-font-report" {

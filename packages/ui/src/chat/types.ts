@@ -117,6 +117,8 @@ export type BookingFlow =
       contactMode: "edit" | "read";
       /** The listing the showing is for (a catalog item ID from a search result), if any. */
       listingId: string | null;
+      /** Why the last attempt failed (network, an expired time); the details are kept (1.8b). */
+      error?: string | null;
     }
   | {
       phase: "slot_taken";

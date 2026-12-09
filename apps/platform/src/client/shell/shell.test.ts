@@ -29,6 +29,11 @@ const VERTICAL: OrvixBrand = {
     catalogItem: { one: "Property", other: "Properties" },
   },
   stages: { new: "New", qualified: "Qualified", booked: "Booked", won: "Won", lost: "Lost" },
+  chat: {
+    disclosure: "AI assistant.",
+    suggestions: ["Ask about items"],
+    cardSpec: { locale: "en-US", fields: [] },
+  },
 };
 const AGENCY: OrvixBrand = {
   ...VERTICAL,
@@ -36,6 +41,7 @@ const AGENCY: OrvixBrand = {
   name: "Agency",
   terminology: null,
   stages: null,
+  chat: null,
 };
 
 /** Full paths declared in the generated route tree (`FileRoutesByFullPath`). */

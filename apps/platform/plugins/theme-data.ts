@@ -23,6 +23,7 @@ import {
   themeCss,
 } from "@orvix-ai-crm/ui/build";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
+import { cardSpecOf } from "../src/client/chat/card-spec.ts";
 import { factLabel, priceLabel, timeLabel } from "../src/client/landing/format.ts";
 import type { LandingData, LandingShowcase } from "../src/client/landing/types.ts";
 import type { OrvixBrand } from "../src/client/shell/brand-types.ts";
@@ -143,7 +144,7 @@ export function landingData(brands: readonly ThemedBrand[], year: number): Landi
   return { copy: agency.copy, landing: agency.landing, showcase, metrics: [], buildYear: year };
 }
 
-/** The shell's view of each brand: names, logo SVGs, direction and vocabulary, nothing else. */
+/** The shell's view of each brand: names, logo SVGs, direction, vocabulary and chat copy. */
 export function brandRegistry(brands: readonly ThemedBrand[]): OrvixBrand[] {
   const require = createRequire(import.meta.url);
   return brands.map(({ key, brand, packageName, locale, vertical }) => {
@@ -163,6 +164,13 @@ export function brandRegistry(brands: readonly ThemedBrand[]): OrvixBrand[] {
       },
       terminology: vertical ? vertical.terminology : null,
       stages: vertical ? vertical.pipeline.stages : null,
+      chat: vertical
+        ? {
+            disclosure: vertical.agent.disclosure,
+            suggestions: vertical.showcase.scenarios.map((s) => s.label),
+            cardSpec: cardSpecOf(vertical),
+          }
+        : null,
     };
   });
 }

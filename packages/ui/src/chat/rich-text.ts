@@ -253,9 +253,18 @@ export function plainText(
         }
       })
       .join("");
+  // List items are read as sentences: a full stop between them unless one already ends one.
+  const sentence = (text: string) => (/[.!?…:;]\s*$/.test(text) ? text.trimEnd() : `${text}.`);
   return blocks
     .map((block) =>
-      block.kind === "paragraph" ? inline(block.inline) : block.items.map(inline).join(". "),
+      block.kind === "paragraph"
+        ? inline(block.inline)
+        : block.items
+            .map((item, i, all) => {
+              const text = inline(item).trim();
+              return i === all.length - 1 ? text : sentence(text);
+            })
+            .join(" "),
     )
     .join(" ")
     .replace(/\s+/g, " ")

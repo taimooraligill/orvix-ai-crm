@@ -14,7 +14,8 @@ import { AgencyLayout, SectionLink } from "../shell/agency";
 import { agencyBrand, brandByKey, term } from "../shell/brands";
 import { useDocumentTitle } from "../shell/hooks";
 import { type LandingSection, SECTION_IDS } from "./anchors";
-import { AssistantPreview, ListingCard } from "./assistant-preview";
+import { ListingCard } from "./assistant-preview";
+import { HeroAssistant } from "./hero-assistant";
 import type { ProofMetric } from "./types";
 
 /**
@@ -32,7 +33,7 @@ export function LandingPage() {
   const featured = showcase[0];
   return (
     <AgencyLayout>
-      <Hero>{featured ? <AssistantPreview showcase={featured} /> : null}</Hero>
+      <Hero>{featured ? <HeroAssistant showcase={featured} /> : null}</Hero>
       <Proof />
       <HowItWorks />
       {featured ? <Showcase /> : null}

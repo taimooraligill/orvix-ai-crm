@@ -126,8 +126,10 @@ export function freeSlots(
           const end = start + duration;
           if (busy.some(([a, b]) => start < b && a < end + buffer)) continue;
           if (blackouts.some(([a, b]) => start < b && a < end)) continue;
+          const slotToken = encodeSlotToken(resource.key, service.key, start);
+          if (store.taken.has(slotToken)) continue;
           slots.push({
-            slotToken: encodeSlotToken(resource.key, service.key, start),
+            slotToken,
             start: store.iso(start),
             end: store.iso(end),
             label: formatTimeRangeLabel(start, end, booking.timezone, locale),
@@ -187,6 +189,7 @@ export function slotForToken(store: MockStore, token: string): SlotOffer | undef
 
 /** Is the slot free for its resource now (buffers included), ignoring one booking if given? */
 export function isFree(store: MockStore, slot: SlotOffer, ignoreBookingId?: string): boolean {
+  if (store.taken.has(slot.slotToken)) return false;
   const buffer =
     (store.config.services.find((s) => s.key === slot.service.key)?.bufferMin ?? 0) * MINUTE;
   const start = Date.parse(slot.start);

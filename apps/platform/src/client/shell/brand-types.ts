@@ -1,4 +1,5 @@
 import type { LEAD_STAGES } from "@orvix-ai-crm/contracts/values";
+import type { CardSpec } from "../chat/card-spec";
 
 /**
  * One entry of the build-time brand registry, `virtual:orvix-brands` (ADR-0017 U5): only what the
@@ -31,4 +32,16 @@ export interface OrvixBrand {
   readonly terminology: Readonly<Record<Term, PluralLabel>> | null;
   /** Labels of the fixed lead stages; `null` for the agency. */
   readonly stages: Readonly<Record<LeadStage, string>> | null;
+  /** What the chat widget shows (1.8b, ADR-0018); `null` for the agency. */
+  readonly chat: BrandChat | null;
+}
+
+/** A vertical's chat copy, from its config (no brand literal in widget code). */
+export interface BrandChat {
+  /** `agent.disclosure` (EU AI Act Art. 50(1)): the first line of every conversation. */
+  readonly disclosure: string;
+  /** Suggestion chips in an empty conversation: the showcase's scenario labels (1–3). */
+  readonly suggestions: readonly string[];
+  /** The catalog card's fields, for property cards. */
+  readonly cardSpec: CardSpec;
 }

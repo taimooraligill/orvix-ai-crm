@@ -155,6 +155,15 @@ describe("citation helpers", () => {
     );
   });
 
+  it("reads list items as sentences, without doubling a full stop (1.8b gate)", () => {
+    const blocks = parseRichText(
+      "Here:\n\n- **Cottage** [[c1]]: a deep lot.\n- Bungalow\n- Farmhouse!",
+    );
+    expect(plainText(blocks, () => 1)).toBe(
+      "Here: Cottage (source 1): a deep lot. Bungalow. Farmhouse!",
+    );
+  });
+
   it("glues a chip to the word before it and the punctuation after it", () => {
     const units = glueCitations(parseInline("the farmhouse [[c3]]. Next"));
     expect(units).toEqual([

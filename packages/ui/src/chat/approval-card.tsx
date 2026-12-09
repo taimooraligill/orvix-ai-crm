@@ -74,6 +74,11 @@ export interface ApprovalCardProps {
   onDecline?: () => void;
   onUndo?: () => void;
   onPickAlternative?: (slot: SlotOffer) => void;
+  /**
+   * Scroll the card into view when it opens: it appears because the visitor picked a time, maybe
+   * after scrolling up to do so (1.8b gate). Not for a card that arrives in a message (U1).
+   */
+  reveal?: boolean;
 }
 
 const lower = (s: string, locale: string) => s.toLocaleLowerCase(locale);
@@ -84,6 +89,10 @@ export function ApprovalCard(props: ApprovalCardProps) {
   const status = useRef<HTMLHeadingElement>(null);
   const hadFocus = useRef(false);
   const titleId = useId();
+
+  useLayoutEffect(() => {
+    if (props.reveal) card.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [props.reveal]);
 
   // After Approve (or Undo, or Not now) the pressed button goes away: move focus to the outcome,
   // but only if it was inside the card (focus never moves for incoming messages; U1).
@@ -289,6 +298,20 @@ function Pending({
               {flow.contact.phone ? ` · ${flow.contact.phone}` : null}
             </p>
           )}
+
+          {!taken && flow.error && problem === null ? (
+            <p
+              data-slot="approval-error"
+              role="alert"
+              className="m-0 flex items-start gap-2 rounded-control border border-border bg-surface-2 p-2.5 text-foreground text-small"
+            >
+              <TriangleAlert
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-danger-text"
+              />
+              {flow.error}
+            </p>
+          ) : null}
 
           {problem ? (
             <p

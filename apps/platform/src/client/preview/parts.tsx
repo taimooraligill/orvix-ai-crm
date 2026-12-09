@@ -55,7 +55,7 @@ export function Segmented<T extends string>(props: {
               onChange={() => props.onChange(o.value)}
               className="peer sr-only"
             />
-            <span className="block rounded-capsule px-3 py-1 text-small text-muted-foreground transition-colors duration-150 peer-checked:bg-surface peer-checked:text-foreground peer-checked:shadow-card peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-focus-visible:outline-solid">
+            <span className="block rounded-capsule px-3 py-1 text-small text-muted-foreground transition-[color,background-color,border-color] duration-150 peer-checked:bg-surface peer-checked:text-foreground peer-checked:shadow-card peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-focus-visible:outline-solid">
               {o.label}
             </span>
           </label>

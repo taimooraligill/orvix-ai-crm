@@ -1,6 +1,15 @@
 import ArrowUp from "lucide-react/icons/arrow-up";
 import Square from "lucide-react/icons/square";
-import { type FormEvent, type KeyboardEvent, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type Ref,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { IconButton } from "../components/button";
 import { cn } from "../lib/cn";
 
@@ -10,7 +19,18 @@ import { cn } from "../lib/cn";
  * (`field-sizing: content`, up to about six lines; fixed rows where unsupported). Enter sends,
  * Shift+Enter adds a line, and nothing sends during input-method composition. Send becomes Stop
  * while an answer streams. A counter appears near the 600-character cap (LIMITS.chatInputChars).
+ *
+ * Send stays disabled until the page is hydrated, so a click on the prerendered hero can't submit
+ * the form natively. Hosts reach the field through `handle`: focus it (the phone sheet opens on it)
+ * or put a draft back (a message the server refused, ADR-0018 U2).
  */
+
+export interface ComposerHandle {
+  focus(): void;
+  /** Replaces the text (a refused message comes back as the draft). */
+  setDraft(text: string): void;
+  readonly element: HTMLTextAreaElement | null;
+}
 
 export interface ComposerProps {
   /** Accessible name, e.g. "Message the assistant". */
@@ -27,10 +47,23 @@ export interface ComposerProps {
   defaultValue?: string;
   onSend?: (text: string) => void;
   onStop?: () => void;
+  /** Every edit, so a host can keep the draft when the composer unmounts. */
+  onDraftChange?: (text: string) => void;
+  handle?: Ref<ComposerHandle>;
   className?: string;
 }
 
 const COUNTER_FROM = 0.9;
+
+const noSubscribe = () => () => {};
+/** `false` while hydrating the prerendered page (the server's snapshot), then `true`. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+}
 
 export function Composer({
   label,
@@ -41,10 +74,30 @@ export function Composer({
   defaultValue = "",
   onSend,
   onStop,
+  onDraftChange,
+  handle,
   className,
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [length, setLength] = useState(defaultValue.length);
+  const hydrated = useHydrated();
+  useImperativeHandle(
+    handle,
+    () => ({
+      focus: () => field.current?.focus({ preventScroll: true }),
+      setDraft: (text: string) => {
+        const el = field.current;
+        if (!el) return;
+        el.value = text;
+        setLength(text.length);
+        onDraftChange?.(text);
+      },
+      get element() {
+        return field.current;
+      },
+    }),
+    [onDraftChange],
+  );
   const reasonId = useId();
   const counterId = useId();
   const canSend = blocked === null && !streaming;
@@ -59,6 +112,7 @@ export function Composer({
     onSend?.(text);
     el.value = "";
     setLength(0);
+    onDraftChange?.("");
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -95,7 +149,10 @@ export function Composer({
         defaultValue={defaultValue}
         disabled={blocked !== null && !blocked.typing}
         onKeyDown={onKeyDown}
-        onInput={(event) => setLength(event.currentTarget.value.length)}
+        onInput={(event) => {
+          setLength(event.currentTarget.value.length);
+          onDraftChange?.(event.currentTarget.value);
+        }}
         className="field-sizing-content max-h-[calc(6lh+1rem)] min-h-[max(1.5rem,calc(2.25rem*var(--space)))] flex-1 resize-none self-center bg-transparent py-2 text-foreground text-ui leading-normal outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
       />
       {showCounter ? (
@@ -125,7 +182,7 @@ export function Composer({
           label="Send message"
           variant="primary"
           data-slot="send"
-          disabled={!canSend}
+          disabled={!canSend || !hydrated}
         >
           <ArrowUp aria-hidden="true" />
         </IconButton>

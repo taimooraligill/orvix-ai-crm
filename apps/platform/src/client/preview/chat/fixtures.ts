@@ -9,7 +9,7 @@ import type {
 } from "@orvix-ai-crm/contracts";
 import type { BookingFlow, ChatMessage, ChatPart, ChatTerms, ContactDraft } from "@orvix-ai-crm/ui";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
-import type { CardFieldSpec, CardSpec } from "../../chat/format";
+import { type CardSpec, cardSpecOf } from "../../chat/card-spec";
 import { alternatives, freeSlots } from "../../mocks/availability";
 import { UNSPLASH_ORIGIN, WITHDRAWN_PHOTO } from "../../mocks/image-cache";
 import { catalogCard } from "../../mocks/routes";
@@ -45,22 +45,7 @@ export const composerLabel = `Message the ${brandName} assistant`;
 export const placeholder = `Ask about ${low(terms.catalogItems)} or ${low(t.booking.other)}…`;
 export const suggestions = ["Homes near Decatur", "Book a showing", "Can I rent with a dog?"];
 
-export const cardSpec: CardSpec = {
-  locale,
-  fields: config.catalog.cardFields.flatMap((key): CardFieldSpec[] => {
-    const field = config.catalog.attributes.find((a) => a.key === key);
-    if (field === undefined) return [];
-    if (field.type === "integer" || field.type === "number") {
-      return [
-        { key, type: field.type, label: field.label, ...(field.unit ? { unit: field.unit } : {}) },
-      ];
-    }
-    if (field.type === "enum") {
-      return [{ key, type: "enum" as const, label: field.label, options: field.options }];
-    }
-    return field.type === "text" ? [{ key, type: "text" as const, label: field.label }] : [];
-  }),
-};
+export const cardSpec: CardSpec = cardSpecOf(config);
 
 // ── Seed lookups ──
 

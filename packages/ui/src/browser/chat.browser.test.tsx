@@ -3,12 +3,16 @@ import { type ReactNode, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { ApprovalCard } from "../chat/approval-card";
-import { Composer } from "../chat/composer";
+import { Composer, type ComposerHandle } from "../chat/composer";
+import { ChatFrame } from "../chat/frame";
 import { ChatPanel, type ChatPanelProps } from "../chat/panel";
 import { PropertyCards } from "../chat/property-cards";
 import type { BookingFlow, ChatMessage, ChatStatus } from "../chat/types";
 import { verifyApproval } from "../chat/verify";
+import { Dock, DockItem, DockList } from "../components/dock";
+import { Segmented } from "../components/segmented";
 import { SidePanel } from "../components/side-panel";
+import { Tabs, TabsList, TabsTab } from "../components/tabs";
 import { glowViolations } from "../lib/glow";
 import {
   booking,
@@ -743,7 +747,10 @@ describe("restraint and layout", () => {
     const frame = root.querySelector('[data-slot="chat"]') as HTMLElement;
     const before = frame.getBoundingClientRect().height;
     expect(before).toBeGreaterThanOrEqual(512);
-    set([...bookingConversation(), ...bookingConversation().map((m) => ({ ...m, id: `$m.id-2` }))]);
+    set([
+      ...bookingConversation(),
+      ...bookingConversation().map((m) => ({ ...m, id: `${m.id}-2` })),
+    ]);
     await nextFrame();
     expect(frame.getBoundingClientRect().height).toBe(before);
     const log = frame.querySelector("section") as HTMLElement;
@@ -764,5 +771,208 @@ describe("restraint and layout", () => {
     const body = (root.querySelector("p") as Element).parentElement as Element;
     expect(style(body).paddingTop).toBe("0px");
     expect(style(body).overflowY).toBe("hidden");
+  });
+});
+
+const lines = (n: number) =>
+  Array.from({ length: n }, (_, i) => `Line ${i + 1}`).map((text) => (
+    <p key={text} className="m-0 h-10">
+      {text}
+    </p>
+  ));
+
+function Frame({ n, follow, followKey }: { n: number; follow?: boolean; followKey?: number }) {
+  return (
+    <div style={{ inlineSize: 400, blockSize: 400 }} className="flex flex-col bg-canvas">
+      <ChatFrame host="drawer" brandName="Sample Homes" follow={follow} followKey={followKey}>
+        {lines(n)}
+      </ChatFrame>
+    </div>
+  );
+}
+
+describe("1.8b: the frame, the composer handle and booking errors", () => {
+  it("follows new content at the bottom, and leaves a visitor who scrolled up alone", async () => {
+    const root = await render(
+      <Controlled<number> initial={20} view={(n) => <Frame n={n} followKey={1} />} />,
+    );
+    const log = root.querySelector("section") as HTMLElement;
+    const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 2;
+    await until(atBottom);
+    drive(30);
+    await until(atBottom);
+    log.scrollTop = 0;
+    log.dispatchEvent(new Event("scroll"));
+    drive(40);
+    await nextFrame();
+    await nextFrame();
+    expect(log.scrollTop).toBe(0);
+  });
+
+  it("reads samples from the top (`follow={false}`), then follows once live", async () => {
+    const root = await render(
+      <Controlled<boolean>
+        initial={false}
+        view={(f) => <Frame n={30} follow={f} followKey={f ? 1 : 0} />}
+      />,
+    );
+    const log = root.querySelector("section") as HTMLElement;
+    await nextFrame();
+    expect(log.scrollTop).toBe(0);
+    drive(true);
+    await until(() => log.scrollHeight - log.scrollTop - log.clientHeight < 2);
+  });
+
+  it("lets the host put a refused message back, focus the field, and hear every edit", async () => {
+    const handle = { current: null as ComposerHandle | null };
+    const drafts: string[] = [];
+    const root = await render(
+      <Composer
+        label="Message"
+        placeholder="Ask"
+        handle={handle}
+        onDraftChange={(t) => drafts.push(t)}
+        onSend={noop}
+      />,
+    );
+    const field = root.querySelector("textarea") as HTMLTextAreaElement;
+    handle.current?.setDraft("Do you have lofts?");
+    expect(field.value).toBe("Do you have lofts?");
+    expect(handle.current?.element).toBe(field);
+    handle.current?.focus();
+    expect(document.activeElement).toBe(field);
+    await userEvent.type(field, "!");
+    await userEvent.keyboard("{Enter}");
+    expect(drafts.at(-2)).toBe("Do you have lofts?!");
+    expect(drafts.at(-1)).toBe("");
+    expect(field.value).toBe("");
+  });
+
+  it("shows why a booking failed, keeps the details, and lets the visitor try again", async () => {
+    const flow: BookingFlow = {
+      phase: "pending",
+      slotToken: slots[0]?.slotToken ?? "",
+      contact,
+      contactMode: "edit",
+      listingId: cards[0]?.id ?? null,
+      error: "We couldn't reach the booking service. Check your connection and try again.",
+    };
+    const onApprove = vi.fn();
+    const root = await render(
+      <ApprovalCard
+        flow={flow}
+        verified={verifyApproval(
+          { slotToken: flow.slotToken, listingId: flow.listingId },
+          bookingConversation(),
+        )}
+        terms={terms}
+        locale="en-US"
+        onApprove={onApprove}
+      />,
+    );
+    const error = root.querySelector('[data-slot="approval-error"]') as HTMLElement;
+    expect(error.getAttribute("role")).toBe("alert");
+    expect(error.textContent).toContain("couldn't reach");
+    expect((root.querySelector('input[name="email"]') as HTMLInputElement).value).toBe(
+      contact.email,
+    );
+    await userEvent.click(root.querySelector('[data-slot="approve"]') as HTMLElement);
+    expect(onApprove).toHaveBeenCalledWith(contact);
+    expect(await seriousAxe(root)).toEqual([]);
+  });
+
+  it("draws focus rings at once on the dock, the segmented switcher and the tabs (1.8a gate)", async () => {
+    const root = await render(
+      <div className="grid gap-4 p-4">
+        <Segmented
+          label="View"
+          value="a"
+          onValueChange={noop}
+          options={[
+            { value: "a", label: "Board" },
+            { value: "b", label: "Table" },
+          ]}
+        />
+        <Tabs defaultValue="one">
+          <TabsList aria-label="Lead">
+            <TabsTab value="one">One</TabsTab>
+            <TabsTab value="two">Two</TabsTab>
+          </TabsList>
+        </Tabs>
+        <Dock label="Primary">
+          <DockList>
+            <li>
+              <DockItem icon={<span />} label="Pipeline" render={<a href="#p" />} />
+            </li>
+          </DockList>
+        </Dock>
+      </div>,
+    );
+    const controls = [
+      root.querySelector('[data-slot="segmented-item"]'),
+      root.querySelector('[data-slot="tabs-tab"]'),
+      root.querySelector('a[href="#p"]'),
+    ] as HTMLElement[];
+    for (const el of controls) {
+      const transitions = style(el)
+        .transitionProperty.split(",")
+        .map((p) => p.trim());
+      expect(transitions, el.textContent ?? "").not.toContain("outline-color");
+      expect(transitions, el.textContent ?? "").not.toContain("all");
+    }
+    const start = document.createElement("button");
+    root.prepend(start);
+    start.focus();
+    for (const el of controls) {
+      while (document.activeElement !== el) await userEvent.tab();
+      // Read in the same frame as the focus: a fading ring would still be transparent here.
+      const ring = style(el).outlineColor;
+      expect(style(el).outlineStyle).toBe("solid");
+      expect(ring).not.toMatch(/rgba\([^)]*,\s*0\)|transparent/);
+    }
+  });
+
+  it("streams and switches Replay without a single layout shift (CLS 0, D5)", async () => {
+    // Each shift's source, so a failure names what moved.
+    const entries: string[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        const shift = e as unknown as {
+          value: number;
+          sources: { node: Element | null; previousRect: DOMRect; currentRect: DOMRect }[];
+        };
+        for (const src of shift.sources) {
+          const node = src.node;
+          entries.push(
+            `${shift.value.toExponential(1)} ${node?.nodeName}[${node?.getAttribute?.("data-slot") ?? ""}] ${String(node?.className ?? "").slice(0, 40)} y ${Math.round(src.previousRect.y)}→${Math.round(src.currentRect.y)} x ${Math.round(src.previousRect.x)}→${Math.round(src.currentRect.x)}`,
+          );
+        }
+      }
+    });
+    observer.observe({ type: "layout-shift" });
+    const words = "Here are three homes near the park with gardens and quiet streets".split(" ");
+    const view = (n: number) => (
+      <Panel
+        host="hero"
+        // Full width, as in the landing's grid (a flex item would size to its content).
+        className="flex-1"
+        status={n < words.length ? "streaming" : "ready"}
+        replay={n > 4 ? { reason: "scenario" } : null}
+        messages={streamingConversation(
+          words.slice(0, n).join(" "),
+          n < words.length ? "streaming" : "done",
+        )}
+      />
+    );
+    await render(<Controlled<number> initial={1} view={view} />);
+    await nextFrame();
+    for (let n = 2; n <= words.length; n++) {
+      drive(n);
+      await nextFrame();
+      await nextFrame();
+    }
+    await nextFrame();
+    observer.disconnect();
+    expect(entries).toEqual([]);
   });
 });

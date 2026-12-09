@@ -1,8 +1,6 @@
-import { bookingReference, filterKind, parseSeedDoc } from "@orvix-ai-crm/config";
+import { filterKind, parseSeedDoc } from "@orvix-ai-crm/config";
 import type {
   Booking,
-  CatalogCard,
-  CatalogFilterValue,
   CatalogItem,
   ChunkPreview,
   DocumentDetail,
@@ -13,7 +11,9 @@ import type {
 } from "@orvix-ai-crm/contracts";
 import { LIMITS } from "@orvix-ai-crm/contracts/values";
 import { addDays, zonedTimeToEpochMs } from "@orvix-ai-crm/core";
-import { alternatives, freeSlots, isFree, slotForToken } from "./availability";
+import { freeSlots, isFree, slotForToken } from "./availability";
+import { createBooking, nearestAlternatives } from "./booking";
+import { catalogCard, rankCatalog } from "./catalog";
 import { chatReply } from "./chat-stream";
 import { mockEvalRuns, mockInsights } from "./insights";
 import { type Out, problemResponse, reply, type Spec } from "./problem";
@@ -41,6 +41,8 @@ export type MockRoute<K extends EndpointId> = (
 
 const HOUR = 3_600_000;
 
+export { catalogCard } from "./catalog";
+
 // ── Shapes ──────────────────────────────────────────────────────────────────────────────────────
 
 function leadCard(store: MockStore, lead: LeadRow): LeadCard {
@@ -54,28 +56,6 @@ function leadCard(store: MockStore, lead: LeadRow): LeadCard {
   return {
     ...fields,
     nextBooking: next === undefined ? null : { id: next.id, start: next.start, label: next.label },
-  };
-}
-
-/** A catalog item as a card (search results, the chat's property cards). */
-export function catalogCard(item: CatalogItem): CatalogCard {
-  return {
-    id: item.id,
-    origin: item.origin,
-    title: item.title,
-    subtitle: item.subtitle,
-    category: item.category,
-    priceCents: item.priceCents,
-    priceInterval: item.priceInterval,
-    currency: item.currency,
-    summary: item.summary,
-    highlights: item.highlights.slice(0, 3),
-    locationLabel: item.location?.label ?? null,
-    coverImage: item.media.images[0] ?? null,
-    imageCount: item.media.images.length,
-    hasVideo: item.media.video !== null,
-    attributes: item.attributes,
-    active: item.active,
   };
 }
 
@@ -108,58 +88,8 @@ function paginate<T>(rows: readonly T[], cursor: string | null | undefined, limi
   return { items, nextCursor: next };
 }
 
-function matchesFilter(value: unknown, filter: CatalogFilterValue): boolean {
-  if ("equals" in filter) return value === filter.equals;
-  if ("anyOf" in filter) {
-    const values = Array.isArray(value) ? value : [value];
-    return values.some((v) => filter.anyOf.includes(String(v)));
-  }
-  if (typeof value !== "number") return false;
-  return (
-    (filter.min === null || value >= filter.min) && (filter.max === null || value <= filter.max)
-  );
-}
-
 function findBooking(store: MockStore, id: string): Booking | undefined {
   return store.bookings.get(id);
-}
-
-/** Upsert a lead from booking contact details (by email), as the booking service will (2.5). */
-function leadForContact(
-  store: MockStore,
-  contact: { name: string; email: string; phone: string | null },
-) {
-  const email = contact.email.toLowerCase();
-  const existing = [...store.leads.values()].find((l) => l.email?.toLowerCase() === email);
-  const now = store.iso();
-  if (existing !== undefined) {
-    const stage =
-      existing.stage === "new" || existing.stage === "qualified" ? "booked" : existing.stage;
-    const updated: LeadRow = { ...existing, stage, updatedAt: now };
-    store.leads.set(existing.id, updated);
-    return updated;
-  }
-  const lead: LeadRow = {
-    id: crypto.randomUUID(),
-    name: contact.name,
-    email: contact.email,
-    phone: contact.phone,
-    stage: "booked",
-    urgency: null,
-    intent: null,
-    score: null,
-    budgetMinCents: null,
-    budgetMaxCents: null,
-    budgetInterval: null,
-    currency: store.config.currency,
-    source: "widget",
-    createdAt: now,
-    updatedAt: now,
-    qualification: Object.fromEntries(store.config.qualification.fields.map((f) => [f.key, null])),
-    conversationId: null,
-  };
-  store.leads.set(lead.id, lead);
-  return lead;
 }
 
 // ── Routes ──────────────────────────────────────────────────────────────────────────────────────
@@ -190,14 +120,27 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
 
   "chat.send": ({ store, request, body, delayMs }) => {
     const transcript = store.conversations.get(body.conversationId);
-    if (
-      transcript !== undefined &&
-      transcript.turnCount >= LIMITS.turnsPerConversation &&
-      body.kind !== "approval"
-    ) {
-      return problemResponse(request, "TURN_LIMIT_REACHED");
+    if (body.kind !== "approval") {
+      // `?chat=` scenarios (dev and preview builds): one-off failures for the review.
+      if (store.scenarioOnce("offline")) return Response.error();
+      if (transcript !== undefined && transcript.turnCount >= LIMITS.turnsPerConversation) {
+        return problemResponse(request, "TURN_LIMIT_REACHED");
+      }
+      const visitorTurns = transcript?.messages.filter((m) => m.role === "user").length ?? 0;
+      if (
+        store.scenario === "turnstile" &&
+        body.kind === "message" &&
+        body.turnstileToken === null &&
+        visitorTurns === 0
+      ) {
+        return problemResponse(request, "TURNSTILE_REQUIRED");
+      }
+      if (visitorTurns >= 1 && store.scenarioOnce("rate-limited")) {
+        return problemResponse(request, "RATE_LIMITED", { retryAfterSec: 8 });
+      }
     }
-    return chatReply(store, body, { delayMs });
+    const response = chatReply(store, body, { delayMs });
+    return response ?? problemResponse(request, "NOT_FOUND", { detail: "Unknown approval" });
   },
   "conversations.get": ({ store, request, params, spec }) => {
     const transcript = store.conversations.get(params.id);
@@ -224,49 +167,24 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
       }
       return reply(spec, booking);
     }
-    const slot = slotForToken(store, body.slotToken);
-    if (slot === undefined) return problemResponse(request, "SLOT_TOKEN_INVALID");
-    const leadTime = store.config.booking.leadTimeHours * HOUR;
-    if (Date.parse(slot.start) < store.now() + leadTime)
-      return problemResponse(request, "SLOT_TOKEN_EXPIRED");
-    let property = null;
-    if (body.catalogItemId !== null) {
-      const item = store.catalog.get(body.catalogItemId);
-      if (item === undefined)
-        return problemResponse(request, "NOT_FOUND", { detail: "Unknown listing" });
-      property = { id: item.id, title: item.title };
-    }
-    if (!isFree(store, slot)) {
-      return problemResponse(request, "SLOT_TAKEN", {
-        alternatives: alternatives(store, slot, LIMITS.slotAlternatives),
-      });
-    }
-    store.touch();
-    const lead = leadForContact(store, body.contact);
-    const id = crypto.randomUUID();
-    const now = store.iso();
-    const booking: Booking = {
-      id,
-      refCode: bookingReference(store.config.brand.name, id),
-      status: "confirmed",
-      start: slot.start,
-      end: slot.end,
-      label: slot.label,
-      timeZone: slot.timeZone,
-      service: slot.service,
-      resource: slot.resource,
-      lead: { id: lead.id, name: lead.name ?? body.contact.name },
-      catalogItem: property,
+    const result = createBooking(store, {
+      slotToken: body.slotToken,
+      contact: body.contact,
+      catalogItemId: body.catalogItemId,
       channel: "widget",
-      version: 1,
-      createdAt: now,
-      updatedAt: now,
-    };
-    store.bookings.set(id, booking);
-    store.idempotency.set(body.idempotencyKey, { body: fingerprint, bookingId: id });
-    store.emit("booking.created", id);
-    store.emit("lead.upserted", lead.id);
-    return reply(spec, booking);
+    });
+    if (!result.ok) {
+      return result.code === "SLOT_TAKEN"
+        ? problemResponse(request, "SLOT_TAKEN", { alternatives: result.alternatives })
+        : problemResponse(request, result.code, {
+            ...(result.code === "NOT_FOUND" ? { detail: "Unknown listing" } : {}),
+          });
+    }
+    store.idempotency.set(body.idempotencyKey, {
+      body: fingerprint,
+      bookingId: result.booking.id,
+    });
+    return reply(spec, result.booking);
   },
   "bookings.get": ({ store, request, params, spec }) => {
     const booking = findBooking(store, params.id);
@@ -283,7 +201,7 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     }
     if (!isFree(store, slot, booking.id)) {
       return problemResponse(request, "SLOT_TAKEN", {
-        alternatives: alternatives(store, slot, LIMITS.slotAlternatives),
+        alternatives: nearestAlternatives(store, slot),
       });
     }
     store.touch();
@@ -364,41 +282,7 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     }
     if (issues.length > 0) return problemResponse(request, "VALIDATION_FAILED", { issues });
 
-    const terms = body.query?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
-    const score = (item: CatalogItem) => {
-      const haystack = [
-        item.title,
-        item.subtitle,
-        item.summary,
-        item.description,
-        item.location?.label,
-        ...item.highlights,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return terms.filter((term) => haystack.includes(term)).length;
-    };
-    const featured = new Set(store.seed.featured);
-    let rows = [...store.catalog.values()]
-      .filter((item) => body.includeInactive || item.active)
-      .filter((item) => body.category === null || item.category === body.category)
-      .filter((item) => body.priceInterval === null || item.priceInterval === body.priceInterval)
-      .filter((item) => body.price === null || matchesFilter(item.priceCents, body.price))
-      .filter((item) =>
-        Object.entries(body.filters).every(([key, f]) => matchesFilter(item.attributes[key], f)),
-      )
-      .filter((item) => terms.length === 0 || score(item) > 0);
-    const newest = (a: CatalogItem, b: CatalogItem) => b.createdAt.localeCompare(a.createdAt);
-    rows = rows.sort((a, b) => {
-      if (body.sort === "price_asc") return a.priceCents - b.priceCents;
-      if (body.sort === "price_desc") return b.priceCents - a.priceCents;
-      if (body.sort === "newest") return newest(a, b);
-      return (
-        score(b) - score(a) ||
-        Number(featured.has(b.id)) - Number(featured.has(a.id)) ||
-        newest(a, b)
-      );
-    });
+    const rows = rankCatalog(store, body);
     const page = paginate(rows, body.cursor, body.limit);
     return reply(spec, { items: page.items.map(catalogCard), nextCursor: page.nextCursor });
   },

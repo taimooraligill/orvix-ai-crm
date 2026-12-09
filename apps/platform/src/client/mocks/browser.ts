@@ -3,7 +3,7 @@ import { ERROR_CODES } from "@orvix-ai-crm/contracts/values";
 import { setupWorker } from "msw/browser";
 import { createHandlers } from "./handlers";
 import { imageCacheHandlers } from "./image-cache";
-import { MockStore } from "./store";
+import { CHAT_SCENARIOS, type ChatScenario, MockStore } from "./store";
 
 /**
  * MSW in the browser (ADR-0017 U3): dev and `ORVIX_PREVIEW=1` builds only (`main.tsx` imports this
@@ -12,7 +12,8 @@ import { MockStore } from "./store";
  * console error, so the gate notices it.
  *
  * `?mock=<endpoint>:<CODE>` on the first page load forces a declared problem (for example
- * `?mock=session.me:INTERNAL`), so error states can be reviewed. Unsplash covers come from the
+ * `?mock=session.me:INTERNAL`), so error states can be reviewed; `?chat=<scenario>` turns on a
+ * one-off chat situation (`store.ts`, 1.8b: `slow`, `error`, `slot-taken` …). Unsplash covers come from the
  * review build's local cache when it has one (`image-cache.ts`, ADR-0018 D6).
  */
 export async function startMocks(): Promise<void> {
@@ -26,6 +27,10 @@ export async function startMocks(): Promise<void> {
     (ERROR_CODES as readonly string[]).includes(code)
   ) {
     store.force(endpoint as EndpointId, code as ErrorCode);
+  }
+  const chat = new URLSearchParams(location.search).get("chat");
+  if (chat && (CHAT_SCENARIOS as readonly string[]).includes(chat)) {
+    store.scenario = chat as ChatScenario;
   }
   const worker = setupWorker(...createHandlers(store, { delayMs: 30 }), ...imageCacheHandlers);
   await worker.start({

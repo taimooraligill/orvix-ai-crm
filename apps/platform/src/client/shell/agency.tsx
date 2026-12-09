@@ -18,7 +18,7 @@ const AgencyMenu = lazy(() => import("./agency-menu"));
 const prefetchMenu = () => void import("./agency-menu");
 
 const navLink =
-  "inline-flex min-h-9 items-center rounded-capsule px-3 font-[560] text-muted-foreground text-ui no-underline transition-colors duration-(--d1) ease-standard hover:bg-neutral-3 hover:text-foreground";
+  "inline-flex min-h-9 items-center rounded-capsule px-3 font-[560] text-muted-foreground text-ui no-underline transition-[color,background-color,border-color] duration-(--d1) ease-standard hover:bg-neutral-3 hover:text-foreground";
 
 export function SectionLink({
   section,

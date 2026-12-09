@@ -54,7 +54,7 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
     expect(brands.map((b) => b.key)).toEqual(THEMED_BRANDS.map((b) => b.key));
     for (const b of brands)
       expect(Object.keys(b).sort()).toEqual(
-        ["dir", "key", "locale", "logo", "name", "stages", "terminology"].sort(),
+        ["chat", "dir", "key", "locale", "logo", "name", "stages", "terminology"].sort(),
       );
     const [agency, realEstate] = brands;
     expect(agency?.terminology).toBeNull();
@@ -81,10 +81,21 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
     }
   });
 
-  it("carries no copy, prompts, seed paths or contact data", () => {
+  it("carries no landing copy, prompts, seed paths or contact data", () => {
     const json = JSON.stringify(brands);
-    for (const leak of ["seed/", "system.md", "headline", "faq", "disclosure", "@"])
+    for (const leak of ["seed/", "system.md", "headline", "faq", "persona", "escalation", "@"])
       expect(json.includes(leak), leak).toBe(false);
+  });
+
+  it("carries each vertical's chat copy from its config (1.8b), none for the agency", () => {
+    const [agency, realEstate] = brands;
+    expect(agency?.chat).toBeNull();
+    const vertical = THEMED_BRANDS[1]?.vertical;
+    expect(realEstate?.chat?.disclosure).toBe(vertical?.agent.disclosure);
+    expect(realEstate?.chat?.suggestions).toEqual(vertical?.showcase.scenarios.map((s) => s.label));
+    expect(realEstate?.chat?.cardSpec.fields.map((f) => f.key)).toEqual(
+      vertical?.catalog.cardFields,
+    );
   });
 });
 

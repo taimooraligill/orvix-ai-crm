@@ -70,18 +70,35 @@ export function RichBlocks({
   blocks,
   context,
   caret = false,
+  caretKey = 0,
+  keepCaretSpace = false,
 }: {
   blocks: readonly Block[];
   context: CitationContext;
   /** A streaming caret after the last block. */
   caret?: boolean;
+  /**
+   * Changes with every delta (the text's length), so the caret is a new element each time: a
+   * moving element would count as a layout shift (CLS 0 while streaming, 1.8b gate), a new one
+   * doesn't. It stays solid while text flows and blinks when the stream pauses.
+   */
+  caretKey?: number;
+  /**
+   * Keep the caret's room after the stream ends (an invisible, still caret): lines wrap exactly
+   * as they did while streaming, so the closing punctuation never jumps back a line (CLS 0).
+   */
+  keepCaretSpace?: boolean;
 }) {
   const last = blocks.length - 1;
+  const caretSpan = caret ? (
+    <span key={`caret-${caretKey}`} aria-hidden="true" className="chat-caret" />
+  ) : keepCaretSpace ? (
+    <span key="caret-space" aria-hidden="true" className="chat-caret invisible [animation:none]" />
+  ) : null;
   return (
     <>
       {blocks.map((block, i) => {
-        const tail =
-          caret && i === last ? <span aria-hidden="true" className="chat-caret" /> : null;
+        const tail = i === last ? caretSpan : null;
         if (block.kind === "paragraph") {
           return (
             // biome-ignore lint/suspicious/noArrayIndexKey: blocks only grow at the end while streaming
@@ -109,7 +126,7 @@ export function RichBlocks({
           </List>
         );
       })}
-      {caret && blocks.length === 0 ? <span aria-hidden="true" className="chat-caret" /> : null}
+      {blocks.length === 0 ? caretSpan : null}
     </>
   );
 }

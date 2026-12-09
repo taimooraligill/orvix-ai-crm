@@ -185,6 +185,8 @@ function AssistantMessage(props: ChatThreadProps & { message: ChatMessage; strea
                   blocks={own}
                   context={context}
                   caret={streaming && i === lastText && part.state === "streaming"}
+                  caretKey={part.text.length}
+                  keepCaretSpace={i === lastText}
                 />
                 {streaming ? null : <SourcesLine handles={citationOrder(own)} context={context} />}
               </div>
@@ -337,6 +339,7 @@ function PickerApproval(props: ChatThreadProps & { callId: string }) {
       onDecline={() => props.onDecline?.(callId)}
       onUndo={() => props.onUndo?.(callId)}
       onPickAlternative={(slot) => props.onPickSlot?.(callId, slot)}
+      reveal
     />
   );
 }

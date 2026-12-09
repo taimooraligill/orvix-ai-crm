@@ -135,3 +135,24 @@ describe("SEO", () => {
     expect(png.length).toBeLessThanOrEqual(200 * 1024);
   });
 });
+
+describe("the viewport meta (ADR-0018 U4)", () => {
+  const source = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+
+  it("asks Android to resize the layout for the keyboard (iOS uses the chat sheet's fallback)", () => {
+    expect(source).toContain(
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />',
+    );
+  });
+
+  it("reaches every route shell and the 404 page (they're built from index.html)", () => {
+    const out = prerenderDocuments(
+      source,
+      { html: "<main><h1>Hi</h1></main>", shellPaths: ["/app", "/app/pipeline"] },
+      SEO,
+    );
+    for (const [file, doc] of Object.entries(out.files)) {
+      expect(doc, file).toContain("interactive-widget=resizes-content");
+    }
+  });
+});

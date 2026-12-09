@@ -39,7 +39,7 @@ export function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
       data-slot="tabs-tab"
       className={cn(
         "relative z-[1] inline-flex h-[max(1.5rem,calc(2.75rem*var(--space)))] items-center gap-2 rounded-t-control px-4 font-[560] text-muted-foreground text-ui pointer-coarse:min-h-11 pointer-coarse:min-w-11",
-        "transition-colors duration-(--d1) ease-standard hover:text-foreground data-active:text-foreground",
+        "transition-[color,background-color,border-color] duration-(--d1) ease-standard hover:text-foreground data-active:text-foreground",
         "data-disabled:cursor-not-allowed data-disabled:opacity-50 focus-visible:-outline-offset-2 [&_svg]:size-4",
         className,
       )}

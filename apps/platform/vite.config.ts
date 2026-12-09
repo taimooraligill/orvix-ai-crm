@@ -25,8 +25,14 @@ export default defineConfig(({ command, isPreview }) => {
   const preview = command === "serve" || process.env.ORVIX_PREVIEW === "1";
   // Brand data, generated once (tsx) and shared by the theme modules and the build-time prerender.
   const theme = loadThemeData(preview);
+  // ADR-0018 D4: the chat composer only where MSW answers it, until 3.6 flips this for production.
+  const chatComposer = preview;
+  const defines = {
+    __ORVIX_PREVIEW__: JSON.stringify(preview),
+    __ORVIX_CHAT_COMPOSER__: JSON.stringify(chatComposer),
+  };
   return {
-    define: { __ORVIX_PREVIEW__: JSON.stringify(preview) },
+    define: defines,
     plugins: [
       // File-based routes with automatic code splitting (ADR-0017 U1). It must run before react().
       // The generated route tree is committed; CI fails if a build changes it.
@@ -58,7 +64,7 @@ export default defineConfig(({ command, isPreview }) => {
       // only in dev and preview builds, so production can't emit mockServiceWorker.js.
       ...(preview ? [msw({ mode: "worker-only" })] : []),
       // `/` prerendered into index.html, plus the route shells and 404.html (ADR-0017 "Revision 1.7").
-      orvixPrerender({ data: theme, preview }),
+      orvixPrerender({ data: theme, preview, defines }),
     ],
     environments: {
       [WORKER_ENV]: {

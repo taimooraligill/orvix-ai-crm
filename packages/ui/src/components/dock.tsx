@@ -44,7 +44,7 @@ export function DockItem({ icon, label, render, className, ...props }: DockItemP
       ...mergeProps<"button">(
         {
           className: cn(
-            "group/dock flex min-h-[54px] w-full flex-col items-center justify-center gap-[3px] rounded-[20px] font-[600] text-[0.6875rem] text-muted-foreground no-underline transition-colors duration-(--d2) ease-standard",
+            "group/dock flex min-h-[54px] w-full flex-col items-center justify-center gap-[3px] rounded-[20px] font-[600] text-[0.6875rem] text-muted-foreground no-underline transition-[color,background-color,border-color] duration-(--d2) ease-standard",
             "hover:text-foreground aria-[current=page]:text-foreground",
             className,
           ),

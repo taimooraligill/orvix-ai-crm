@@ -137,11 +137,33 @@ export function shellFiles(paths: readonly string[]): string[] {
   });
 }
 
-export function orvixPrerender({ data, preview }: { data: ThemeData; preview: boolean }): Plugin {
+export function orvixPrerender({
+  data,
+  preview,
+  defines,
+}: {
+  data: ThemeData;
+  preview: boolean;
+  /** The app's build constants, so the prerendered markup matches the client's first render. */
+  defines: Record<string, string>;
+}): Plugin {
   const appRoot = fileURLToPath(new URL("..", import.meta.url));
   // Inside the app, so the bundle's bare imports (react, the router) resolve from its node_modules.
   const workDir = path.join(appRoot, "node_modules", ".orvix-prerender");
-  let landingChunks: { entry: string[]; landing: string[] } | undefined;
+  let landingChunks:
+    | {
+        entry: string[];
+        landing: string[];
+        /** The chat's lazy chunks (ADR-0018 U6): loaded on intent, never on first load. */
+        chat: string[];
+        /** What the hero's chat adds on intent (the landing's own cost). */
+        chatHero: string[];
+        /** What the drawer's chat adds to the workspace when the assistant first opens. */
+        chatDrawer: string[];
+        /** Repo-relative modules with code in the landing's first load (U6: no chat, no Zod). */
+        landingModules: string[];
+      }
+    | undefined;
   return {
     name: "orvix:prerender",
     apply: "build",
@@ -179,7 +201,36 @@ export function orvixPrerender({ data, preview }: { data: ThemeData; preview: bo
       if (entry.length === 0 || route.length === 0) {
         this.error(`orvix:prerender: entry or \`/\` route chunk not found (${entry} / ${route})`);
       }
-      landingChunks = { entry: closure(entry), landing: closure([...entry, ...route]) };
+      const landing = closure([...entry, ...route]);
+      // The chat's entry chunks (the hero's and the drawer's), and what they add on top of the
+      // landing's first load (ADR-0018 U6).
+      const chatEntries = chunks
+        .filter((c) =>
+          /\/src\/client\/chat\/(hero-live|workspace-chat)\.tsx$/.test(c.facadeModuleId ?? ""),
+        )
+        .map((c) => c.fileName);
+      if (chatEntries.length === 0)
+        this.error("orvix:prerender: the chat's lazy chunks weren't found");
+      const repo = path.resolve(appRoot, "..", "..");
+      const landingModules = landing.flatMap((file) => {
+        const chunk = byFile.get(file);
+        return Object.entries(chunk?.modules ?? {})
+          .filter(([, info]) => info.renderedLength > 0)
+          .map(([id]) => path.relative(repo, id.replace(/^\0/, "")).split(path.sep).join("/"));
+      });
+      const facade = (pattern: RegExp) =>
+        chunks.filter((c) => pattern.test(c.facadeModuleId ?? "")).map((c) => c.fileName);
+      const heroEntry = facade(/\/src\/client\/chat\/hero-live\.tsx$/);
+      const workspace = closure([...entry, ...facade(/\/src\/client\/routes\/app\.tsx(\?|$)/)]);
+      const drawer = closure(facade(/\/src\/client\/chat\/workspace-chat\.tsx$/));
+      landingChunks = {
+        entry: closure(entry),
+        landing,
+        chat: closure(chatEntries).filter((file) => !landing.includes(file)),
+        chatHero: closure(heroEntry).filter((file) => !landing.includes(file)),
+        chatDrawer: drawer.filter((file) => !workspace.includes(file)),
+        landingModules: [...new Set(landingModules)].sort(),
+      };
     },
     async closeBundle() {
       if (this.environment.name !== "client") return;
@@ -189,7 +240,7 @@ export function orvixPrerender({ data, preview }: { data: ThemeData; preview: bo
         root: appRoot,
         logLevel: "warn",
         mode: "production",
-        define: { __ORVIX_PREVIEW__: JSON.stringify(preview) },
+        define: defines,
         plugins: [
           tanStackRouterCodeSplitter({
             target: "react",

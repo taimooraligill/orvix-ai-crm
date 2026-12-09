@@ -1,22 +1,15 @@
 import type { CatalogCard } from "@orvix-ai-crm/contracts";
 import type { PropertyCardView } from "@orvix-ai-crm/ui";
 import { factLabel, priceLabel } from "../landing/format";
+import type { CardSpec } from "./card-spec";
+
+export type { CardFieldSpec, CardSpec } from "./card-spec";
 
 /**
  * Display strings for chat property cards (ADR-0018 D1): the vertical's card fields (`cardFields`
  * with their labels, units and option labels) and its locale. Pure. 1.8a feeds the spec from the
- * vertical config in preview fixtures; 1.8b ships it in the build-time brand registry.
+ * vertical config; 1.8b ships it in the build-time brand registry (`card-spec.ts`).
  */
-
-export type CardFieldSpec =
-  | { key: string; type: "integer" | "number"; label: string; unit?: string }
-  | { key: string; type: "text"; label: string }
-  | { key: string; type: "enum"; label: string; options: { value: string; label: string }[] };
-
-export interface CardSpec {
-  locale: string;
-  fields: CardFieldSpec[];
-}
 
 /** Minor units → major units with the currency's own exponent (USD 2, JPY 0). */
 export function majorUnits(minor: number, currency: string, locale: string): number {

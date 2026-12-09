@@ -2,6 +2,7 @@ import seeds from "virtual:orvix-seed";
 import { type MaterializedSeed, materializeSeed, type VerticalConfig } from "@orvix-ai-crm/config";
 import type {
   AvailabilityException,
+  BookAppointmentInput,
   Booking,
   CatalogItem,
   DocumentDetail,
@@ -10,6 +11,7 @@ import type {
   LeadDetail,
   RealtimeEvent,
   Resource,
+  SlotOffer,
   Transcript,
 } from "@orvix-ai-crm/contracts";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
@@ -39,6 +41,39 @@ export interface MockStoreOptions {
 
 export type LeadRow = Omit<LeadDetail, "bookings">;
 
+/**
+ * `?chat=<scenario>` (dev and preview builds, 1.8b): one-off situations for the review and the
+ * gate checker. `slow` streams slowly (to press Stop); `error` fails an answer mid-stream with a
+ * `data-notice`; `drop` cuts the stream; `offline` fails the first send at the network;
+ * `rate-limited` refuses the second message; `turnstile` asks for the human check first;
+ * `turn-limit` starts conversations two turns from the limit; `slot-taken` lets someone else take
+ * the first time booked; `replay-budget` answers as the daily-budget Replay.
+ */
+export const CHAT_SCENARIOS = [
+  "slow",
+  "error",
+  "drop",
+  "offline",
+  "rate-limited",
+  "turnstile",
+  "turn-limit",
+  "slot-taken",
+  "replay-budget",
+] as const;
+export type ChatScenario = (typeof CHAT_SCENARIOS)[number];
+
+/** What the scripted agent remembers about a conversation (the real one reads its history). */
+export interface ChatMemory {
+  /** Listings shown, newest first: citation handle → catalog item ID. */
+  listings: { handle: string; id: string }[];
+  /** The last times offered. */
+  slots: SlotOffer[];
+  /** Approvals waiting for the visitor (approval ID → the tool call). */
+  approvals: Map<string, { toolCallId: string; input: BookAppointmentInput }>;
+  /** The next citation handle number (handles are unique per conversation, ADR-0014 U5). */
+  handles: number;
+}
+
 export class MockStore {
   readonly config: VerticalConfig;
   readonly now: () => number;
@@ -54,6 +89,13 @@ export class MockStore {
   idempotency = new Map<string, { body: string; bookingId: string }>();
   /** The guest's sandbox, created on the first write (C2.3). */
   sandbox: { id: string; expiresAt: string } | null = null;
+  /** Slot tokens someone else took (`?chat=slot-taken`): never free again. */
+  taken = new Set<string>();
+  /** The scripted agent's memory per conversation ID. */
+  chatMemory = new Map<string, ChatMemory>();
+  /** The active `?chat=` scenario, and the one-off steps it has used. */
+  scenario: ChatScenario | null = null;
+  private readonly scenarioUsed = new Set<string>();
   private readonly listeners = new Set<(event: RealtimeEvent) => void>();
   private readonly forced = new Map<EndpointId, ErrorCode>();
 
@@ -96,6 +138,8 @@ export class MockStore {
     this.conversations = new Map(seed.conversations.map((row) => [row.id, row]));
     this.idempotency.clear();
     this.sandbox = null;
+    this.taken.clear();
+    this.chatMemory.clear();
   }
 
   iso(ms: number = this.now()): string {
@@ -146,5 +190,23 @@ export class MockStore {
 
   clearScenarios(): void {
     this.forced.clear();
+    this.scenario = null;
+    this.scenarioUsed.clear();
+  }
+
+  /** True once per session while `scenario` (or `step` of it) is active: a one-off failure. */
+  scenarioOnce(name: ChatScenario, step: string = name): boolean {
+    if (this.scenario !== name || this.scenarioUsed.has(step)) return false;
+    this.scenarioUsed.add(step);
+    return true;
+  }
+
+  memory(conversationId: string): ChatMemory {
+    let memory = this.chatMemory.get(conversationId);
+    if (memory === undefined) {
+      memory = { listings: [], slots: [], approvals: new Map(), handles: 0 };
+      this.chatMemory.set(conversationId, memory);
+    }
+    return memory;
   }
 }

@@ -1,64 +1,39 @@
-import registry from "virtual:orvix-brands";
-import { BrandScope, Logo, Segmented, StatusBadge } from "@orvix-ai-crm/ui";
 import CalendarCheck from "lucide-react/icons/calendar-check";
-import { useState } from "react";
-import { brandByKey } from "../shell/brands";
 import type { LandingListing, LandingMessage, LandingScenario, LandingShowcase } from "./types";
 
 /**
- * The hero's assistant slot (ADR-0017 "Revision 1.7", D5): the featured vertical's widget frame
- * in its own brand scope, replaying the opening of three seed conversations (labelled "Replay"),
- * chosen with the sliding glass switcher. Every scenario is laid out in the same grid cell and only
- * the chosen one is visible, so the panel keeps the height of the longest: switching never moves
- * the page. 1.8 mounts the live widget into this slot (`#assistant-slot`).
+ * The hero's sample conversations (ADR-0017 "Revision 1.7"; ADR-0018 D5): the opening of three
+ * seed conversations, replayed and labelled "Replay", chosen with the sliding glass switcher above
+ * the frame. Every scenario sits in the same grid cell and only the chosen one is visible. Since
+ * 1.8b they live inside the chat frame's log (fixed height, scrolling inside), which the visitor's
+ * own conversation replaces after the first send.
  */
-export function AssistantPreview({ showcase }: { showcase: LandingShowcase }) {
-  const brand = brandByKey(registry, showcase.key);
-  const [chosen, setChosen] = useState("0");
+export function SampleConversations({
+  showcase,
+  chosen,
+}: {
+  showcase: LandingShowcase;
+  chosen: string;
+}) {
   const listings = new Map(showcase.listings.map((l) => [l.key, l]));
   return (
-    <BrandScope preset={showcase.key} className="grid min-w-0 gap-3">
-      {showcase.scenarios.length > 1 ? (
-        <Segmented
-          label="Sample conversations"
-          size="sm"
-          value={chosen}
-          onValueChange={setChosen}
-          options={showcase.scenarios.map((s, i) => ({ value: String(i), label: s.label }))}
-          className="max-w-full justify-self-start overflow-x-auto"
-        />
-      ) : null}
-      <figure
-        id="assistant-slot"
-        aria-labelledby="assistant-slot-caption"
-        className="panel m-0 grid min-w-0 overflow-hidden"
-      >
-        <div className="flex items-center gap-2.5 border-border border-b bg-surface-2 px-4 py-3">
-          {brand ? <Logo brand={brand.logo} variant="tile" size={28} /> : null}
-          <span className="min-w-0 flex-1 truncate font-[650] text-ui">{showcase.name}</span>
-          <StatusBadge tone="demo">Demo</StatusBadge>
-          <StatusBadge tone="replay">Replay</StatusBadge>
-        </div>
-        <div className="grid p-4 sm:p-5">
-          {showcase.scenarios.map((scenario, i) => (
-            <Conversation
-              key={scenario.label}
-              scenario={scenario}
-              listings={listings}
-              hidden={String(i) !== chosen}
-              eager={i === 0}
-            />
-          ))}
-        </div>
-        <figcaption
-          id="assistant-slot-caption"
-          className="border-border border-t px-4 py-3 text-caption text-muted-foreground"
-        >
-          A replay of a sample conversation with the {showcase.name} assistant. Every answer cites
-          its sources.
-        </figcaption>
-      </figure>
-    </BrandScope>
+    <>
+      <p className="m-0 text-center text-caption text-muted-foreground">
+        A replay of a sample conversation with the {showcase.name} assistant. Every answer cites its
+        sources.
+      </p>
+      <div className="grid">
+        {showcase.scenarios.map((scenario, i) => (
+          <Conversation
+            key={scenario.label}
+            scenario={scenario}
+            listings={listings}
+            hidden={String(i) !== chosen}
+            eager={i === 0}
+          />
+        ))}
+      </div>
+    </>
   );
 }
 

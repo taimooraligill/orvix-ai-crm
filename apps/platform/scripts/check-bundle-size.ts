@@ -24,7 +24,10 @@
  * `<h1>`); every route shell and `404.html` exists, is `noindex`, loads the same assets and has the
  * one hashed inline script; `og.png` (1200×630, ≤ 200 KiB), `favicon.svg`, `robots.txt` and
  * `sitemap.xml` ship. Seed markers skip the listings a vertical showcases on the landing page.
- * 1.15 adds Lighthouse.
+ * 1.8b (ADR-0018 U6): the chat's lazy chunks exist and stay off the landing's first load (no chat
+ * logic or thread module in it; only the light frame, composer and copy), no Zod reaches that
+ * first load, the chat chunk's size is reported, and the production `/` has no composer (D4: 1.7's
+ * samples until 3.6). 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -473,13 +476,31 @@ function pngSize(file: string): { width: number; height: number } | undefined {
   return { width: head.readUInt32BE(16), height: head.readUInt32BE(20) };
 }
 
+/**
+ * Chat code that must load only on intent (U6): the platform's chat logic (but its copy helper,
+ * which the hero's composer label uses) and the widget's display parts (but the light frame and
+ * composer the hero renders on first load).
+ */
+const CHAT_ONLY = [
+  /^apps\/platform\/src\/client\/chat\/(?!copy\.ts$)/,
+  /^packages\/ui\/src\/chat\/(?!(frame|composer|types)\.tsx?$)/,
+];
+const ZOD = /(^|\/)node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?zod\//;
+
 function landingReport() {
   const reportPath = path.join(appDir, "dist", "prerender.json");
   if (!existsSync(reportPath)) fail("dist/prerender.json is missing: the prerender didn't run");
   const report = JSON.parse(readFileSync(reportPath, "utf8")) as {
     indexSha256?: string;
     shells: string[];
-    chunks?: { entry: string[]; landing: string[] };
+    chunks?: {
+      entry: string[];
+      landing: string[];
+      chat?: string[];
+      chatHero?: string[];
+      chatDrawer?: string[];
+      landingModules?: string[];
+    };
   };
   if (!report.chunks) fail("dist/prerender.json has no landing chunk list");
   const indexSha = createHash("sha256")
@@ -488,13 +509,25 @@ function landingReport() {
   if (report.indexSha256 !== indexSha) {
     fail("dist/prerender.json is stale: it doesn't describe this build's index.html");
   }
-  const jsGzip = report.chunks.landing.reduce(
-    (n, file) => n + gzipSync(readFileSync(path.join(clientDir, file))).length,
-    0,
-  );
+  const gzipOf = (files: readonly string[]) =>
+    files.reduce((n, file) => n + gzipSync(readFileSync(path.join(clientDir, file))).length, 0);
+  const jsGzip = gzipOf(report.chunks.landing);
+  // U6 (ADR-0018): the chat stays a lazy chunk, and Zod stays out of the landing's first load.
+  if (!report.chunks.chat || !report.chunks.landingModules) {
+    fail("dist/prerender.json has no chat chunk or landing module list (1.8b prerender)");
+  }
+  const chat = report.chunks.chat;
+  const modules = report.chunks.landingModules;
+  const chatInFirstLoad = [
+    ...chat.filter((file) => report.chunks?.landing.includes(file)),
+    ...modules.filter((m) => CHAT_ONLY.some((pattern) => pattern.test(m))),
+  ];
+  const zodInFirstLoad = modules.filter((m) => ZOD.test(m));
   const html = readFileSync(path.join(clientDir, "index.html"), "utf8");
   const root = /<div id="root">([\s\S]*)<\/div>\s*<\/body>/.exec(html)?.[1] ?? "";
   const h1 = (root.match(/<h1\b/g) ?? []).length;
+  // D4 (ADR-0018): production keeps 1.7's samples without a composer until 3.6 wires the chat API.
+  const composers = (root.match(/<textarea\b/g) ?? []).length;
   const inlineStyles = (root.match(/\sstyle="/g) ?? []).length;
 
   const expectedRefs = assetRefs(html).filter((ref) => !ref.startsWith("/favicon"));
@@ -536,6 +569,16 @@ function landingReport() {
   return {
     jsFiles: report.chunks.landing,
     jsGzip,
+    composers,
+    chatFiles: chat,
+    chatGzip: chat.length > 0 ? gzipOf(chat) : 0,
+    chatHeroFiles: report.chunks.chatHero ?? [],
+    chatHeroGzip: gzipOf(report.chunks.chatHero ?? []),
+    chatDrawerFiles: report.chunks.chatDrawer ?? [],
+    chatDrawerGzip: gzipOf(report.chunks.chatDrawer ?? []),
+    chatInFirstLoad,
+    zodInFirstLoad,
+    landingModules: modules.length,
     htmlGzip: gzipSync(html).length,
     h1,
     prerendered: root.length > 0,
@@ -645,6 +688,34 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "chat off the landing's first load",
+    value:
+      landing.chatFiles.length === 0
+        ? "no chat chunk"
+        : landing.chatInFirstLoad.length
+          ? landing.chatInFirstLoad.slice(0, 3).join(", ")
+          : `${landing.chatFiles.length} lazy file(s)`,
+    limit: "lazy only",
+    ok: landing.chatFiles.length > 0 && landing.chatInFirstLoad.length === 0,
+    kind: "own",
+  },
+  {
+    name: "no Zod on the landing's first load",
+    value: landing.zodInFirstLoad.length
+      ? `${landing.zodInFirstLoad.length} module(s)`
+      : `0 of ${landing.landingModules}`,
+    limit: "0",
+    ok: landing.zodInFirstLoad.length === 0,
+    kind: "own",
+  },
+  {
+    name: "no chat composer on / (D4)",
+    value: `${landing.composers}`,
+    limit: "0 until 3.6",
+    ok: landing.composers === 0,
+    kind: "own",
+  },
+  {
     name: "landing prerendered (<h1>)",
     value: landing.prerendered ? `${landing.h1}` : "empty #root",
     limit: "1",
@@ -723,6 +794,9 @@ console.log(
 );
 console.log(
   `  landing: ${landing.jsFiles.length} JS file(s) gzip ${kib(landing.jsGzip)}; index.html gzip ${kib(landing.htmlGzip)}; inline style attributes in the prerendered markup: ${landing.inlineStyles} (CSP note for 4.3)`,
+);
+console.log(
+  `  chat (on intent, U6): the hero adds ${landing.chatHeroFiles.length} file(s), gzip ${kib(landing.chatHeroGzip)} to the landing; the drawer adds ${landing.chatDrawerFiles.length} file(s), gzip ${kib(landing.chatDrawerGzip)} to the workspace`,
 );
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {

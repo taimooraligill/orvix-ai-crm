@@ -25,7 +25,8 @@ export {
   type ResolvedMode,
   resolveMode,
 } from "./appearance/preferences";
-// Chat widget display parts (1.8a; ADR-0018 D1): props only, contracts as types.
+// Chat widget display parts (1.8a, 1.8b; ADR-0018 D1): props only, contracts as types. `frame` and
+// `composer` are light (the landing's first load); everything else loads with the chat (U6).
 export {
   ApprovalCard,
   type ApprovalCardProps,
@@ -33,7 +34,8 @@ export {
   ProgressRing,
 } from "./chat/approval-card";
 export { CitationChip, type CitationContext, RichBlocks, SourcesLine } from "./chat/citations";
-export { Composer, type ComposerProps } from "./chat/composer";
+export { Composer, type ComposerHandle, type ComposerProps } from "./chat/composer";
+export { ChatFrame, type ChatFrameProps, NewConversationButton } from "./chat/frame";
 export {
   AnswerErrorNotice,
   type ComposerNotice,
@@ -42,7 +44,14 @@ export {
   ReplayBudgetBanner,
   TurnstileNotice,
 } from "./chat/notices";
-export { ChatPanel, type ChatPanelProps, NewConversationButton } from "./chat/panel";
+export {
+  ChatLog,
+  type ChatLogProps,
+  ChatNotice,
+  ChatPanel,
+  type ChatPanelProps,
+  visitorTurns,
+} from "./chat/panel";
 export { PropertyCard, PropertyCards } from "./chat/property-cards";
 export {
   type Block,

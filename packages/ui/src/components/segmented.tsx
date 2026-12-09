@@ -106,7 +106,7 @@ export function Segmented<T extends string>({
           disabled={o.disabled}
           data-slot="segmented-item"
           className={cn(
-            "relative z-[1] inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-capsule font-[560] text-muted-foreground transition-colors duration-(--d1) ease-standard",
+            "relative z-[1] inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-capsule font-[560] text-muted-foreground transition-[color,background-color,border-color] duration-(--d1) ease-standard",
             "hover:text-foreground data-checked:text-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 [&_svg]:size-4",
             size === "sm"
               ? "h-7 min-w-7 px-3 text-small pointer-coarse:min-h-11 pointer-coarse:min-w-11"

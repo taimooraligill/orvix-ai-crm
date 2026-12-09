@@ -5,6 +5,7 @@ import {
   BrandScope,
   SidePanel,
   SkipLink,
+  Toaster,
   ToastProvider,
   TooltipProvider,
 } from "@orvix-ai-crm/ui";
@@ -32,8 +33,10 @@ import {
   AppearanceBody,
   AssistantBody,
   AssistantFooter,
+  AssistantHeaderActions,
   AssistantOrb,
   PanelSheets,
+  prefetchAssistant,
 } from "./panels";
 import { WorkspaceRail } from "./rail";
 import type { PanelId, WorkspaceSearch } from "./search";
@@ -142,7 +145,13 @@ function WorkspaceFrame({
   useEffect(() => {
     const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
     idle(prefetchCommandMenu);
+    idle(prefetchAssistant);
   }, []);
+  // The desktop panel mounts the chat once it has opened (it stays mounted, inert, when closed).
+  const [assistantUsed, setAssistantUsed] = useState(panels.ai);
+  useEffect(() => {
+    if (panels.ai) setAssistantUsed(true);
+  }, [panels.ai]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -205,8 +214,10 @@ function WorkspaceFrame({
                   closeLabel="Close the assistant"
                   className={sticky}
                   footer={<AssistantFooter />}
+                  headerActions={assistantUsed ? <AssistantHeaderActions /> : null}
+                  bodyClassName="gap-0 overflow-hidden p-0"
                 >
-                  <AssistantBody />
+                  {assistantUsed ? <AssistantBody /> : null}
                 </SidePanel>
               ) : null}
               <main
@@ -238,6 +249,7 @@ function WorkspaceFrame({
             </div>
             {desktop ? null : <PanelSheets />}
             {hasRail ? null : <MobileDock />}
+            <Toaster />
             {commandLoaded ? (
               <Suspense fallback={null}>
                 <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
