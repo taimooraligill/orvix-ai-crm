@@ -45,6 +45,14 @@ export {
   CardTitle,
 } from "./components/card";
 export { Checkbox } from "./components/checkbox";
+// Shell (1.6; ADR-0017): router-agnostic; links come in through `render`.
+export {
+  type CommandEntry,
+  CommandMenu,
+  type CommandMenuProps,
+  commandMatches,
+  groupCommands,
+} from "./components/command";
 export {
   Dialog,
   DialogClose,
@@ -56,6 +64,7 @@ export {
   DialogTitle,
   DialogTrigger,
 } from "./components/dialog";
+export { Dock, DockItem, type DockItemProps, DockList } from "./components/dock";
 export {
   Field,
   FieldDescription,
@@ -81,6 +90,7 @@ export {
   MenuShortcut,
   MenuTrigger,
 } from "./components/menu";
+export { PageHeader, type PageHeaderProps } from "./components/page-header";
 export {
   Popover,
   PopoverClose,
@@ -90,6 +100,13 @@ export {
   PopoverTrigger,
 } from "./components/popover";
 export { Radio, RadioGroup } from "./components/radio";
+export {
+  Rail,
+  RailItem,
+  type RailItemProps,
+  type RailProps,
+  RailSection,
+} from "./components/rail";
 export {
   Segmented,
   type SegmentedOption,
@@ -117,7 +134,9 @@ export {
   SheetTitle,
   SheetTrigger,
 } from "./components/sheet";
+export { SidePanel, type SidePanelProps } from "./components/side-panel";
 export { Skeleton } from "./components/skeleton";
+export { SkipLink, type SkipLinkProps } from "./components/skip-link";
 export { LiveDot, StatusBadge, type StatusBadgeProps, type StatusTone } from "./components/status";
 export { Switch } from "./components/switch";
 export { Tabs, TabsList, TabsPanel, TabsTab } from "./components/tabs";

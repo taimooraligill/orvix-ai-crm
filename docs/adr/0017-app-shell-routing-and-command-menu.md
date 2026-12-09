@@ -1,6 +1,6 @@
 # ADR-0017: App shell, routing and command menu: file-based TanStack Router with automatic code splitting, a session-scoped workspace brand, a Base UI command menu, dev/preview-only MSW, and immutable media caching
 
-- **Status:** Accepted (owner, 2026-12-09: D1–D9 and U1–U6 of the step 1.6 plan, with a cache condition on U4). Pending verification in step 1.6.
+- **Status:** Accepted (owner, 2026-12-09: D1–D9 and U1–U6 of the step 1.6 plan, with a cache condition on U4). **Verified in 1.6 (2026-12-09):** the owner signed off the `127.0.0.1` gate and approved four small deviations (see "Gate").
 - **Date:** 2026-12-09
 - **Plan step:** 1.6 (later: 1.7 prerenders the landing route, 1.8–1.12 fill the workspace pages, 1.13 the preview gallery, 2.9 sign-in, 4.4 the embeddable widget)
 
@@ -90,5 +90,19 @@
   - In production the workspace pages need the Phase 2 API; until then only dev and preview builds (MSW) show data. The live site isn't redeployed in 1.6.
 - **To verify in 1.6:** first-load JS stays under 250 KiB gzip (estimate 115–140 KiB) and CSS under 32 KiB; `check:bundle`'s new production checks fail on a planted MSW boot; the media plugin emits exactly the hashed media files and rejects an unhashed one; whether `vite preview` applies `_headers` locally (otherwise a test checks the file's rules); 0 console errors on every route in dev and in the preview build.
 
+## Gate (owner, 2026-12-09)
+Signed off, with four small deviations approved:
+1. **Agency mobile menu:** deferred to 1.7, when the landing page has section links to put in it (§4 listed "a sheet menu on mobile").
+2. **One panel in the URL:** `?panel=` holds one value. From 1680 px, with both panels open, it names the last one opened; a reload restores that one.
+3. **The deliberate error demo:** `?mock=session.me:INTERNAL` fails `/api/me` on purpose; React and the router log that failure, so the gate checker exempts its console output.
+4. **Forced RTL with English copy:** under the preview-only `?dir=rtl`, English sentences show standard bidi punctuation (full stops at the start of the line).
+
 ## Verification
-- **Step 1.6:** pending (`pnpm verify && pnpm check:bundle && pnpm white-label:validate real-estate && pnpm fixtures:validate`, the dev-server route check, negative probes, the scripted Playwright + axe checker and the owner's `127.0.0.1` gate).
+- **Step 1.6 (2026-12-09): PASS.**
+  - **Tests:** `packages/ui` 156 (was 129): shell 15 (rail links, collapse to 72 px with items inside the rail, tooltips, rings on the sidebar for 6 presets × 2 modes, dock 44 px targets and the rising bubble, skip link, side panel inert/focus/Esc, page header, axe and glow on a composed shell) and command 12 (matching, keyboard, focus return or not, empty state, rings on every Tab stop, nested scope, axe in 6 presets × 2 modes). `apps/platform` 277 (was 252): nav ↔ the generated route tree, search params, shortcuts (incl. Alt+J and non-Latin layouts), commands, brands, the media scan and `_headers` rules, the brand registry.
+  - **Budgets (`check:bundle` 10/10):** first-load JS 117.77 KiB (was 67.13; estimate 115–140), CSS 15.55 KiB (was 12.36), fonts unchanged, Worker 23.18 / 9.01 KiB unchanged; lazy chunks: workspace 54.4 KiB, command menu 15.5 KiB, agency 5.9 KiB, errors 1.5 KiB. No preview or mock code in production.
+  - **U3:** a planted unguarded MSW boot made `check:bundle` fail ("mock code in the build": the MSW chunk with seed data); without the plugin, production emitted no `mockServiceWorker.js` even then.
+  - **U4:** `vite preview` applies `_headers`: `/media/*` immutable for a year, HTML and the service worker revalidate. A planted unhashed `tour.mp4` failed the build naming the file.
+  - **U1:** the generated route tree is identical across rebuilds (the CI drift step compares it).
+  - **Gate checker** (`ORVIX_PREVIEW=1` build on `127.0.0.1:4517`, Playwright 1.65.2 + axe-core 4.14.1): 72 page loads (9 routes × 390/768/1440/1920 × light/dark) with 0 console errors or warnings (bar the exempted demo), 0 external requests, axe 0 serious or critical, one `<h1>`, no horizontal scroll, CLS 0, glow ≤ 1 per view; 16 brand-switch runs (agency, real estate, six presets × 2 modes) and 2 RTL runs with axe 0; interactions: skip link first, 12 ringed Tab stops per mode, Ctrl+K → filter → Enter navigates and focuses the new `<h1>` with an announcement, Esc returns focus, Ctrl+J and Alt+J, deep-linked panels open without animation, one panel below 1680 px and two at 1920, scroll restored on Back, the route fade (none under reduced motion), collapse persisted with tooltips, the phone dock and More sheet, tablet sheets, appearance controls.
+  - **Negative probes (5, reverted byte for byte):** a nav entry without a route, an unguarded MSW boot, no ring on the command search row, no skip link in the workspace, an unhashed media name; each failed as designed.

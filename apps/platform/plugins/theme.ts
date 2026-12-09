@@ -6,7 +6,8 @@ import type { Plugin } from "vite";
 import type { ThemeData } from "./theme-data.ts";
 
 /**
- * `virtual:orvix-theme.css`, `virtual:orvix-font-report` and the HTML shell's appearance
+ * `virtual:orvix-theme.css`, `virtual:orvix-font-report`, `virtual:orvix-brands` (ADR-0017 U5) and
+ * the HTML shell's appearance
  * (ADR-0012 revision 1.5, ADR-0016). The data comes from `theme-data.ts`, run through tsx: Vite 8's
  * config loader leaves workspace packages external, and Node 22 can't load their TypeScript. The
  * build fails if a brand can't be fitted (theme-data throws, naming every failing pair).
@@ -14,6 +15,7 @@ import type { ThemeData } from "./theme-data.ts";
 
 const THEME_ID = "virtual:orvix-theme.css";
 const FONT_REPORT_ID = "virtual:orvix-font-report";
+const BRANDS_ID = "virtual:orvix-brands";
 const resolved = (id: string) => `\0${id}`;
 
 export function loadThemeData(preview: boolean): ThemeData {
@@ -35,13 +37,14 @@ export function orvixTheme({ preview }: { preview: boolean }): Plugin {
   return {
     name: "orvix:theme",
     resolveId(id) {
-      if (id === THEME_ID || id === FONT_REPORT_ID) return resolved(id);
+      if (id === THEME_ID || id === FONT_REPORT_ID || id === BRANDS_ID) return resolved(id);
       return undefined;
     },
     load(id) {
       if (id === resolved(THEME_ID)) return data.css;
       if (id === resolved(FONT_REPORT_ID))
         return `export default ${JSON.stringify(data.fontReport)};`;
+      if (id === resolved(BRANDS_ID)) return `export default ${JSON.stringify(data.brands)};`;
       return undefined;
     },
     transformIndexHtml: {

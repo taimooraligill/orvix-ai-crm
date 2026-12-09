@@ -255,7 +255,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
   - Below a 1680 px viewport, only one auxiliary panel is open at a time.
   - Esc closes the focused panel.
   - Ctrl or ⌘ K opens the command menu; Ctrl or ⌘ J opens the assistant. Windows and Linux browsers may reserve Ctrl+J, so **Alt+J** also works there (owner, 1.6; not on macOS, where Option+J types a character). Hints show the platform's keys, and the button always works. No single-key shortcuts.
-  - Panel state is deep-linkable (`?panel=ai|appearance|none`) and applied without animation on load.
+  - Panel state is deep-linkable (`?panel=ai|appearance|none`) and applied without animation on load. The parameter holds one panel: from 1680 px, with both open, it names the last one opened, and a reload restores that one (owner, 1.6 gate).
 - **Breakpoints and mobile (owner, 1.6; ADR-0017):**
   - ≥ 1280 px: the rail is expanded; 768–1279 px: collapsed to 72 px by default (the user's choice is remembered).
   - < 768 px: a compact top bar (mark, page title, search, assistant) and a bottom **floating action dock** with four destinations plus **More**, which opens a `start`-side sheet with the rest of the rail; panels open as sheets.

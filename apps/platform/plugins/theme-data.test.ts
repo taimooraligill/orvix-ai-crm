@@ -46,3 +46,44 @@ describe("theme data (build time)", () => {
       expect(l.source).toContain("SIL Open Font License, Version 1.1");
   });
 });
+
+describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
+  const { brands } = themeData({ preview: false });
+
+  it("lists the agency first, then each vertical, with only what the shell shows", () => {
+    expect(brands.map((b) => b.key)).toEqual(THEMED_BRANDS.map((b) => b.key));
+    for (const b of brands)
+      expect(Object.keys(b).sort()).toEqual(
+        ["dir", "key", "locale", "logo", "name", "stages", "terminology"].sort(),
+      );
+    const [agency, realEstate] = brands;
+    expect(agency?.terminology).toBeNull();
+    expect(agency?.stages).toBeNull();
+    expect(agency?.logo.tile).toMatch(/^<svg[\s>]/);
+    expect(realEstate?.dir).toBe("ltr");
+    expect(realEstate?.terminology?.catalogItem.other).toBe("Properties");
+    expect(Object.keys(realEstate?.stages ?? {})).toEqual([
+      "new",
+      "qualified",
+      "booked",
+      "won",
+      "lost",
+    ]);
+  });
+
+  it("inlines each brand's own SVG files, and the logo name matches the brand", () => {
+    for (const b of brands) {
+      expect(b.logo.mark).toMatch(/^<svg[\s>][\s\S]*<\/svg>$/);
+      expect(b.logo.name).toBe(b.name);
+      expect(
+        `${b.logo.wordmark.lead}${b.logo.wordmark.trail ? ` ${b.logo.wordmark.trail}` : ""}`,
+      ).toBe(b.name);
+    }
+  });
+
+  it("carries no copy, prompts, seed paths or contact data", () => {
+    const json = JSON.stringify(brands);
+    for (const leak of ["seed/", "system.md", "headline", "faq", "disclosure", "@"])
+      expect(json.includes(leak), leak).toBe(false);
+  });
+});

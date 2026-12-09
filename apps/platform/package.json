@@ -21,6 +21,8 @@
     "@orvix-ai-crm/core": "workspace:*",
     "@orvix-ai-crm/ui": "workspace:*",
     "@orvix-ai-crm/vertical-real-estate": "workspace:*",
+    "@tanstack/react-query": "5.108.6",
+    "@tanstack/react-router": "1.171.0",
     "hono": "4.13.23",
     "lucide-react": "1.88.0",
     "react": "19.3.1",
@@ -29,6 +31,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.72.1",
     "@tailwindcss/vite": "catalog:",
+    "@tanstack/router-plugin": "1.170.1",
     "@types/node": "catalog:",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

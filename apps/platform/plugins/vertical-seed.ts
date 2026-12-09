@@ -16,20 +16,24 @@ export const SEED_LAYOUT = {
   docsDir: "seed/docs",
 } as const;
 
-/** Verticals whose seed files the dev and preview mocks serve. */
-export const MOCK_VERTICAL_PACKAGES = ["@orvix-ai-crm/vertical-real-estate"] as const;
+/**
+ * The verticals the app serves: their seed files to the dev and preview mocks (this plugin) and
+ * their media at `/media/<key>/` in every build (`vertical-media.ts`). A new vertical adds itself
+ * here and to `THEMED_BRANDS` (theme-data.ts).
+ */
+export const VERTICAL_PACKAGES = ["@orvix-ai-crm/vertical-real-estate"] as const;
 
 const ID = "virtual:orvix-seed";
 const RESOLVED = `\0${ID}`;
-const PREFIX = "@orvix-ai-crm/vertical-";
+export const VERTICAL_PREFIX = "@orvix-ai-crm/vertical-";
 
 /** `packages`: vertical workspace packages, e.g. `@orvix-ai-crm/vertical-real-estate`. */
 export function verticalSeed(packages: readonly string[]): Plugin {
   const require = createRequire(import.meta.url);
   const verticals = packages.map((name) => {
-    if (!name.startsWith(PREFIX)) throw new Error(`${name} is not a vertical package`);
+    if (!name.startsWith(VERTICAL_PREFIX)) throw new Error(`${name} is not a vertical package`);
     return {
-      key: name.slice(PREFIX.length),
+      key: name.slice(VERTICAL_PREFIX.length),
       dir: path.dirname(require.resolve(`${name}/package.json`)),
     };
   });
@@ -48,7 +52,9 @@ export function verticalSeed(packages: readonly string[]): Plugin {
           return readFile(file, "utf8");
         };
         const docsDir = path.join(dir, SEED_LAYOUT.docsDir);
-        this.addWatchFile(docsDir);
+        // `read` watches each file; the folder itself isn't watched: Vite 8's dev import analysis
+        // resolves every watched path as a module, and a directory fails it (found in 1.6, when MSW
+        // first booted in the browser). A new doc file needs a dev-server restart.
         const names = (await readdir(docsDir)).filter((name) => name.endsWith(".md")).sort();
         seeds[key] = {
           catalog: JSON.parse(await read(SEED_LAYOUT.catalogFile)),

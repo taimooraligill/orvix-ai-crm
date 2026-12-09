@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import agency from "@orvix-ai-crm/agency";
-import type { Brand } from "@orvix-ai-crm/config";
+import { type Brand, localeDirection, type VerticalConfig } from "@orvix-ai-crm/config";
 import { describeCheck, generateBrandTheme, PRESETS } from "@orvix-ai-crm/core";
 import {
   APPEARANCE_DEFAULTS,
@@ -16,6 +16,7 @@ import {
   themeCss,
 } from "@orvix-ai-crm/ui/build";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
+import type { OrvixBrand } from "../src/client/shell/brand-types.ts";
 
 /**
  * Build-time theme data (ADR-0012 revision 1.5, ADR-0016): the generated scope CSS and the HTML
@@ -29,11 +30,27 @@ export interface ThemedBrand {
   /** `data-preset` scope key. */
   readonly key: string;
   readonly brand: Brand;
+  /** The workspace package holding the brand's files (`brand.logo` paths are relative to it). */
+  readonly packageName: string;
+  readonly locale: string;
+  /** Verticals only. */
+  readonly vertical?: Pick<VerticalConfig, "terminology" | "pipeline">;
 }
 
 export const THEMED_BRANDS: readonly ThemedBrand[] = [
-  { key: "agency", brand: agency.brand },
-  { key: realEstate.key, brand: realEstate.brand },
+  {
+    key: "agency",
+    brand: agency.brand,
+    packageName: "@orvix-ai-crm/agency",
+    locale: agency.locale,
+  },
+  {
+    key: realEstate.key,
+    brand: realEstate.brand,
+    packageName: "@orvix-ai-crm/vertical-real-estate",
+    locale: realEstate.locale,
+    vertical: realEstate,
+  },
 ];
 
 export interface ThemeData {
@@ -46,6 +63,32 @@ export interface ThemeData {
   licences: { fileName: string; source: string }[];
   /** Bytes per font file stem (preview builds only). */
   fontReport: Record<string, number>;
+  /** `virtual:orvix-brands` (ADR-0017 U5). */
+  brands: OrvixBrand[];
+}
+
+/** The shell's view of each brand: names, logo SVGs, direction and vocabulary, nothing else. */
+export function brandRegistry(brands: readonly ThemedBrand[]): OrvixBrand[] {
+  const require = createRequire(import.meta.url);
+  return brands.map(({ key, brand, packageName, locale, vertical }) => {
+    // Logo paths are package-relative (`assets/mark.svg`), resolved through the `./assets/*` export.
+    const svg = (file: string) =>
+      readFileSync(require.resolve(`${packageName}/${file}`), "utf8").trim();
+    return {
+      key,
+      name: brand.name,
+      locale,
+      dir: localeDirection(locale),
+      logo: {
+        name: brand.name,
+        mark: svg(brand.logo.mark),
+        ...(brand.logo.tile ? { tile: svg(brand.logo.tile) } : {}),
+        wordmark: { ...brand.logo.wordmark },
+      },
+      terminology: vertical ? vertical.terminology : null,
+      stages: vertical ? vertical.pipeline.stages : null,
+    };
+  });
 }
 
 /** The generated stylesheet; throws with every failing pair named. */
@@ -123,6 +166,7 @@ export function themeData({ preview }: { preview: boolean }): ThemeData {
       source: readFileSync(path.join(fontPackageDir(l.package), "LICENSE"), "utf8"),
     })),
     fontReport: preview ? fontReport() : {},
+    brands: brandRegistry(THEMED_BRANDS),
   };
 }
 

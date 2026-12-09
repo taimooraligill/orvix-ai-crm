@@ -1,0 +1,11 @@
+# Workers Static Assets custom headers (ADR-0017 U4; ledger: at most 100 rules, 2,000 characters
+# per line). Rules must not overlap: Cloudflare joins a repeated header with a comma, silently.
+# Both folders hold content-hashed names only (Vite's /assets; /media from `pnpm media:build`,
+# checked by plugins/vertical-media.ts), so a changed file always gets a new URL.
+# Everything else keeps the default: public, max-age=0, must-revalidate.
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/media/*
+  Cache-Control: public, max-age=31536000, immutable

@@ -17,6 +17,8 @@
  * JS (the entry and its modulepreloads) ≤ 250 KiB gzip; no `/__preview` code in a production build;
  * exactly one inline script, matching the CSP hash in docs/security.md; preloaded (first-load) fonts
  * ≤ 170 KiB (owner, 1.5a gate: Inter weight-only + Source Serif 4 optical size = 166.62 KiB).
+ * 1.6 (ADR-0017 U3): no mock code in a production build: no `mockServiceWorker.js`, no MSW code
+ * and no seed fixture data; JS chunks are reported by size (route-level code splitting).
  * 1.15 adds the landing-page checks.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
@@ -28,6 +30,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -382,6 +385,59 @@ function previewLeaks(): string[] {
   return leaks;
 }
 
+/**
+ * Mock code in the production client build (1.6, ADR-0017 U3): MSW's service worker file, MSW's
+ * runtime (its `[MSW]` log prefix) and seed fixture data (the first listing titles and lead emails
+ * of each vertical, read from the seed files the mocks bundle; no production code shows them).
+ */
+function mockLeaks(): string[] {
+  if (!existsSync(clientDir)) return [];
+  const require = createRequire(path.join(appDir, "package.json"));
+  const pkg = JSON.parse(readFileSync(path.join(appDir, "package.json"), "utf8")) as {
+    dependencies?: Record<string, string>;
+  };
+  const seedIds: string[] = [];
+  for (const name of Object.keys(pkg.dependencies ?? {})) {
+    if (!name.startsWith("@orvix-ai-crm/vertical-")) continue;
+    const dir = path.dirname(require.resolve(`${name}/package.json`));
+    const read = <T>(file: string): T | undefined => {
+      const full = path.join(dir, file);
+      return existsSync(full) ? (JSON.parse(readFileSync(full, "utf8")) as T) : undefined;
+    };
+    const catalog = read<{ items?: { title?: string }[] }>("seed/catalog.json");
+    const leads = read<{ leads?: { email?: string }[] }>("seed/leads.json");
+    for (const item of catalog?.items?.slice(0, 3) ?? []) if (item.title) seedIds.push(item.title);
+    for (const lead of leads?.leads?.slice(0, 3) ?? []) if (lead.email) seedIds.push(lead.email);
+  }
+  if (seedIds.length === 0) fail("mock check: no seed markers found to look for");
+  const leaks: string[] = [];
+  if (existsSync(path.join(clientDir, "mockServiceWorker.js"))) leaks.push("mockServiceWorker.js");
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (/\.(js|html)$/.test(entry.name)) {
+        const text = readFileSync(file, "utf8");
+        const found = ["[MSW]", ...seedIds].filter((marker) => text.includes(marker));
+        if (found.length)
+          leaks.push(`${path.relative(clientDir, file)} (${found.length} marker(s))`);
+      }
+    }
+  };
+  walk(clientDir);
+  return leaks;
+}
+
+/** Client JS chunks by gzip size (route-level splitting, ADR-0017 U1). */
+function chunkSizes(): { file: string; gzip: number }[] {
+  const dir = path.join(clientDir, "assets");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".js"))
+    .map((file) => ({ file, gzip: gzipSync(readFileSync(path.join(dir, file))).length }))
+    .sort((a, b) => b.gzip - a.gzip);
+}
+
 // ── main ──────────────────────────────────────────────────────────────────────
 
 const kib = (bytes: number) =>
@@ -405,6 +461,8 @@ const clientCss = clientAssets(".css");
 const fonts = clientAssets(".woff2");
 const shell = clientShell();
 const leaks = previewLeaks();
+const mocks = mockLeaks();
+const chunks = chunkSizes();
 
 const checks: Check[] = [
   {
@@ -464,6 +522,13 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "mock code in the build",
+    value: mocks.length ? mocks.join(", ") : "none",
+    limit: "none",
+    ok: mocks.length === 0,
+    kind: "own",
+  },
+  {
     name: "inline scripts = CSP hash",
     value:
       shell.hashes.length === 1
@@ -517,6 +582,11 @@ console.log(
 console.log(
   `  fonts: ${fonts.files} file(s), ${kib(fonts.raw)}; preloaded on first load: ${shell.preloads.length} file(s), ${kib(shell.preloadBytes)}`,
 );
+console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
+for (const c of chunks.slice(0, topN)) {
+  const initial = shell.initial.some((href) => href.endsWith(`/${c.file}`)) ? "  (initial)" : "";
+  console.log(`    ${kib(c.gzip).padStart(12)}  ${c.file}${initial}`);
+}
 
 const report = {
   checkedAt: new Date().toISOString(),
@@ -537,6 +607,8 @@ const report = {
   initialJs: { files: shell.initial, gzipBytes: shell.initialGzip },
   fonts: { ...fonts, preloaded: shell.preloads, preloadedBytes: shell.preloadBytes },
   previewLeaks: leaks,
+  mockLeaks: mocks,
+  chunks,
   inlineScriptHashes: shell.hashes,
   checks,
 };

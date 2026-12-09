@@ -8,7 +8,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.md", "!**/worker-configuration.d.ts"]
+    "includes": ["**", "!**/*.md", "!**/worker-configuration.d.ts", "!**/routeTree.gen.ts"]
   },
   "formatter": {
     "enabled": true,

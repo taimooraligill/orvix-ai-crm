@@ -1,0 +1,266 @@
+import registry from "virtual:orvix-brands";
+import type { MeResponse } from "@orvix-ai-crm/contracts";
+import {
+  AmbientLight,
+  BrandScope,
+  SidePanel,
+  SkipLink,
+  ToastProvider,
+  TooltipProvider,
+} from "@orvix-ai-crm/ui";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { Outlet, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { meQuery } from "../api/client";
+import type { OrvixBrand } from "./brand-types";
+import { agencyBrand, brandByKey } from "./brands";
+import { WorkspaceUnavailable } from "./errors";
+import { MEDIA, useInstantFirstPaint, useMediaQuery, useRailCollapsed } from "./hooks";
+import { MobileDock, MobileTopBar } from "./mobile";
+import {
+  AppearanceBody,
+  AssistantBody,
+  AssistantFooter,
+  AssistantOrb,
+  PanelSheets,
+} from "./panels";
+import { WorkspaceRail } from "./rail";
+import type { PanelId, WorkspaceSearch } from "./search";
+import { matchShortcut, type ShortcutPlatform, shortcutPlatform } from "./shortcuts";
+
+/**
+ * The workspace shell (design-system §11, ADR-0017): the session's vertical brand as a nested
+ * scope (D1), the floating rail or the mobile top bar and dock, the paired assistant drawer and the
+ * Appearance panel (inline from 1280 px, sheets below; both only from 1680 px), the command menu
+ * (loaded on first use, prefetched when idle) and the keyboard shortcuts.
+ */
+
+type Session = NonNullable<MeResponse["session"]>;
+
+export interface Workspace {
+  brand: OrvixBrand;
+  agency: OrvixBrand;
+  session: Session;
+  platform: ShortcutPlatform;
+  hasRail: boolean;
+  desktop: boolean;
+  railCollapsed: boolean;
+  setRailCollapsed: (collapsed: boolean) => void;
+  panels: Record<PanelId, boolean>;
+  setPanel: (id: PanelId, open: boolean) => void;
+  openCommand: () => void;
+}
+
+const WorkspaceContext = createContext<Workspace | null>(null);
+
+export function useWorkspace(): Workspace {
+  const workspace = useContext(WorkspaceContext);
+  if (!workspace) throw new Error("useWorkspace() outside the workspace layout");
+  return workspace;
+}
+
+/** Panel element ids (`aria-controls` of their toggles, desktop only). */
+export const PANEL_IDS: Record<PanelId, string> = {
+  ai: "panel-ai",
+  appearance: "panel-appearance",
+};
+
+const CommandMenu = lazy(() => import("./command-menu"));
+const prefetchCommandMenu = () => void import("./command-menu");
+
+export function WorkspaceLayout() {
+  const { session } = useSuspenseQuery(meQuery).data;
+  const search = useSearch({ from: "/app" });
+  if (!session) return <WorkspaceUnavailable reason="session" />;
+  const brand = brandByKey(registry, session.tenant.verticalKey);
+  if (!brand) return <WorkspaceUnavailable reason="brand" />;
+  return <WorkspaceFrame brand={brand} session={session} search={search} />;
+}
+
+function WorkspaceFrame({
+  brand,
+  session,
+  search,
+}: {
+  brand: OrvixBrand;
+  session: Session;
+  search: WorkspaceSearch;
+}) {
+  const navigate = useNavigate();
+  const hasRail = useMediaQuery(MEDIA.rail);
+  const desktop = useMediaQuery(MEDIA.desktop);
+  const wide = useMediaQuery(MEDIA.wide);
+  const instant = useInstantFirstPaint();
+  const [railCollapsed, setRailCollapsed] = useRailCollapsed(desktop);
+  const platform = useMemo(() => shortcutPlatform(navigator), []);
+
+  // Panels: local state, mirrored into `?panel=` (replace, no scroll reset) for deep links.
+  const [panels, setPanels] = useState<Record<PanelId, boolean>>(() => ({
+    ai: search.panel === "ai",
+    appearance: search.panel === "appearance",
+  }));
+  const panelsRef = useRef(panels);
+  const setPanel = useCallback(
+    (id: PanelId, open: boolean) => {
+      const other: PanelId = id === "ai" ? "appearance" : "ai";
+      const next = { ...panelsRef.current, [id]: open };
+      if (open && !wide) next[other] = false;
+      panelsRef.current = next;
+      setPanels(next);
+      const shown: PanelId | undefined = next[id] ? id : next[other] ? other : undefined;
+      void navigate({
+        to: ".",
+        search: (prev: WorkspaceSearch) => ({ ...prev, panel: shown }),
+        replace: true,
+        resetScroll: false,
+      });
+    },
+    [navigate, wide],
+  );
+  // Narrowing below 1680 px keeps only the assistant open.
+  useEffect(() => {
+    if (!wide && panels.ai && panels.appearance) setPanel("appearance", false);
+  }, [wide, panels, setPanel]);
+
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandLoaded, setCommandLoaded] = useState(false);
+  const openCommand = useCallback(() => {
+    setCommandLoaded(true);
+    setCommandOpen(true);
+  }, []);
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+    idle(prefetchCommandMenu);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const action = matchShortcut(event, platform);
+      if (!action) return;
+      event.preventDefault();
+      if (action === "command") {
+        setCommandLoaded(true);
+        setCommandOpen((open) => !open);
+      } else {
+        setPanel("ai", !panelsRef.current.ai);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [platform, setPanel]);
+
+  const workspace: Workspace = {
+    brand,
+    agency: agencyBrand(registry),
+    session,
+    platform,
+    hasRail,
+    desktop,
+    railCollapsed,
+    setRailCollapsed,
+    panels,
+    setPanel,
+    openCommand,
+  };
+  // Preview builds only: another scope or right-to-left for the brand-switching gate.
+  const scope = (__ORVIX_PREVIEW__ && search.preset) || brand.key;
+  const dir = (__ORVIX_PREVIEW__ && search.dir) || brand.dir;
+  const sticky = "sticky top-3 h-[calc(100dvh-1.5rem)] self-start";
+
+  return (
+    <WorkspaceContext.Provider value={workspace}>
+      <BrandScope
+        preset={scope}
+        dir={dir}
+        data-instant={instant ? "" : undefined}
+        className="relative isolate min-h-dvh bg-canvas text-foreground"
+      >
+        <AmbientLight aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />
+        <TooltipProvider>
+          <ToastProvider>
+            <SkipLink />
+            <div className="flex min-h-dvh p-3">
+              {hasRail ? <WorkspaceRail className={`${sticky} me-3`} /> : null}
+              {desktop ? (
+                <SidePanel
+                  id={PANEL_IDS.ai}
+                  side="start"
+                  width={384}
+                  open={panels.ai}
+                  onOpenChange={(open) => setPanel("ai", open)}
+                  title="Assistant"
+                  description={`${brand.name} · Demo`}
+                  icon={<AssistantOrb />}
+                  closeLabel="Close the assistant"
+                  className={sticky}
+                  footer={<AssistantFooter />}
+                >
+                  <AssistantBody />
+                </SidePanel>
+              ) : null}
+              <main
+                id="main"
+                tabIndex={-1}
+                data-view=""
+                className="min-w-0 flex-1 px-1 pt-1 pb-28 outline-none md:px-3 md:pb-8 lg:px-5"
+              >
+                {hasRail ? null : <MobileTopBar />}
+                <RouteFade>
+                  <Outlet />
+                </RouteFade>
+              </main>
+              {desktop ? (
+                <SidePanel
+                  id={PANEL_IDS.appearance}
+                  side="end"
+                  width={344}
+                  open={panels.appearance}
+                  onOpenChange={(open) => setPanel("appearance", open)}
+                  title="Appearance"
+                  description="Saved on this device"
+                  closeLabel="Close appearance"
+                  className={sticky}
+                >
+                  <AppearanceBody />
+                </SidePanel>
+              ) : null}
+            </div>
+            {desktop ? null : <PanelSheets />}
+            {hasRail ? null : <MobileDock />}
+            {commandLoaded ? (
+              <Suspense fallback={null}>
+                <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
+              </Suspense>
+            ) : null}
+          </ToastProvider>
+        </TooltipProvider>
+      </BrandScope>
+    </WorkspaceContext.Provider>
+  );
+}
+
+/** Fades the page in after a navigation (opacity only); nothing animates on first load (§10). */
+function RouteFade({ children }: { children: ReactNode }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const first = useRef(pathname);
+  const [moved, setMoved] = useState(false);
+  useEffect(() => {
+    if (pathname !== first.current) setMoved(true);
+  }, [pathname]);
+  return (
+    <div key={pathname} className={moved || pathname !== first.current ? "route-fade" : undefined}>
+      {children}
+    </div>
+  );
+}

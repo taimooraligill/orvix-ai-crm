@@ -259,8 +259,124 @@
   }
 }
 
+/*
+ * Shell (1.6; design-system §11, ADR-0017): the floating rail, the paired side panels, the mobile
+ * dock and the assistant orb. Panel widths are the only non-transform motion (§10). `--shell-dur`
+ * is 0 on first paint (`data-instant`), so deep-linked panels open without animation.
+ */
+@layer components {
+  .rail {
+    --rail-w: 268px;
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    inline-size: var(--rail-w);
+    padding: 12px 10px;
+    overflow: hidden;
+    color: var(--sidebar-foreground);
+    background:
+      linear-gradient(to bottom, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0) 30%), var(--sidebar);
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: var(--r-panel);
+    backdrop-filter: blur(26px) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.14),
+      var(--elev-float);
+    transition: inline-size var(--shell-dur, 465ms) var(--ease-spring);
+  }
+  .rail[data-collapsed] {
+    --rail-w: 72px;
+  }
+  /* Solid surfaces (and no transparency support): the dark rail becomes an opaque card. */
+  [data-mode="dark"][data-surfaces="solid"] .rail {
+    background: var(--surface);
+    backdrop-filter: none;
+  }
+  .side-panel {
+    flex: none;
+    inline-size: 0;
+    margin-inline: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition:
+      inline-size var(--shell-dur, 465ms) var(--ease-spring),
+      margin var(--shell-dur, 465ms) var(--ease-spring),
+      opacity var(--d2) var(--ease-standard);
+  }
+  .side-panel[data-open] {
+    inline-size: var(--panel-w);
+    opacity: 1;
+  }
+  .side-panel[data-open][data-side="start"] {
+    margin-inline-end: 12px;
+  }
+  .side-panel[data-open][data-side="end"] {
+    margin-inline-start: 12px;
+  }
+  .side-panel > * {
+    inline-size: var(--panel-w);
+  }
+  [data-instant] {
+    --shell-dur: 0ms;
+  }
+  /* The assistant orb (1.1): a small sphere in the brand's primary. Decorative. */
+  .assistant-orb {
+    display: inline-block;
+    flex: none;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: 999px;
+    background:
+      radial-gradient(circle at 32% 28%, #ffffff 0, rgb(255 255 255 / 0) 34%),
+      radial-gradient(circle at 70% 75%, var(--primary-hi), transparent 60%),
+      conic-gradient(from 200deg, var(--primary), var(--link), var(--primary-lo), var(--primary));
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.25),
+      0 6px 18px -6px var(--glow-color);
+    animation: orvix-orb 12s linear infinite;
+  }
+  /* Mobile dock: the current item's bubble rises 20 px into a glossy primary circle (§11). */
+  .dock-bubble,
+  .dock-label {
+    transition: translate var(--shell-dur, 465ms) var(--ease-spring);
+  }
+  [aria-current="page"] > .dock-bubble {
+    translate: 0 -20px;
+  }
+  [aria-current="page"] > .dock-label {
+    translate: 0 -8px;
+  }
+  /* A route's main region fades in after a navigation (opacity only; none under reduced motion). */
+  .route-fade {
+    animation: orvix-route-in var(--d2) var(--ease-standard);
+  }
+}
+
+@keyframes orvix-orb {
+  to {
+    filter: hue-rotate(20deg);
+  }
+}
+@keyframes orvix-route-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Forced colours: system colours replace gloss, glass and decorative light. */
 @media (forced-colors: active) {
+  .rail {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+  .assistant-orb {
+    background: CanvasText;
+    box-shadow: none;
+  }
   .btn-gloss,
   .btn-smoked {
     background: ButtonFace;

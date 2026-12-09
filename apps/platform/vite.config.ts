@@ -1,9 +1,13 @@
+import { fileURLToPath } from "node:url";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
+import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
+import { msw } from "msw/vite";
 import { defineConfig } from "vite";
 import { orvixTheme } from "./plugins/theme.ts";
-import { MOCK_VERTICAL_PACKAGES, verticalSeed } from "./plugins/vertical-seed.ts";
+import { verticalMedia } from "./plugins/vertical-media.ts";
+import { VERTICAL_PACKAGES, verticalSeed } from "./plugins/vertical-seed.ts";
 
 // The Worker's Vite environment gets a fixed name, so its build settings don't depend on the
 // Worker's name in wrangler.jsonc (white-label copies rename it). PLAN 0.11, ADR-0001.
@@ -17,11 +21,27 @@ export default defineConfig(({ command }) => {
   return {
     define: { __ORVIX_PREVIEW__: JSON.stringify(preview) },
     plugins: [
+      // File-based routes with automatic code splitting (ADR-0017 U1). It must run before react().
+      // The generated route tree is committed; CI fails if a build changes it.
+      tanstackRouter({
+        target: "react",
+        autoCodeSplitting: true,
+        routesDirectory: fileURLToPath(new URL("./src/client/routes", import.meta.url)),
+        generatedRouteTree: fileURLToPath(
+          new URL("./src/client/routeTree.gen.ts", import.meta.url),
+        ),
+        quoteStyle: "double",
+        semicolons: true,
+      }),
       react(),
       tailwindcss(),
       orvixTheme({ preview }),
       cloudflare({ viteEnvironment: { name: WORKER_ENV } }),
-      verticalSeed(MOCK_VERTICAL_PACKAGES),
+      verticalSeed(VERTICAL_PACKAGES),
+      verticalMedia(VERTICAL_PACKAGES),
+      // MSW's service worker (ADR-0017 U3): `worker-only` (no virtual module), and the plugin exists
+      // only in dev and preview builds, so production can't emit mockServiceWorker.js.
+      ...(preview ? [msw({ mode: "worker-only" })] : []),
     ],
     environments: {
       [WORKER_ENV]: {

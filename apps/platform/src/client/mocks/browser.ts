@@ -1,0 +1,38 @@
+import { ENDPOINTS, type EndpointId, type ErrorCode } from "@orvix-ai-crm/contracts";
+import { ERROR_CODES } from "@orvix-ai-crm/contracts/values";
+import { setupWorker } from "msw/browser";
+import { createHandlers } from "./handlers";
+import { MockStore } from "./store";
+
+/**
+ * MSW in the browser (ADR-0017 U3): dev and `ORVIX_PREVIEW=1` builds only (`main.tsx` imports this
+ * behind `__ORVIX_PREVIEW__`; `check:bundle` fails if MSW reaches a production build). The service
+ * worker comes from `msw/vite` in `worker-only` mode. An `/api/*` request without a handler is a
+ * console error, so the gate notices it.
+ *
+ * `?mock=<endpoint>:<CODE>` on the first page load forces a declared problem (for example
+ * `?mock=session.me:INTERNAL`), so error states can be reviewed.
+ */
+export async function startMocks(): Promise<void> {
+  const store = new MockStore();
+  const scenario = new URLSearchParams(location.search).get("mock");
+  const [endpoint, code] = scenario?.split(":") ?? [];
+  if (
+    endpoint &&
+    code &&
+    Object.hasOwn(ENDPOINTS, endpoint) &&
+    (ERROR_CODES as readonly string[]).includes(code)
+  ) {
+    store.force(endpoint as EndpointId, code as ErrorCode);
+  }
+  const worker = setupWorker(...createHandlers(store, { delayMs: 30 }));
+  await worker.start({
+    quiet: true,
+    onUnhandledFrame({ frame, defaults }) {
+      const request = (frame.data as { request?: Request } | undefined)?.request;
+      if (!request) return;
+      const url = new URL(request.url);
+      if (url.origin === location.origin && url.pathname.startsWith("/api/")) defaults.error();
+    },
+  });
+}

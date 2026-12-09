@@ -59,3 +59,7 @@ jobs:
       - run: pnpm check:bundle
         env:
           CHECK_BUNDLE_RUNS: "5"
+      # The TanStack Router plugin regenerates the route tree on every build; the committed copy
+      # must match it (ADR-0017 U1), so a route added without regenerating fails here.
+      - name: Route tree is up to date
+        run: git diff --exit-code -- apps/platform/src/client/routeTree.gen.ts

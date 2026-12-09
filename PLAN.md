@@ -782,7 +782,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Implementation choices:** the pinned CLI only printed the Base UI sources into `/tmp` (nothing installed in the repo); Sheet is a Base UI Dialog with logical sides; the Toaster keeps the dismiss button out of the tab order while Base UI hides it; the appearance runtime cross-fades only top-level (a Chromium 159 iframe crash); RTL rules use `[dir="rtl"]` because the build rewrites `:dir()`; `lucide-react` 1.88.0 (2-day rule) also in the platform.
     - **Verify:** `pnpm verify` 21/21 (ui 129: node 40, browser 89); `pnpm check:bundle` 9/9 PASS (client CSS 12.36 KiB, initial JS 67.13 KiB, Worker unchanged); `white-label:validate` and `fixtures:validate` valid; 5 negative probes failed as designed. Gate page: 0 external requests, 0 console errors, CLS 0, axe 0 serious or critical apart from the accepted Select guards, glow ≤ 1 per view.
 
-- [ ] **1.6 App shell and routing**
+- [x] **1.6 App shell and routing**
   - **Goal:** TanStack Router; public layout and admin layout (sidebar on desktop, bottom nav on mobile); MSW boots in dev and preview.
   - **Note (1.4b):** serve `verticals/<key>/media/` at `/media/<key>/` in dev, preview and the production build (Workers Static Assets; long-lived immutable caching suits the content-hashed names). Clip URLs in the fixtures already use this path.
   - **Owner decisions (2026-12-09; ADR-0017):** D1–D9 and U1–U6 approved as recommended.
@@ -795,6 +795,11 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Gate:** an `ORVIX_PREVIEW=1` build in `/tmp/orvix-previews/step-1-6/`, served with `vite preview` on `127.0.0.1:4517`. A scripted Playwright + axe checker first: every route and a forced error state at 390×844, 768×1024, 1440×900 and 1920×1080; light and dark; `agency`, `real-estate`, the six presets and RTL; 0 console errors or warnings; 0 external requests; axe 0 serious or critical (pages, open command menu, drawer and sheets); rings ≥ 3:1 on every Tab stop; 24 / 44 px targets; CLS 0; glow ≤ 1 per view; skip link, focus and announcement, scroll restoration, shortcuts, `?panel=` deep links, reduced motion, `/media` type and cache header. Then a screenshot contact sheet and the live server for the owner; the server is stopped afterwards.
   - **Verify:** `pnpm verify && pnpm check:bundle && pnpm white-label:validate real-estate && pnpm fixtures:validate`; `pnpm --filter @orvix-ai-crm/platform dev` and all routes load with 0 console errors (scripted).
   - **Done when:** there's no console error on any route, and the owner signs off the gate.
+  - **Owner decisions at the gate (2026-12-09; ADR-0017 "Gate"):** signed off, and approved four small deviations: (1) the agency mobile menu arrives with 1.7's section links (nothing to put in it yet); (2) `?panel=` holds one value, so at ≥ 1680 px with both panels open the URL names the last one opened and a reload restores that one; (3) the checker exempts the console output of the deliberate `?mock=session.me:INTERNAL` error demo; (4) English copy under the preview-only `?dir=rtl` shows standard bidi punctuation.
+  - **Result (2026-12-09): PASS.**
+    - **Built:** `packages/ui` shell primitives (`Rail`, `RailSection`, `RailItem`, `Dock`, `DockItem`, `PageHeader`, `SkipLink`, `SidePanel`, `CommandMenu` on Base UI Dialog + Autocomplete) with shell CSS; `apps/platform` file routes (`/`, `/app` → `/app/pipeline`, five workspace pages, 404s and error screens), the router + Query entry, the workspace shell (session brand, rail, paired panels, sheets below 1280 px, phone top bar + dock + More sheet, shortcuts, the lazy command menu, focus/announcer, route fade), the agency layout and landing placeholder, `apiFetch`/`meQuery`, the MSW browser boot, `virtual:orvix-brands`, `plugins/vertical-media.ts`, `public/_headers`, the `check:bundle` mock guard and chunk report, the CI route-tree drift step.
+    - **Findings that changed code:** the 1.4a seed plugin watched a folder, which Vite 8's dev server resolves as a module (HTTP 500 once MSW booted); the command menu's search input had no ring (the row now carries it); axe's label-in-name on the "Esc" close button; the collapsed rail's grids sized to long labels.
+    - **Verify:** `pnpm verify` 21/21 (ui 156, platform 277); `pnpm check:bundle` 10/10 (initial JS 117.77 KiB, CSS 15.55 KiB, no preview or mock code, Worker unchanged); `white-label:validate` and `fixtures:validate` valid; 5 negative probes failed as designed and were reverted byte for byte; dev-server route check 0 console errors; the scripted checker on the `ORVIX_PREVIEW=1` build: 72 page loads + 16 brand and 2 RTL runs + every interaction, 0 failures. See `PROGRESS.md` (1.6 row).
 
 - [ ] **1.7 Landing page** (prerendered)
   - **Sections:** hero, live widget slot, scenario chips, proof strip (eval stats), vertical switcher, how-it-works, FAQ, CTA. Copy is concise.
@@ -809,6 +814,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **1.9 Pipeline**
   - **Includes:** Kanban (dnd-kit, keyboard accessible), table view, filters, lead drawer (qualification, transcript, citations, booking), and a live-update toast slot.
   - **Done when:** all states are in the preview gallery.
+  - **Note (1.6 gate, owner):** at 1440 px the fifth stage column overflows the board, so add a subtle horizontal-scroll cue (an edge fade on the overflowing side, logical so RTL mirrors it) when the board scrolls.
 
 - [ ] **1.10 Catalog and Knowledge admin**
   - **Includes:** catalog grid and table with exact filters (price, beds, area); item editor; documents list and editor; chunk preview with heading paths; "inherited from demo" badges.
