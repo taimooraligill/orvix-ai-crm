@@ -468,8 +468,19 @@ export const EXAMPLES: Record<string, Examples> = {
 
   // ── catalog ──
   AttributeValue: {
-    valid: ["garage", 3, 2.5, true, ["yard"]],
-    invalid: [{ value: null }, { value: { a: 1 } }],
+    valid: ["garage", "Old Fourth Ward", "2026-12-10", 3, 2.5, true, ["yard"]],
+    // Text follows the wire rule for all text (1.10a, ADR-0014 "Revision 1.10").
+    invalid: [
+      { value: null },
+      { value: { a: 1 } },
+      { value: "" },
+      { value: "   " },
+      { value: "Decatur\u202e" },
+      { value: "Decatur\u2066x" },
+      { value: "Line\nbreak" },
+      { value: "Bell\u0007" },
+      { value: "x".repeat(501) },
+    ],
   },
   Attributes: { valid: [attributes()], invalid: [{ value: { "Not-A-Key": 1 } }] },
   CatalogMedia: {

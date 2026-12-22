@@ -7,7 +7,8 @@ import type { ThemeData } from "./theme-data.ts";
 
 /**
  * `virtual:orvix-theme.css`, `virtual:orvix-font-report`, `virtual:orvix-brands` (ADR-0017 U5),
- * `virtual:orvix-landing` (ADR-0017 "Revision 1.7") and
+ * `virtual:orvix-landing` (ADR-0017 "Revision 1.7"), `virtual:orvix-catalog` (ADR-0020 U1; lazy, the
+ * catalog page only) and
  * the HTML shell's appearance
  * (ADR-0012 revision 1.5, ADR-0016). The data comes from `theme-data.ts`, run through tsx: Vite 8's
  * config loader leaves workspace packages external, and Node 22 can't load their TypeScript. The
@@ -18,6 +19,7 @@ const THEME_ID = "virtual:orvix-theme.css";
 const FONT_REPORT_ID = "virtual:orvix-font-report";
 const BRANDS_ID = "virtual:orvix-brands";
 const LANDING_ID = "virtual:orvix-landing";
+const CATALOG_ID = "virtual:orvix-catalog";
 const resolved = (id: string) => `\0${id}`;
 
 export function loadThemeData(preview: boolean): ThemeData {
@@ -39,7 +41,13 @@ export function themeModules(data: ThemeData): Plugin {
   return {
     name: "orvix:theme-modules",
     resolveId(id) {
-      if (id === THEME_ID || id === FONT_REPORT_ID || id === BRANDS_ID || id === LANDING_ID) {
+      if (
+        id === THEME_ID ||
+        id === FONT_REPORT_ID ||
+        id === BRANDS_ID ||
+        id === LANDING_ID ||
+        id === CATALOG_ID
+      ) {
         return resolved(id);
       }
       return undefined;
@@ -50,6 +58,7 @@ export function themeModules(data: ThemeData): Plugin {
         return `export default ${JSON.stringify(data.fontReport)};`;
       if (id === resolved(BRANDS_ID)) return `export default ${JSON.stringify(data.brands)};`;
       if (id === resolved(LANDING_ID)) return `export default ${JSON.stringify(data.landing)};`;
+      if (id === resolved(CATALOG_ID)) return `export default ${JSON.stringify(data.catalog)};`;
       return undefined;
     },
   };

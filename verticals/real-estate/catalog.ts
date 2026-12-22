@@ -17,6 +17,7 @@ export const catalog: VerticalConfig["catalog"] = {
       description: "Number of bedrooms.",
       min: 0,
       max: 10,
+      countNoun: { one: "bedroom", other: "bedrooms" },
     },
     {
       key: "bathrooms",
@@ -25,6 +26,7 @@ export const catalog: VerticalConfig["catalog"] = {
       description: "Number of bathrooms; a half bath counts as 0.5.",
       min: 1,
       max: 10,
+      countNoun: { one: "bathroom", other: "bathrooms" },
     },
     {
       key: "areaSqft",
@@ -79,4 +81,5 @@ export const catalog: VerticalConfig["catalog"] = {
   ],
   cardFields: ["bedrooms", "bathrooms", "areaSqft", "neighborhood"],
   filterFields: ["price", "bedrooms", "bathrooms", "areaSqft"],
+  priceIntervals: { one_time: "For sale", month: "For rent" },
 };

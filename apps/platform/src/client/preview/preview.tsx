@@ -2,6 +2,7 @@ import "@orvix-ai-crm/ui/styles/fonts-compare.css";
 import "./preview.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { CatalogPreview } from "./catalog/catalog-page";
 import { ChatPreview } from "./chat/chat-page";
 import { OgPage } from "./og-page";
 import { PipelinePreview } from "./pipeline/pipeline-page";
@@ -10,7 +11,7 @@ import { TokensPage } from "./tokens-page";
 
 /** `/__preview/*` (dev and `ORVIX_PREVIEW=1` builds only; ADR-0016 U6). 1.13 adds the gallery; the
  * chat states (1.8a) sit under `/__preview/chat/<state>`, the pipeline states (1.9a) under
- * `/__preview/pipeline/<state>`. */
+ * `/__preview/pipeline/<state>`, the catalog states (1.10a) under `/__preview/catalog/<state>`. */
 const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = {
   "/__preview/tokens": { title: "Tokens, theming and type (1.5a)", render: () => <TokensPage /> },
   "/__preview/primitives": {
@@ -22,6 +23,10 @@ const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = 
   "/__preview/pipeline": {
     title: "Pipeline states (1.9a)",
     render: () => <PipelinePreview id={null} />,
+  },
+  "/__preview/catalog": {
+    title: "Catalog states (1.10a)",
+    render: () => <CatalogPreview id={null} />,
   },
 };
 
@@ -60,6 +65,16 @@ export function renderPreview(root: HTMLElement): void {
     createRoot(root).render(
       <StrictMode>
         <PipelinePreview id={pipeline[1] ?? null} />
+      </StrictMode>,
+    );
+    return;
+  }
+  // `/__preview/catalog/<state>`: one page per catalog state (1.10a; ADR-0020).
+  const catalog = /^\/__preview\/catalog\/([a-z-]+)$/.exec(path);
+  if (catalog) {
+    createRoot(root).render(
+      <StrictMode>
+        <CatalogPreview id={catalog[1] ?? null} />
       </StrictMode>,
     );
     return;

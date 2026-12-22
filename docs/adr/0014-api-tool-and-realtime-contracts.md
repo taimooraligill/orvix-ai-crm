@@ -1,6 +1,6 @@
 # ADR-0014: API, tool and realtime contracts: wire rules, a Zod-free values entry, RFC 9457 problems, an endpoint registry and LLM-portable tool inputs
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9").
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9"). **Revised 2026-12-22 at the 1.10a gate** (owner: attribute text holds to the wire rule); see "Revision 1.10".
 - **Date:** 2026-12-08
 - **Plan step:** 1.3 (built), 1.4a (revised; MSW against the registry), 1.9a (revised; lead list query), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
 
@@ -94,6 +94,11 @@ The pipeline board and table (1.9a) filter and sort lists that are paged at 50, 
 - **`LEAD_SORTS`** in `values.ts` (Zod-free), each with a fixed direction: `recent` (last update, newest first), `score` (highest first, unscored last), `name` (A to Z, case-insensitive, unnamed last) and `next_showing` (the soonest upcoming confirmed booking first, none last). Ties fall back to the last update, then the ID, so pages never repeat or skip a row.
 - **No new endpoint:** the registry keeps **31** entries. `PATCH /api/leads/:id` stays `{ stage }` with no version (last write wins, ADR-0019 D9).
 - **For 2.11:** the SQL implements the same orders; an index on `(tenant_id, stage, updated_at desc)` likely serves the board's per-stage queries.
+
+## Revision 1.10 (owner, 2026-12-22; ADR-0020 gate round 1, answer 3)
+- **Attribute text holds to the wire rule for all text** (§1: no control characters, no bidi embeddings, overrides or isolates). Two places allowed any string: the string branch of `AttributeValue` in `catalog.ts` (`z.string().min(1).max(500)` → `singleLine(500)`) and config's compiled `text` field (`z.string().min(1).max(maxLength)` → `singleLine(maxLength)`, `fields.ts`). `AttributeValue` also types lead qualification values, so they follow too. Enum values (slugs) and dates (`YYYY-MM-DD`) already passed.
+- **Why now:** 1.10a ships the first editor that writes attribute text (real estate's `neighborhood`). The editor's hand-written check follows (ADR-0020 U3), and the two-way property test proves the contract, config and client agree, with hostile input.
+- **No endpoint or shape change:** the registry keeps 31 entries. Fixtures still validate (`pnpm fixtures:validate`).
 
 ## Alternatives considered
 | Option | Why not |

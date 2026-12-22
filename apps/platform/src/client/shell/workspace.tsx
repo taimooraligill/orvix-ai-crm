@@ -84,7 +84,21 @@ export interface Workspace {
   openClient: (id: string) => void;
   /** The pipeline page registers its opener while mounted; returns the unregister. */
   registerLeadOpener: (open: (id: string) => void) => () => void;
+  /**
+   * Opens a property's editor (`/app/catalog?item=<id>`) from any workspace page (the command
+   * menu, ADR-0017 "Revision 1.10"). On the catalog itself its own opener runs.
+   */
+  openProperty: (id: string) => void;
+  registerPropertyOpener: (open: (id: string) => void) => () => void;
+  /**
+   * An editor with unsaved changes registers a guard while mounted (ADR-0020 D9): opening a panel
+   * asks it first, because the one-panel rule would close the editor. The guard returns `true`
+   * when it blocks; it calls `proceed` once the visitor discards their changes.
+   */
+  registerLeaveGuard: (guard: LeaveGuard) => () => void;
 }
+
+export type LeaveGuard = (proceed: () => void) => boolean;
 
 const WorkspaceContext = createContext<Workspace | null>(null);
 
@@ -135,7 +149,14 @@ function WorkspaceFrame({
     appearance: search.panel === "appearance",
   }));
   const panelsRef = useRef(panels);
-  const setPanel = useCallback(
+  const leaveGuard = useRef<LeaveGuard | null>(null);
+  const registerLeaveGuard = useCallback((guard: LeaveGuard) => {
+    leaveGuard.current = guard;
+    return () => {
+      if (leaveGuard.current === guard) leaveGuard.current = null;
+    };
+  }, []);
+  const applyPanel = useCallback(
     (id: PanelId, open: boolean) => {
       const other: PanelId = id === "ai" ? "appearance" : "ai";
       const next = { ...panelsRef.current, [id]: open };
@@ -151,6 +172,14 @@ function WorkspaceFrame({
       });
     },
     [navigate, wide],
+  );
+  const setPanel = useCallback(
+    (id: PanelId, open: boolean) => {
+      const guard = leaveGuard.current;
+      if (open && guard?.(() => applyPanel(id, open))) return;
+      applyPanel(id, open);
+    },
+    [applyPanel],
   );
   const closePanels = useCallback(() => {
     const next = { ai: false, appearance: false };
@@ -182,6 +211,29 @@ function WorkspaceFrame({
       void navigate({
         to: "/app/pipeline",
         search: (prev: WorkspaceSearch) => ({ ...prev, panel: undefined, lead: id }),
+      });
+    },
+    [closePanels, navigate],
+  );
+
+  const propertyOpener = useRef<((id: string) => void) | null>(null);
+  const registerPropertyOpener = useCallback((open: (id: string) => void) => {
+    propertyOpener.current = open;
+    return () => {
+      if (propertyOpener.current === open) propertyOpener.current = null;
+    };
+  }, []);
+  const openProperty = useCallback(
+    (id: string) => {
+      const here = propertyOpener.current;
+      if (here) {
+        here(id);
+        return;
+      }
+      closePanels();
+      void navigate({
+        to: "/app/catalog",
+        search: (prev: WorkspaceSearch) => ({ ...prev, panel: undefined, item: id }),
       });
     },
     [closePanels, navigate],
@@ -235,6 +287,9 @@ function WorkspaceFrame({
     openCommand,
     openClient,
     registerLeadOpener,
+    openProperty,
+    registerPropertyOpener,
+    registerLeaveGuard,
   };
   // Toasts keep clear of an open panel or sheet's composer and the phone dock (1.9b audit).
   const sidePanelOpen = desktop && (panels.ai || panels.appearance);

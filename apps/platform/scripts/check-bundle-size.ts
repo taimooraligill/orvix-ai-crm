@@ -29,7 +29,10 @@
  * first load, the chat chunk's size is reported, and the production `/` has no composer (D4: 1.7's
  * samples until 3.6). 1.9a (ADR-0019 U4): the pipeline page and its client drawer are lazy chunks,
  * dnd-kit is in them, and none of it (bar the route tree's search-param parser) reaches a first load;
- * both chunks' sizes are reported. 1.15 adds Lighthouse.
+ * both chunks' sizes are reported. 1.10a (ADR-0020 U9): the catalog page and its listing editor are
+ * lazy chunks holding the lazy catalog spec module, and no catalog code (bar the route tree's
+ * search-param parser) reaches the landing's or the workspace's first load; sizes are reported.
+ * 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -523,6 +526,17 @@ const PIPELINE_ONLY = [
   /^apps\/platform\/src\/client\/pipeline\/(?!search\.ts$)/,
 ];
 
+/**
+ * Catalog code that must load with the catalog page only (ADR-0020 U9): the catalog modules (but
+ * the search-param parser the route tree keeps), hold-to-confirm, the stepper and the lazy spec
+ * module. Checked against the landing's and the workspace's first loads.
+ */
+const CATALOG_ONLY = [
+  /^apps\/platform\/src\/client\/catalog\/(?!search\.ts$)/,
+  /^packages\/ui\/src\/components\/(hold-to-confirm|stepper)\.tsx$/,
+  /virtual:orvix-catalog$/,
+];
+
 function landingReport() {
   const reportPath = path.join(appDir, "dist", "prerender.json");
   if (!existsSync(reportPath)) fail("dist/prerender.json is missing: the prerender didn't run");
@@ -539,6 +553,11 @@ function landingReport() {
       pipeline?: string[];
       pipelineDrawer?: string[];
       pipelineModules?: string[];
+      catalog?: string[];
+      catalogEditor?: string[];
+      catalogModules?: string[];
+      workspaceModules?: string[];
+      catalogSpec?: { file: string; bytes: number } | null;
     };
   };
   if (!report.chunks) fail("dist/prerender.json has no landing chunk list");
@@ -568,6 +587,16 @@ function landingReport() {
   }
   const pipelineInFirstLoad = modules.filter((m) => PIPELINE_ONLY.some((p) => p.test(m)));
   const dndInPipeline = report.chunks.pipelineModules.some((m) => DND_KIT.test(m));
+  // U9 (ADR-0020): the catalog stays a lazy chunk, off the landing's and the workspace's first load.
+  const { catalog, catalogEditor, catalogModules, workspaceModules, catalogSpec } = report.chunks;
+  if (!catalog || !catalogEditor || !catalogModules || !workspaceModules) {
+    fail("dist/prerender.json has no catalog chunk lists (1.10a prerender)");
+  }
+  const catalogInFirstLoad = [...new Set([...modules, ...workspaceModules])].filter((m) =>
+    CATALOG_ONLY.some((p) => p.test(m)),
+  );
+  const specInCatalog =
+    catalogSpec != null && [...catalog, ...catalogEditor].includes(catalogSpec.file);
   const html = readFileSync(path.join(clientDir, "index.html"), "utf8");
   const root = /<div id="root">([\s\S]*)<\/div>\s*<\/body>/.exec(html)?.[1] ?? "";
   const h1 = (root.match(/<h1\b/g) ?? []).length;
@@ -629,6 +658,13 @@ function landingReport() {
     pipelineDrawerGzip: gzipOf(report.chunks.pipelineDrawer),
     pipelineInFirstLoad,
     dndInPipeline,
+    catalogFiles: catalog,
+    catalogGzip: gzipOf(catalog),
+    catalogEditorFiles: catalogEditor,
+    catalogEditorGzip: gzipOf(catalogEditor),
+    catalogInFirstLoad,
+    catalogSpec: catalogSpec ?? null,
+    specInCatalog,
     landingModules: modules.length,
     htmlGzip: gzipSync(html).length,
     h1,
@@ -783,6 +819,21 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "catalog off the first load (U9)",
+    value: landing.catalogInFirstLoad.length
+      ? landing.catalogInFirstLoad.slice(0, 3).join(", ")
+      : !landing.specInCatalog
+        ? "catalog spec not in the catalog chunks"
+        : `${landing.catalogFiles.length + landing.catalogEditorFiles.length} lazy file(s)`,
+    limit: "lazy only",
+    ok:
+      landing.catalogInFirstLoad.length === 0 &&
+      landing.specInCatalog &&
+      landing.catalogFiles.length > 0 &&
+      landing.catalogEditorFiles.length > 0,
+    kind: "own",
+  },
+  {
     name: "no chat composer on / (D4)",
     value: `${landing.composers}`,
     limit: "0 until 3.6",
@@ -874,6 +925,9 @@ console.log(
 );
 console.log(
   `  pipeline (lazy, U4): the page adds ${landing.pipelineFiles.length} file(s), gzip ${kib(landing.pipelineGzip)} to the workspace; the client drawer adds ${landing.pipelineDrawerFiles.length} file(s), gzip ${kib(landing.pipelineDrawerGzip)} on intent`,
+);
+console.log(
+  `  catalog (lazy, U9): the page adds ${landing.catalogFiles.length} file(s), gzip ${kib(landing.catalogGzip)} to the workspace; the listing editor adds ${landing.catalogEditorFiles.length} file(s), gzip ${kib(landing.catalogEditorGzip)} on intent; the catalog spec module (U1) ${landing.catalogSpec ? `${landing.catalogSpec.bytes} B raw in ${landing.catalogSpec.file}` : "not found"}`,
 );
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {

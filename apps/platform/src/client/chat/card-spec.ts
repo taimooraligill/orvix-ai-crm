@@ -1,4 +1,5 @@
 import type { VerticalConfig } from "@orvix-ai-crm/config";
+import type { CountNoun } from "../landing/format";
 
 /**
  * The vertical's catalog card fields (labels, units, option labels) as the chat's property cards
@@ -7,7 +8,7 @@ import type { VerticalConfig } from "@orvix-ai-crm/config";
  */
 
 export type CardFieldSpec =
-  | { key: string; type: "integer" | "number"; label: string; unit?: string }
+  | { key: string; type: "integer" | "number"; label: string; unit?: string; countNoun?: CountNoun }
   | { key: string; type: "text"; label: string }
   | { key: string; type: "enum"; label: string; options: { value: string; label: string }[] };
 
@@ -30,6 +31,7 @@ export function cardSpecOf(config: VerticalConfig): CardSpec {
             type: field.type,
             label: field.label,
             ...(field.unit ? { unit: field.unit } : {}),
+            ...(field.countNoun ? { countNoun: field.countNoun } : {}),
           },
         ];
       }

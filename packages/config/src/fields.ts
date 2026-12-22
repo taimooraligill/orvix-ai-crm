@@ -1,6 +1,6 @@
-import type { FilterKind } from "@orvix-ai-crm/contracts";
+import { type FilterKind, singleLine } from "@orvix-ai-crm/contracts";
 import * as z from "zod";
-import { copyText, FieldKey, Slug } from "./primitives";
+import { copyText, FieldKey, PluralLabel, Slug } from "./primitives";
 
 /**
  * Declarative field lists for `qualification` and `catalog.attributes` (ADR-0013, U4).
@@ -24,19 +24,25 @@ const TextField = z.strictObject({
   type: z.literal("text"),
   maxLength: z.int().min(1).max(500),
 });
+/**
+ * How a count reads after its number on cards ("1 bedroom", "3 bedrooms"), in the locale's plural
+ * forms (1.10a). A field has a `unit` ("880 sq ft") or a `countNoun`, not both; with neither, cards
+ * put the label first ("Year built 1962").
+ */
+const countFields = { unit: copyText(16).optional(), countNoun: PluralLabel.optional() };
 const NumberField = z.strictObject({
   ...fieldBase,
   type: z.literal("number"),
   min: z.number(),
   max: z.number(),
-  unit: copyText(16).optional(),
+  ...countFields,
 });
 const IntegerField = z.strictObject({
   ...fieldBase,
   type: z.literal("integer"),
   min: z.int(),
   max: z.int(),
-  unit: copyText(16).optional(),
+  ...countFields,
 });
 const BooleanField = z.strictObject({ ...fieldBase, type: z.literal("boolean") });
 const EnumField = z.strictObject({
@@ -68,6 +74,13 @@ export const FieldSpec = z
         code: "custom",
         path: ["max"],
         message: "must be greater than or equal to min",
+      });
+    }
+    if ((field.type === "number" || field.type === "integer") && field.unit && field.countNoun) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["countNoun"],
+        message: "a field has a unit or a count noun, not both",
       });
     }
     if (field.type === "enum" || field.type === "multiEnum") {
@@ -117,7 +130,8 @@ export function filterKind(field: FieldSpec): FilterKind | undefined {
 function valueSchema(field: FieldSpec): z.ZodType {
   switch (field.type) {
     case "text":
-      return z.string().min(1).max(field.maxLength);
+      // The wire rule for all text (ADR-0014): one line, not blank, no control or bidi characters.
+      return singleLine(field.maxLength);
     case "number":
       return z.number().min(field.min).max(field.max);
     case "integer":

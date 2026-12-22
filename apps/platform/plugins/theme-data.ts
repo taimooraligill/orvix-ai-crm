@@ -23,6 +23,7 @@ import {
   themeCss,
 } from "@orvix-ai-crm/ui/build";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
+import { type CatalogSpec, catalogSpecOf } from "../src/client/catalog/spec.ts";
 import { cardSpecOf } from "../src/client/chat/card-spec.ts";
 import { factLabel, priceLabel, timeLabel } from "../src/client/landing/format.ts";
 import type { LandingData, LandingShowcase } from "../src/client/landing/types.ts";
@@ -78,6 +79,8 @@ export interface ThemeData {
   brands: OrvixBrand[];
   /** `virtual:orvix-landing` (ADR-0017 "Revision 1.7"). */
   landing: LandingData;
+  /** `virtual:orvix-catalog` (ADR-0020 U1): each vertical's catalog spec, by vertical key (lazy). */
+  catalog: Record<string, CatalogSpec>;
   /** `/favicon.svg`: the agency's tile with its light-mode colours filled in (no CSS variables). */
   favicon: string;
 }
@@ -236,6 +239,13 @@ export function fontReport(): Record<string, number> {
   return report;
 }
 
+/** `virtual:orvix-catalog`: the catalog spec of every vertical (ADR-0020 U1). */
+export function catalogSpecs(brands: readonly ThemedBrand[]): Record<string, CatalogSpec> {
+  return Object.fromEntries(
+    brands.flatMap(({ key, vertical }) => (vertical ? [[key, catalogSpecOf(vertical)]] : [])),
+  );
+}
+
 export function themeData({ preview }: { preview: boolean }): ThemeData {
   // First: throws naming every failing pair of every brand (the build-time WCAG gate).
   const css = buildThemeCss(THEMED_BRANDS, { presets: preview });
@@ -254,6 +264,7 @@ export function themeData({ preview }: { preview: boolean }): ThemeData {
     fontReport: preview ? fontReport() : {},
     brands: brandRegistry(THEMED_BRANDS),
     landing: landingData(THEMED_BRANDS, new Date().getUTCFullYear()),
+    catalog: catalogSpecs(THEMED_BRANDS),
     favicon: faviconSvg(
       brandRegistry(THEMED_BRANDS).find((b) => b.key === "agency")?.logo.tile ?? "",
       agencyTheme.theme.light as Record<string, string>,

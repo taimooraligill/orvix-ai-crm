@@ -430,7 +430,9 @@ describe("the state registry (ADR-0019 §12)", () => {
         }
       }
     }
-  });
+    // 26 mock stores, each materializing the seed: ~1.2 s alone, up to ~7 s with every package's
+    // tests (and the ui browser tests) running in parallel (1.10a; the 1.5a and 1.9a precedent).
+  }, 30_000);
 });
 
 // ── The move flow against the real MSW handlers ──

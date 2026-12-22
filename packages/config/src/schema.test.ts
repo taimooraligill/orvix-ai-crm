@@ -540,6 +540,64 @@ const REJECTIONS: [string, (c: VerticalConfig) => void, string, string][] = [
     "catalog.filterFields[0]",
     "unknown attribute",
   ],
+  [
+    "a count noun without its other form",
+    (c) => set(c, ["catalog", "attributes", 0, "countNoun"], { one: "size" }),
+    "catalog.attributes[0].countNoun.other",
+    "",
+  ],
+  [
+    "a count noun with a form the locale doesn't use",
+    (c) =>
+      set(c, ["catalog", "attributes", 0, "countNoun"], { one: "size", other: "sizes", few: "x" }),
+    "catalog.attributes[0].countNoun.few",
+    "is not a plural form",
+  ],
+  [
+    "a count noun missing a form the locale uses",
+    (c) => set(c, ["catalog", "attributes", 0, "countNoun"], { other: "sizes" }),
+    "catalog.attributes[0].countNoun.one",
+    "is required",
+  ],
+  [
+    "both a unit and a count noun",
+    (c) => {
+      set(c, ["catalog", "attributes", 0, "unit"], "cm");
+      set(c, ["catalog", "attributes", 0, "countNoun"], { one: "size", other: "sizes" });
+    },
+    "catalog.attributes[0].countNoun",
+    "unit or a count noun",
+  ],
+  [
+    "missing interval labels",
+    (c) => set(c, ["catalog", "priceIntervals"], undefined, true),
+    "catalog.priceIntervals",
+    "",
+  ],
+  [
+    "a four-word interval label",
+    (c) => set(c, ["catalog", "priceIntervals", "month"], "Rent it by month"),
+    "catalog.priceIntervals.month",
+    "at most 3 words",
+  ],
+  [
+    "an interval label over 24 characters",
+    (c) => set(c, ["catalog", "priceIntervals", "one_time"], "Bespoke tailoring ordering"),
+    "catalog.priceIntervals.one_time",
+    "",
+  ],
+  [
+    "the same label for both intervals",
+    (c) => set(c, ["catalog", "priceIntervals", "month"], "Made to order"),
+    "catalog.priceIntervals.month",
+    "must differ",
+  ],
+  [
+    "an unknown interval key",
+    (c) => set(c, ["catalog", "priceIntervals", "week"], "Weekly"),
+    "catalog.priceIntervals",
+    "",
+  ],
   // Qualification
   [
     "qualification shadowing a lead column",

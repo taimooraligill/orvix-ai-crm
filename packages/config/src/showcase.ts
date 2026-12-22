@@ -46,6 +46,8 @@ export interface ShowcaseFact {
   label: string;
   value: number | string;
   unit?: string;
+  /** The noun after a count, in the locale's plural forms (1.10a). */
+  countNoun?: Partial<Record<"zero" | "one" | "two" | "few" | "many", string>> & { other: string };
 }
 
 export interface ShowcaseListing {
@@ -233,6 +235,7 @@ function cardFacts(config: VerticalConfig, item: CatalogFixture): ShowcaseFact[]
         label: spec.label,
         value,
         ...("unit" in spec && spec.unit ? { unit: spec.unit } : {}),
+        ...("countNoun" in spec && spec.countNoun ? { countNoun: spec.countNoun } : {}),
       });
     }
   }

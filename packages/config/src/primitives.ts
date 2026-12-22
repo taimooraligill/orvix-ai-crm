@@ -24,6 +24,23 @@ export function copyText(maxGraphemes: number) {
   });
 }
 
+/** The plural forms a label may carry; each locale uses a subset (`Intl.PluralRules`). */
+export const PLURAL_FORMS = ["zero", "one", "two", "few", "many", "other"] as const;
+
+/**
+ * A noun in each plural form the locale needs (`other` always; `one` for English). The vertical
+ * checks the forms against its locale: terminology, and a field's `countNoun` (1.10a).
+ */
+export const PluralLabel = z.strictObject({
+  zero: copyText(32).optional(),
+  one: copyText(32).optional(),
+  two: copyText(32).optional(),
+  few: copyText(32).optional(),
+  many: copyText(32).optional(),
+  other: copyText(32),
+});
+export type PluralLabel = z.infer<typeof PluralLabel>;
+
 /** An opaque sRGB seed colour. Shorthand, alpha and colour functions are rejected (ADR-0012). */
 export const HexColor = z
   .string()

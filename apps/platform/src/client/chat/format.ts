@@ -34,6 +34,7 @@ export function cardFactLabels(card: CatalogCard, spec: CardSpec): string[] {
             label: field.label,
             value,
             ...("unit" in field && field.unit ? { unit: field.unit } : {}),
+            ...("countNoun" in field && field.countNoun ? { countNoun: field.countNoun } : {}),
           },
           spec.locale,
         ),

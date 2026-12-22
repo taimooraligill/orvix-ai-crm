@@ -168,6 +168,16 @@ export function orvixPrerender({
         pipelineDrawer: string[];
         /** Repo-relative modules with code in the pipeline page's chunks (dnd-kit must be here). */
         pipelineModules: string[];
+        /** What the catalog page adds to the workspace (ADR-0020 U9). */
+        catalog: string[];
+        /** What the listing editor adds on intent, on top of the catalog page. */
+        catalogEditor: string[];
+        /** Repo-relative modules with code in the catalog page's and editor's chunks. */
+        catalogModules: string[];
+        /** Repo-relative modules with code in the workspace's first load (entry + `/app`). */
+        workspaceModules: string[];
+        /** The lazy catalog spec module (U1): its file and rendered bytes. */
+        catalogSpec: { file: string; bytes: number } | null;
       }
     | undefined;
   return {
@@ -240,6 +250,25 @@ export function orvixPrerender({
         );
       }
       const pipeline = closure(pipelineRoute).filter((file) => !workspace.includes(file));
+      // The catalog page and its listing editor (ADR-0020 U9): lazy, on top of the workspace.
+      const catalogRoute = facade(/\/src\/client\/routes\/app\/catalog\.tsx\?/);
+      const listingEditor = facade(/\/src\/client\/catalog\/editor\.tsx$/);
+      if (catalogRoute.length === 0 || listingEditor.length === 0) {
+        this.error(
+          "orvix:prerender: the catalog page's or the listing editor's chunk wasn't found",
+        );
+      }
+      const catalog = closure(catalogRoute).filter((file) => !workspace.includes(file));
+      const catalogEditor = closure(listingEditor).filter(
+        (file) => !workspace.includes(file) && !catalog.includes(file),
+      );
+      let catalogSpec: { file: string; bytes: number } | null = null;
+      for (const chunk of chunks) {
+        const info = chunk.modules["\0virtual:orvix-catalog"];
+        if (info && info.renderedLength > 0) {
+          catalogSpec = { file: chunk.fileName, bytes: info.renderedLength };
+        }
+      }
       landingChunks = {
         entry: closure(entry),
         landing,
@@ -252,10 +281,18 @@ export function orvixPrerender({
           (file) => !workspace.includes(file) && !pipeline.includes(file),
         ),
         pipelineModules: [...new Set(modulesOf(pipeline))].sort(),
+        catalog,
+        catalogEditor,
+        catalogModules: [...new Set(modulesOf([...catalog, ...catalogEditor]))].sort(),
+        workspaceModules: [...new Set(modulesOf(workspace))].sort(),
+        catalogSpec,
       };
     },
     async closeBundle() {
       if (this.environment.name !== "client") return;
+      // `generateBundle` failed (a guard above refused the build): don't mask its message with a
+      // missing-file error from here.
+      if (landingChunks === undefined) return;
       const clientDir = path.resolve(appRoot, this.environment.config.build.outDir);
       await build({
         configFile: false,

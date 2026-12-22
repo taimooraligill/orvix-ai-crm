@@ -17,7 +17,7 @@ Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@or
 | `terminology.ts` | `terminology`: lead / booking / resource / catalogItem labels with the locale's plural forms (for example Buyer / Showing / Agent / Property). `pipeline`: labels for the five fixed lead stages |
 | `services.ts` | Bookable services: duration, buffer, price in minor units of `currency` |
 | `booking-rules.ts` | Time zone, slot step, lead time, horizon, weekly hours (`mon`…`sun`), resources, holidays |
-| `catalog.ts` | Categories, attribute field list, card fields, filter fields |
+| `catalog.ts` | Categories, attribute field list, card fields, filter fields, the price intervals' labels |
 | `qualification.ts` | Field list for lead extraction; also drives the CRM card fields |
 | `agent.ts` | Persona, AI disclosure, escalation message, out-of-scope topics, prompt path |
 | `prompts/system.md` | Persona, scope, policy. Uses placeholders such as `{{brand.name}}` instead of literals |
@@ -83,6 +83,10 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
   - Keys are camelCase and unique, and never a fixed `catalog_items` or `leads` column (`price`, `email`, `budget`, …).
   - Enum options are unique.
   - Card and filter fields exist, and filters are numeric, enum or boolean (or `price`).
+  - A `number` or `integer` field may carry a `countNoun` in the plural forms the locale uses (`{ one: "bedroom", other: "bedrooms" }`): cards then read "1 bedroom", "3 bedrooms". A field has a `unit` or a `countNoun`, not both; with neither, cards put the label first ("Year built 1962").
+  - `text` fields follow the wire rule for all text: one line, not blank, no control or bidi characters (ADR-0014 "Revision 1.10").
+  - How the catalog editor shows a field follows from its spec (1.10a): an `integer` with `max − min ≤ 20` gets a stepper (typing works); other numbers a text field with the unit as a suffix; `enum` a select; `multiEnum` checkboxes up to `maxItems`; `boolean` a switch; `date` a date field. A range filter on a number with `max − min ≤ 10` is a minimum select ("Any", "1+" …); wider ones get Min and Max fields.
+  - `catalog.priceIntervals` labels both price intervals (`one_time`, `month`; for example "For sale" / "For rent"): at most 24 characters and 3 words each, and different from each other (1.10a, ADR-0013 "Revision 1.10").
   - Qualification fields are always nullable (no `optional`).
 - **Agent:**
   - `disclosure` is required.

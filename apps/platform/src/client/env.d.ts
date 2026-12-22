@@ -27,6 +27,12 @@ declare module "virtual:orvix-brands" {
   export default brands;
 }
 
+declare module "virtual:orvix-catalog" {
+  /** Each vertical's catalog spec, by vertical key (ADR-0020 U1). Imported by the catalog page only. */
+  const catalog: Readonly<Record<string, import("./catalog/spec").CatalogSpec>>;
+  export default catalog;
+}
+
 declare module "virtual:orvix-landing" {
   /** Agency landing copy and the featured verticals' showcase (ADR-0017 "Revision 1.7"). */
   const landing: import("./landing/types").LandingData;

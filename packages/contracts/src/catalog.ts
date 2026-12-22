@@ -24,9 +24,13 @@ import { LIMITS } from "./values";
  * against the vertical's field list by `compileAttributes` in `@orvix-ai-crm/config`.
  */
 
-/** One attribute value: the field types of ADR-0013 (`date` is a `YYYY-MM-DD` string). */
+/**
+ * One attribute value: the field types of ADR-0013 (`date` is a `YYYY-MM-DD` string). Text follows
+ * the wire rule for all text: one line, not blank, no control or bidi characters (1.10a, ADR-0014
+ * "Revision 1.10").
+ */
 export const AttributeValue = z.union([
-  z.string().min(1).max(500),
+  singleLine(500),
   z.number(),
   z.boolean(),
   z.array(Slug).max(20),

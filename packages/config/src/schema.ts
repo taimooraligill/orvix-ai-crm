@@ -1,7 +1,15 @@
 import { Currency, LeadStage, ResourceKind, TimeZone, WeeklyHours } from "@orvix-ai-crm/contracts";
 import * as z from "zod";
 import { duplicates, FieldSpec, filterKind } from "./fields";
-import { copyText, FieldKey, HexColor, relativePath, Slug } from "./primitives";
+import {
+  copyText,
+  FieldKey,
+  HexColor,
+  PLURAL_FORMS,
+  PluralLabel,
+  relativePath,
+  Slug,
+} from "./primitives";
 import { countWords, isCanonicalLocale, pluralCategories } from "./text";
 
 /**
@@ -158,16 +166,6 @@ export type Brand = z.infer<typeof BrandSchema>;
 export const Locale = z
   .string()
   .refine(isCanonicalLocale, "must be a canonical BCP 47 locale tag such as `en-US`");
-
-const PLURAL_FORMS = ["zero", "one", "two", "few", "many", "other"] as const;
-const PluralLabel = z.strictObject({
-  zero: copyText(32).optional(),
-  one: copyText(32).optional(),
-  two: copyText(32).optional(),
-  few: copyText(32).optional(),
-  many: copyText(32).optional(),
-  other: copyText(32),
-});
 
 export const TERMS = ["lead", "booking", "resource", "catalogItem"] as const;
 export const TerminologySchema = z.strictObject({
@@ -327,6 +325,11 @@ export const CatalogSchema = z.strictObject({
   cardFields: z.array(FieldKey).min(1).max(4),
   /** Filterable keys: `price` (a fixed column) or number/integer/enum/multiEnum/boolean attributes. */
   filterFields: z.array(FieldKey).max(6),
+  /**
+   * Labels of the two price intervals (`PRICE_INTERVALS`), as the catalog's filters, sorts, table
+   * and editor show them, e.g. "For sale" / "For rent" (ADR-0013 "Revision 1.10", ADR-0020 U2).
+   */
+  priceIntervals: z.strictObject({ one_time: copyText(24), month: copyText(24) }),
 });
 
 export const QualificationSchema = z.strictObject({ fields: z.array(FieldSpec).min(1).max(12) });
@@ -539,27 +542,29 @@ function checkLocaleRules(config: VerticalConfig, ctx: z.RefinementCtx) {
     }
   });
 
-  // Terminology carries exactly the plural forms the locale uses.
+  // Terminology, and every field's count noun, carry exactly the plural forms the locale uses.
   const needed = new Set(pluralCategories(config.locale));
-  for (const term of TERMS) {
-    const label = config.terminology[term];
+  const checkForms = (label: PluralLabel, path: (string | number)[]) => {
     for (const form of PLURAL_FORMS) {
       const present = label[form] !== undefined;
       if (needed.has(form) && !present) {
-        issue(
-          ctx,
-          ["terminology", term, form],
-          `is required: ${config.locale} uses the "${form}" plural form`,
-        );
+        issue(ctx, [...path, form], `is required: ${config.locale} uses the "${form}" plural form`);
       } else if (!needed.has(form) && present) {
-        issue(
-          ctx,
-          ["terminology", term, form],
-          `is not a plural form ${config.locale} uses; remove it`,
-        );
+        issue(ctx, [...path, form], `is not a plural form ${config.locale} uses; remove it`);
       }
     }
-  }
+  };
+  for (const term of TERMS) checkForms(config.terminology[term], ["terminology", term]);
+  config.catalog.attributes.forEach((field, i) => {
+    if ("countNoun" in field && field.countNoun) {
+      checkForms(field.countNoun, ["catalog", "attributes", i, "countNoun"]);
+    }
+  });
+  config.qualification.fields.forEach((field, i) => {
+    if ("countNoun" in field && field.countNoun) {
+      checkForms(field.countNoun, ["qualification", "fields", i, "countNoun"]);
+    }
+  });
 }
 
 function checkReferences(config: VerticalConfig, ctx: z.RefinementCtx) {
@@ -664,6 +669,22 @@ function checkReferences(config: VerticalConfig, ctx: z.RefinementCtx) {
       );
     }
   });
+
+  // Word counts need a valid locale (an invalid one is reported by the locale rules).
+  if (isCanonicalLocale(config.locale)) {
+    for (const interval of ["one_time", "month"] as const) {
+      const label = catalog.priceIntervals?.[interval];
+      if (typeof label === "string" && countWords(label, config.locale) > 3) {
+        issue(ctx, ["catalog", "priceIntervals", interval], "must be at most 3 words");
+      }
+    }
+  }
+  if (
+    catalog.priceIntervals !== undefined &&
+    catalog.priceIntervals.one_time === catalog.priceIntervals.month
+  ) {
+    issue(ctx, ["catalog", "priceIntervals", "month"], "must differ from the one_time label");
+  }
 
   // Qualification fields: always nullable, so `optional` is meaningless there.
   const qualification = config.qualification.fields;

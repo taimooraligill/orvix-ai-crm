@@ -38,7 +38,8 @@ function PipelinePage() {
     (patch: PipelinePatch & { panel?: "ai" | "appearance" | undefined }, replace: boolean) =>
       void navigate({
         to: "/app/pipeline",
-        search: (prev: Search) => patchSearch(prev, patch),
+        // The router merges every route's search type; this page's own keys are what it patches.
+        search: (prev: Record<string, unknown>) => patchSearch(prev, patch) as Search,
         replace,
         resetScroll: false,
       }),

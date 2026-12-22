@@ -109,6 +109,7 @@ export function validVertical(): VerticalConfig {
       ],
       cardFields: ["size", "fabric"],
       filterFields: ["price", "size"],
+      priceIntervals: { one_time: "Made to order", month: "Monthly rental" },
     },
     qualification: {
       fields: [

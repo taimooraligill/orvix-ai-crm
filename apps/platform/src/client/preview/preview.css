@@ -1,9 +1,21 @@
 /*
- * Utilities used only by the /__preview pages (dev and ORVIX_PREVIEW=1 builds; ADR-0016 U6).
- * The main stylesheet skips ./preview, so production CSS carries none of these.
+ * Utilities for the /__preview pages (dev and ORVIX_PREVIEW=1 builds; ADR-0016 U6). The main
+ * stylesheet skips ./preview, so production CSS carries none of these.
+ *
+ * This sheet is a superset (1.10a): it scans the app's sources as well as ./preview, so it holds
+ * every utility a state page uses, in Tailwind's own order. It loads after the main sheet, and in
+ * the same `utilities` layer the later sheet wins between equal rules; when it held only the
+ * preview's classes, a class it shared with the app (`sm:grid-cols-2`) beat the app's larger
+ * breakpoint from the main sheet (`xl:grid-cols-3`), so state pages laid out differently from the
+ * live pages at the same width. Custom utilities come from the ui's components.css.
  */
 @import "tailwindcss/theme.css" layer(theme);
 @import "@orvix-ai-crm/ui/styles/theme.css";
+@import "@orvix-ai-crm/ui/styles/components.css";
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 
-@source "./";
+@source "../";
+@source "../../../../../packages/ui/src";
+@source not "../../../../../packages/ui/src/browser";
+@source not "../../../../../packages/ui/src/test";
+@source not "../../../../../packages/ui/src/**/*.test.ts";

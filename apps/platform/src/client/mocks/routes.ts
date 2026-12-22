@@ -1,4 +1,4 @@
-import { filterKind, parseSeedDoc } from "@orvix-ai-crm/config";
+import { compileAttributes, filterKind, parseSeedDoc } from "@orvix-ai-crm/config";
 import type {
   Booking,
   CatalogItem,
@@ -91,6 +91,20 @@ function paginate<T>(rows: readonly T[], cursor: string | null | undefined, limi
 
 function findBooking(store: MockStore, id: string): Booking | undefined {
   return store.bookings.get(id);
+}
+
+/**
+ * A listing's attributes against the vertical's field list (`compileAttributes`), as the server
+ * will check them (the `CatalogItem` contract comment; ADR-0015 "Revision 1.10"). Issues sit at
+ * `body.attributes.<key>`.
+ */
+function attributeIssues(store: MockStore, attributes: unknown): ProblemIssue[] {
+  const result = compileAttributes(store.config.catalog.attributes).safeParse(attributes);
+  if (result.success) return [];
+  return result.error.issues.slice(0, 50).map((issue) => ({
+    path: ["body", "attributes", ...issue.path.map((p) => (typeof p === "symbol" ? String(p) : p))],
+    message: issue.message,
+  }));
 }
 
 // ── Routes ──────────────────────────────────────────────────────────────────────────────────────
@@ -293,7 +307,9 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     const item = store.catalog.get(params.id);
     return item === undefined ? problemResponse(request, "NOT_FOUND") : reply(spec, item);
   },
-  "catalog.create": ({ store, body, spec }) => {
+  "catalog.create": ({ store, request, body, spec }) => {
+    const issues = attributeIssues(store, body.attributes);
+    if (issues.length > 0) return problemResponse(request, "VALIDATION_FAILED", { issues });
     store.touch();
     const now = store.iso();
     const item: CatalogItem = {
@@ -311,6 +327,10 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
   "catalog.update": ({ store, request, params, body, spec }) => {
     const item = store.catalog.get(params.id);
     if (item === undefined) return problemResponse(request, "NOT_FOUND");
+    if (body.attributes !== undefined) {
+      const issues = attributeIssues(store, body.attributes);
+      if (issues.length > 0) return problemResponse(request, "VALIDATION_FAILED", { issues });
+    }
     store.touch();
     // Editing an inherited row makes it the sandbox's own copy (C2.3).
     const updated: CatalogItem = { ...item, ...body, origin: "own", updatedAt: store.iso() };

@@ -140,7 +140,9 @@ export {
   Textarea,
   type TextareaProps,
 } from "./components/field";
+export { HoldToConfirm, type HoldToConfirmProps } from "./components/hold-to-confirm";
 export { Kbd, KbdGroup } from "./components/kbd";
+export { ListingCover, PhotoCredit } from "./components/listing-cover";
 export { Logo, type LogoBrand, type LogoProps } from "./components/logo";
 export {
   Menu,
@@ -204,6 +206,7 @@ export { SidePanel, type SidePanelProps } from "./components/side-panel";
 export { Skeleton } from "./components/skeleton";
 export { SkipLink, type SkipLinkProps } from "./components/skip-link";
 export { LiveDot, StatusBadge, type StatusBadgeProps, type StatusTone } from "./components/status";
+export { Stepper, type StepperProps } from "./components/stepper";
 export { Switch } from "./components/switch";
 export {
   type SortDirection,

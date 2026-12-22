@@ -72,6 +72,23 @@ describe("field lists", () => {
     expect(schema.safeParse(withoutNotes).success).toBe(false);
   });
 
+  it("holds text to the wire rule: one line, not blank, no control or bidi characters (1.10a)", () => {
+    const schema = compileAttributes(fields);
+    const item = { beds: 3, area: 1450.5, parking: "garage", garden: true, moveBy: "2027-04-01" };
+    expect(schema.safeParse({ ...item, notes: "Corner lot" }).success).toBe(true);
+    for (const notes of [
+      "",
+      "   ",
+      "Corner\u202elot",
+      "Corner\u2068lot",
+      "Corner\nlot",
+      "Bell\u0007",
+      "x".repeat(21),
+    ]) {
+      expect(schema.safeParse({ ...item, notes }).success, JSON.stringify(notes)).toBe(false);
+    }
+  });
+
   it("compiles qualification: every key present, every value nullable", () => {
     const schema = compileQualification(fields);
     const empty = Object.fromEntries(fields.map((f) => [f.key, null]));

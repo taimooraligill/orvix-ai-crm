@@ -42,7 +42,7 @@ export function WorkspaceHeader({
     <PageHeader
       title={title}
       crumbs={[
-        <Link key="workspace" to="/app" className="rounded-[4px] hover:text-foreground">
+        <Link key="workspace" to="/app" className="hit-area rounded-[4px] hover:text-foreground">
           {brand.name}
         </Link>,
         title,
