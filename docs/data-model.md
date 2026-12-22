@@ -77,6 +77,8 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 | Delete | Add only `tenant_overrides(hidden=true)` |
 | Create | A normal sandbox-owned insert (uploads capped at 20 KB of text and 3 documents) |
 
+**To decide in 2.3/2.10 (recorded in 1.10, ADR-0020):** after a copy-on-write edit the copy is a new row, so it can have a new ID, while existing bookings (`catalog_item_id`), leads (intent text), conversation citations and chat memory still point at the hidden original. Decide how those references resolve (follow the copy, keep the original's snapshot, or give the copy the original's ID under a tenant-scoped key). `tenant_overrides` holds no link from the original to its copy (why 1.10 declined a "Restore demo version" action; "Reset demo" covers it).
+
 **Mutable data stored per sandbox:** bookings, leads, conversations, messages, `agent_events`, uploads, overrides.
 
 **Lifecycle:**

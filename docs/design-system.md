@@ -313,6 +313,22 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
   - **Rail:** Pipeline counts the first stage's clients ("50+" at the page limit); the collapsed tooltip repeats it; the dock has no count.
   - **States:** 7 more at `/__preview/pipeline/<state>` (26 in all): live, reconnecting, arrival, booked-elsewhere, moved-elsewhere, client-search, client-search-pending.
 
+### Catalog (1.10a; plan approved 2026-12-22; ADR-0020)
+- **Page:** the header keeps the breadcrumb, `<h1>` (the vertical's term, "Properties"), the description and the Demo chip; its actions hold the **Grid | Table** switcher (`Segmented`) and "New property". Under it the filter row: "Search properties", Type, the interval switch (**For sale | For rent | Any**, the vertical's `catalog.priceIntervals` labels), price Min / Max, the range filters, Sort, removable chips and "Clear filters"; the count ("12 properties") is a `role="status"` line. Text and number fields apply 300 ms after typing stops. Every choice lives in the URL. No glowing action on the page.
+- **Price needs an interval:** price Min / Max, the price sorts and the table's price sort appear only once For sale or For rent is chosen, with a quiet hint until then; going back to Any drops them.
+- **Range filters from the field spec:** a whole-number span of 10 or less is a minimum select ("Any", then up to five thresholds from just above the field's minimum, "1+ … 5+" for bedrooms, "2+ … 6+" for bathrooms, a home matching when its value is at least the threshold); wider ranges are Min and Max text fields (`inputmode` numeric or decimal, never `type="number"`), with the unit as a suffix and the price in whole units.
+- **Phones (< 768 px):** "Filters (n)" opens a bottom sheet with the same controls and a "Show N properties" button.
+- **Card:** the cover (`<picture>`, 3:2; the brand-tinted "No photo yet" fallback for a missing or withdrawn photo), title, price with its interval ("$2,800/mo"), the vertical's card fields, the location label; badges: a dashed **From demo** for inherited rows, "Hidden from visitors" for inactive ones, the photo count and a clip icon. The whole card opens the editor; hover strengthens the border as on pipeline cards.
+- **Table:** a captioned `<table>` in a card: the property (a 3:2 thumbnail or its fallback, the title, the location), type, price, the card fields, status, origin, listed. The price header is a sort button (low ↔ high) once an interval is chosen. Rendered whole once its data is in; a stacked list of cards below 768 px.
+- **Page note:** one line under the filters: "From demo marks shared sample properties. Editing one saves your own copy; deleting one hides it for you only."
+- **Editor:** a modal sheet from the inline end (about 560 px; a 90 dvh bottom sheet on phones), glass edge and solid body. Top to bottom: the header (title, badges), the photo area (read-only gallery with credits; for a new property the fallback and "Photos and an address can't be added in this demo."), the form (title, subtitle, type, price with the interval radio, summary and description with counters, highlights, the vertical's attributes by field type, "Shown to visitors"), a sticky footer with **Save** (never disabled) and Cancel, and a separate "Delete property" section at the end with hold-to-confirm. An inherited row shows "This property comes from the shared demo. Saving creates your own copy; other visitors keep seeing the original." and its button reads "Save as my copy". Errors: a summary linking to each field, and each field's own message. On phones the focused field stays above the keyboard.
+- **Unsaved changes:** any way out of an editor with changes (close, Esc, backdrop, Back, the rail or dock, the command menu, Ctrl+J / Alt+J, a toast's View, a reload) shows an in-sheet bar, "You have unsaved changes.", with **Keep editing** (focused; Esc) and **Discard changes**; no alert dialog. "This property changed since you opened it" with Reload appears when someone else saves while changes are open.
+- **Delete:** see hold-to-confirm; the editor closes, the row leaves at once, and a toast "Deleted <title>" offers Undo for 10 s; focus moves to the next card (Undo returns it to the restored one). A failed delete brings the row back with "Couldn't delete <title>" and Retry.
+
+### Knowledge (1.10b; plan approved 2026-12-22; ADR-0020)
+- **Page:** the header with "New document"; the upload capsule with "1 of 3 documents"; the list in a card: title, source ("Demo document" or "Your document"), status ("Ready", "Indexing…", "Couldn't index"), chunk count, size, last update and the From demo badge. No search or filters.
+- **Document editor:** a wide modal sheet (about 720 px; full height on phones) with Spotlight tabs **Chunks | Edit**. Chunks: "5 chunks · ≈ 310 tokens (estimate)", then each chunk as a quiet card: "Chunk 2 of 5", the heading path as a breadcrumb ("How showings work › Booking a showing"), the exact text the assistant reads (pre-wrapped, not rendered) and its estimated tokens; the note "The assistant searches these chunks. Each keeps the headings above it, so answers can point to the section. Token counts are estimates." Edit: the title, the Markdown body, the hint "Start a section with ## Heading", and the counter "8.2 KB of 20 KB" (announced when typing pauses; typing past the limit is allowed, and Save explains the limit). A failed document says "Couldn't index this document. Edit and save it to try again, or delete it."
+
 ### Navigation
 - **Sliding glass switcher** (segmented):
   - The lens measures the chosen item and springs to its position and width (`--spring`).
@@ -332,9 +348,10 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
     - slot taken: three alternative times
   - Only a click writes.
 - **Copy:** the link capsule produces a primary "Copied" capsule. It emerges from 58 px above at 50% scale and settles on `--spring`, with 5 particles and a polite status message. It reverts after 1.8 s.
-- **Hold to confirm** (destructive):
-  - A 1.2 s linear crimson fill runs with pointer capture; holding Space or Enter also works.
-  - Releasing early reverses the fill in 220 ms. Success shows particles and an Undo for 10 s, and the hint is linked with `aria-describedby`.
+- **Hold to confirm** (destructive; revised 2026-12-22, ADR-0020 U5, owner):
+  - **Every plain activation** (a quick click or tap, Enter, Space, a screen reader's or switch's click) swaps the button in place for "Delete <title>?" with **Cancel** (focused) and **Delete <item>**; Esc or Cancel brings the button back with focus on it. No key is ever held (WCAG 2.1.1).
+  - **The hold is a pointer shortcut:** pressing fills the track over 1.2 s (linear crimson, pointer capture); full, the label reads "Release to delete", and releasing inside commits (on the up-event, WCAG 2.5.2) and swallows the click. Releasing early reverses the fill in 220 ms and opens the in-place confirm, so a short press is never a dead end; releasing outside or a cancelled pointer does nothing. No context menu, callout or text selection while holding on touch.
+  - Success shows particles and an Undo for 10 s; the hint ("Hold to delete now, or press once to confirm") is linked with `aria-describedby`; the fill keeps its timing under reduced motion (no particles).
   - **Spec note (owner):** use a **dual-layer label**:
     - The base label is `--danger-text` on the track.
     - A second, white label sits above it, clipped to the fill with `clip-path: inset(0 calc(100% - var(--progress)) 0 0)` and driven by the same progress.
@@ -348,15 +365,15 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Elastic slider:**
   - `role="slider"`; arrow keys step ±5% (Shift ±10%), Home / End jump to the ends.
   - Dragging past an end stretches the track up to 6% (scaleX, with scaleY compensation), then it springs back.
-- **Upload capsule:** idle → busy (the file chip snaps in, the progress fill runs, a percentage shows) → done (the capsule narrows to 10.5 rem and becomes a green "Uploaded" badge).
+- **Upload capsule:** idle ("Choose a file", plus "or drop it here" for mouse and trackpad only) → busy (the file chip snaps in and the label names the real step, "Adding <file>…"; **no percentage**, revised 2026-12-22, ADR-0020 U6: a small JSON body has no real progress to show) → done (the capsule narrows to 10.5 rem and becomes a green "Uploaded" badge). Errors use GOV.UK's wording ("The selected file must be smaller than 20 KB", "… must be a Markdown or text file", "The selected file is empty").
   - **Spec note (owner):** fade the idle "Drop a file or browse" label out (`--d1`) and remove it *before* the done label fades in. The two labels must never share the capsule, even for one frame.
 - **Auth card:**
   - Guest ↔ Owner: the card folds into a 5.5 rem tile showing the Orvix mark (`--spring-soft`), swaps sides, then opens.
   - No password or create-account forms (ADR-0005).
-- **Stepper:** the value rolls in the direction pressed (old value out to −100%, new value in from +100%). At a limit it nudges 5 px instead.
+- **Stepper:** a text field (`inputmode="numeric"`, typing works) between "Decrease <label>" and "Increase <label>" buttons (24 px, 44 px on touch); the value rolls in the direction pressed (old value out to −100%, new value in from +100%). At a limit it nudges 5 px instead. No roll under reduced motion (1.10a, ADR-0020 U8).
 - **Skeleton:** shimmer over 1.6 s; static with reduced motion.
 - **Toast:** a glass capsule at the bottom centre that rises on `--spring` and stays 3.6 s (10 s with an action). Role: `status`. In the workspace the bottom centre is that of the free area (1.9b, owner): just above an open assistant sheet's composer, over the main column while a desktop side panel is open, above the floating dock on phones; never over a composer or the dock.
-- **Command menu:** a glass dialog with a combobox and listbox; arrows, Enter and Esc. Built in 1.6 from Base UI `Dialog` + `Autocomplete` (ADR-0017); grouped navigation and actions; record search: clients from 1.9b (a "Clients" group after the commands, from 2 characters, top 5, a "Searching…" row; choosing one opens the client's drawer, focus on its title), properties in 1.10; focus returns where it was.
+- **Command menu:** a glass dialog with a combobox and listbox; arrows, Enter and Esc. Built in 1.6 from Base UI `Dialog` + `Autocomplete` (ADR-0017); grouped navigation and actions; record search: clients from 1.9b (a "Clients" group after the commands, from 2 characters, top 5, a "Searching…" row; choosing one opens the client's drawer, focus on its title), and properties from 1.10a (a "Properties" group after the clients, the price as the hint; choosing one opens its editor); focus returns where it was.
 - **Status capsules:** glossy success, danger and Replay; a pulsing live dot; a dashed "Demo" chip for sample rows.
 
 ### Primitives shipped in 1.5b (`packages/ui`, Base UI 1.9.0)
@@ -364,7 +381,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Craft:** Spotlight Tabs (scroll sideways when they overflow), the sliding glass switcher (`Segmented`), Tooltip, Popover, Dialog, Sheet (`end`, `start`, `bottom`; logical), Menu, Toast (`ToastProvider`, `Toaster`, `useToast`), Skeleton, Separator, monogram Avatar, Kbd, the Solar / Lunar `ThemeSwitch`, Logo (mark, lockup, tile; SVGs from brand config), `AmbientLight`.
 - **Targets:** marks stay 18 px and get a 24 px hit area (44 px on touch); buttons, fields, tabs and segments grow to 44 px on touch. Heights scale with density and never drop under 24 px.
 - **RTL:** logical properties only; RTL-specific rules select `[dir="rtl"]` ancestors, never `:dir()` (the build rewrites it into `:lang()` lists; the guard test bans it).
-- Deferred to their steps: command menu (1.6), approval ring (1.8), board and table (1.9), hold-to-confirm, upload and stepper (1.10–1.11).
+- Deferred to their steps: command menu (1.6), approval ring (1.8), board and table (1.9), hold-to-confirm and stepper (1.10a), upload capsule (1.10b).
 
 ## 12. Voice, tone and copy limits
 

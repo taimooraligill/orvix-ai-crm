@@ -1,6 +1,6 @@
 # ADR-0013: VerticalConfig: config folders as workspace packages, fixed lead stages, declarative fields, locale rules and AI disclosure
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`). **Revised 2026-12-08 in 1.4a** (resources gain `roleTitle`/`avatar`; rentals in the real-estate config; seed files are validated; `config` may depend on `core`); see "Revision 1.4a". **Revised 2026-12-09 for 1.7** (agency `copy` and `landing`; vertical `showcase`); see "Revision 1.7".
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1, U2, U4 and U5, the validation rules, and the US + Europe market split). **Revised 2026-12-08 in 1.3 (ADR-0014, U7):** `Slug`, `FieldKey`, `Currency`, `TimeOfDay`, `TimeZone`, `WeeklyHours`, `WEEKDAYS` and `dayHoursProblems` moved to `@orvix-ai-crm/contracts` unchanged and are re-exported by config; `filterKind` returns the contracts' `FilterKind`; the reserved catalog and lead keys gained the 1.3 fixed fields (`description`, `highlights`, `location`, `media`, `priceInterval`, `origin`; `budgetMinCents`, `budgetMaxCents`, `budgetMinWholeUnits`, `budgetMaxWholeUnits`, `currency`). **Revised 2026-12-08 in 1.4a** (resources gain `roleTitle`/`avatar`; rentals in the real-estate config; seed files are validated; `config` may depend on `core`); see "Revision 1.4a". **Revised 2026-12-09 for 1.7** (agency `copy` and `landing`; vertical `showcase`); see "Revision 1.7". **Revised 2026-12-22 for 1.10** (`catalog.priceIntervals` labels; ADR-0020 U2); see "Revision 1.10".
 - **Date:** 2026-12-08
 - **Plan step:** 1.2 (U3, the package-boundary check, is recorded in ADR-0008)
 
@@ -109,6 +109,11 @@
   - `white-label:validate` and `fixtures:validate` check that the keys exist, the conversation is long enough and opens with the visitor, a shown booking has its booking fixture, and each listing is active with a clip poster under `/media/<key>/`.
 - **Agency validation (1.7):** `pnpm white-label:validate agency` validates the agency folder (schema, logo files, contrast gate, featured verticals that exist, copy voice warnings), and the build refuses an agency config that fails the schema, like the brand contrast gate.
 - **Why the scenarios live with the vertical:** the vertical's validator already loads and checks its seed, and each vertical brings its own scenarios to the 4.6 switcher. The agency only chooses which verticals to feature.
+
+## Revision 1.10 (owner, 2026-12-22; ADR-0020 U2)
+- **`catalog.priceIntervals` (new, required):** `{ one_time, month }`, the labels of the two price intervals (`PRICE_INTERVALS`) as the catalog's filters, sort hints, table and editor show them. Real estate: "For sale" / "For rent"; a clinic might say "One-off" / "Monthly plan". Labels follow the copy rules (graphemes, NFC, no emoji or bidi controls) with at most 24 characters and 3 words, like button labels.
+- **Why:** a price range only compares within one interval (ADR-0014 "Revision 1.4a" U1), so the catalog asks which one; the words are the vertical's, never app code's (no brand or vertical literal in app code, ADR-0012 §5).
+- **Client side:** the labels reach the browser in the lazy `virtual:orvix-catalog` module with the rest of the catalog spec (ADR-0020 U1), not in the first-load brand registry.
 
 ## Alternatives considered
 | Option | Why not |

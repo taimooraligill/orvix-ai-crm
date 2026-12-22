@@ -1,6 +1,6 @@
 # ADR-0015: Demo fixtures and API mocks: slug keys with UUIDv5 IDs, relative time, honesty labels, MSW 3 against the registry, and the media plan
 
-- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips)
+- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips). **Revised 2026-12-22 for 1.10** (owner, ADR-0020 U4: mocks that follow PLAN C2.3); see "Revision 1.10".
 - **Date:** 2026-12-08
 - **Plan step:** 1.4a (built), 1.4b (media), 1.6 (MSW boots in dev and preview), 2.2 (seed script), 2.4 (slot engine), 2.10 (sandbox clone)
 
@@ -28,6 +28,13 @@
     - **Clips: two, not three (owner).** Coverr has no loft footage, and the corner condo's candidate turned out to show downtown Los Angeles, so it is a **photo-only flagship**. The farmhouse and the 2-bed apartment have self-hosted Coverr clips (`is_ai_generated:false`), credited "Video from Coverr" (no creator is listed on Coverr's in-house clips).
     - **`pnpm media:build`** (`packages/config/src/media-cli.ts`, system ffmpeg) reads `media/clips.json`, verifies the archived original's SHA-256 (`~/orvix-archive/media-originals/`, never in git), and trims it to 10–12 s of muted 1080p H.264 (`+faststart`, metadata stripped), raising the CRF until the file fits 4 MiB. It cuts a **bright mid-clip poster** (middle half of the clip, mean luma ≥ 80) as WebP plus an AVIF sibling, writes content-hashed files to `verticals/<key>/media/` (served at `/media/<key>/`), deletes that listing's stale outputs and updates the catalog fixture.
     - **`checkMedia`** (run by `pnpm fixtures:validate` and the tests) enforces the image-host allowlist (mirrors CSP `img-src`), `ixid`, intrinsic sizes, credits, same-photo variants, no photo in two listings, clips only on featured listings, budgets, both manifests and no orphaned files. Alt text joins the fair-housing scan.
+
+## Revision 1.10 (owner, 2026-12-22; ADR-0020 U4)
+The catalog and knowledge admin (1.10a, 1.10b) exercises the mocks' write paths, and three of them diverged from PLAN C2.3 or the contracts.
+- **Catalog writes check attributes (1.10a).** `catalog.create` and `catalog.update` run the vertical's `compileAttributes` over `attributes` (a create's full record; an update's merged record) and answer `VALIDATION_FAILED` with issues at `body.attributes.<key>`, as the server will (`CatalogItem` contract comment).
+- **Deleting an inherited document hides it (1.10b).** `documents.delete` on an `inherited` document removes it from the session's store, as `catalog.delete` already does (C2.3: "Deleting adds only the hide override"); a sandbox reset brings it back. **This flips a committed test on purpose:** `mocks.test.ts` "caps guest uploads at 3 and keeps inherited documents" expected `FORBIDDEN` for an inherited document; it will expect `204` and the document gone from `documents.list` (renamed to say so).
+- **The preview chunker windows long sections (1.10b).** A section over 4,000 characters (the `ChunkPreview.content` cap) is split at paragraph breaks into consecutive chunks with the same heading path, so a 20 KiB upload without `##` headings shows all its text. Seed documents are far below the cap, so their chunks don't change. It stays the mock's preview chunker; 3.2 brings the real one.
+- **Unchanged:** a copy-on-write edit keeps its ID in the mock (the real server may give the copy a new one; the editor follows whatever ID the response carries, and a test forces a new-ID response).
 
 ## Alternatives considered
 | Option | Why not |
