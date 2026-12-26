@@ -1,6 +1,6 @@
 # ADR-0014: API, tool and realtime contracts: wire rules, a Zod-free values entry, RFC 9457 problems, an endpoint registry and LLM-portable tool inputs
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9"). **Revised 2026-12-22 at the 1.10a gate** (owner: attribute text holds to the wire rule); see "Revision 1.10".
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9"). **Revised 2026-12-22 at the 1.10a gate** (owner: attribute text holds to the wire rule); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): holidays in `CalendarResponse`, `excludeBookingId` on `AvailabilityQuery`, the `availability.changed` event and the meaning of `Resource.origin`; see "Revision 1.11".
 - **Date:** 2026-12-08
 - **Plan step:** 1.3 (built), 1.4a (revised; MSW against the registry), 1.9a (revised; lead list query), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
 
@@ -99,6 +99,16 @@ The pipeline board and table (1.9a) filter and sort lists that are paged at 50, 
 - **Attribute text holds to the wire rule for all text** (§1: no control characters, no bidi embeddings, overrides or isolates). Two places allowed any string: the string branch of `AttributeValue` in `catalog.ts` (`z.string().min(1).max(500)` → `singleLine(500)`) and config's compiled `text` field (`z.string().min(1).max(maxLength)` → `singleLine(maxLength)`, `fields.ts`). `AttributeValue` also types lead qualification values, so they follow too. Enum values (slugs) and dates (`YYYY-MM-DD`) already passed.
 - **Why now:** 1.10a ships the first editor that writes attribute text (real estate's `neighborhood`). The editor's hand-written check follows (ADR-0020 U3), and the two-way property test proves the contract, config and client agree, with hostile input.
 - **No endpoint or shape change:** the registry keeps 31 entries. Fixtures still validate (`pnpm fixtures:validate`).
+
+## Revision 1.11 (owner, 2026-12-26; ADR-0021, decision 43)
+The calendar admin (1.11a, 1.11b) needs three additions and one clarification. Each is additive: the registry keeps **31** endpoints, and no member changes meaning.
+- **Holidays (D3, 1.11a).** `CalendarResponse.holidays`: `{ date: LocalDate, name }[]` (the name ≤ 48 characters, like config's), at most one per day of the range. The server resolves the vertical's holidays inside the requested range, recurring `MM-DD` entries included. **Rule:** a holiday closes the weekly hours, and an extra opening on a holiday opens that time.
+- **`excludeBookingId` (U3, 1.11a).** `AvailabilityQuery` gains an optional `excludeBookingId` (a UUID, so still a string in the query), so a reschedule can be offered the times next to the showing's own slot. **For 2.6:**
+  - the server checks that it names a booking of the session's tenant (the golden rule: the tenant comes from the session) and otherwise answers `NOT_FOUND`, the endpoint's declared error, so another tenant's booking looks the same as none (the mock does the same);
+  - a token issued for an overlapping time and used for a **create** still fails at insert with `SLOT_TAKEN` (the exclusion constraint decides, ADR-0003);
+  - reschedule's `UPDATE bookings SET during=… WHERE id=… AND version=…` gains `AND status = 'confirmed'`, and a cancelled row answers `STALE_VERSION` (C2.2).
+- **`availability.changed` (D4, 1.11b).** `REALTIME_EVENT_TYPES` gains `availability.changed`, with `id` the agent's ID. It's sent after an agent's hours are saved and after an exception is added or deleted. Clients refresh `["calendar"]` and `["availability"]`. An older client treats it as unknown and refetches everything (§13).
+- **`Resource.origin` means the origin of the agent's weekly hours (e).** Agents themselves are inherited read-only (C2.3); saving hours copies that agent's rules into the sandbox (`own`). No shape change.
 
 ## Alternatives considered
 | Option | Why not |

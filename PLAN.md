@@ -220,17 +220,17 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 3. The server verifies the HMAC and expiry, then runs `INSERT … ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *`.
    - `23P01` returns 409 `SLOT_TAKEN` with 3 nearest alternatives.
    - A replayed idempotency key returns the original booking.
-4. **Reschedule:** `UPDATE bookings SET during=$new, version=version+1 WHERE id=$id AND version=$v`. This is atomic against the constraint. **Cancel:** `status='cancelled'`.
+4. **Reschedule:** `UPDATE bookings SET during=$new, version=version+1 WHERE id=$id AND version=$v AND status='confirmed'`. This is atomic against the constraint; a cancelled row matches nothing and answers `STALE_VERSION` (`status` added 2026-12-26, owner, 1.11: without it a cancelled booking's time could move). **Cancel:** `status='cancelled'`.
 5. **Guest ownership:** `ref_code` plus the email on file.
 6. **Proof:** 50 concurrent inserts for one slot yield exactly 1 success, 49 `SLOT_TAKEN`, and 0 overlaps (step 2.7).
 
 ### C2.3 Guest sandboxes: zero-copy inheritance
 
-- **Seed tenant** (read-only, one per vertical) owns `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`, and seed leads and bookings.
-- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. Heavy rows (documents, chunks, catalog items, vectors) are never copied. The **only** clones are the seed tenant's few bookings (about 5–10 rows) and the seed leads those bookings link to, copied in the same transaction (see "Bookings and isolation").
-- **Inheritable reads** (documents, chunks, catalog_items, services, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`).
+- **Seed tenant** (read-only, one per vertical) owns `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`, `availability_exceptions`, and seed leads and bookings.
+- **Sandbox creation.** A sandbox tenant is created lazily on the guest's **first write**: `is_sandbox=true`, `parent_tenant_id=seed`, `expires_at=now()+24h`. Heavy rows (documents, chunks, catalog items, vectors) are never copied. The **only** clones are the seed tenant's few bookings (about 5–10 rows), the seed leads those bookings link to, and the seed's availability exceptions (a few rows; owner, 2026-12-26, decision 43), copied in the same transaction (see "Bookings and isolation").
+- **Inheritable reads** (documents, chunks, catalog_items, services, resources, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`). Agents (`resources`) are inherited read-only: never copied or hidden (corrected 2026-12-26 to match `docs/data-model.md`). Saving an agent's weekly hours copies that agent's rules and hides the originals; `Resource.origin` reports where the hours come from (ADR-0014 "Revision 1.11").
 - **Edit or delete of an inherited row.** Editing inserts a sandbox-owned copy plus a hide override for the original. Deleting adds only the hide override. Vectors are never cloned. An edited document re-embeds only its own chunks.
-- **Mutable guest data** (bookings, leads, conversations, messages, uploads, overrides) is stored under the sandbox only.
+- **Mutable guest data** (bookings, leads, availability exceptions, conversations, messages, uploads, overrides) is stored under the sandbox only.
 - **Bookings and isolation (owner decision, 2026-12-06).** Sandboxes are 100% isolated from each other.
   - A guest never sees another guest's bookings, not even as anonymous busy blocks.
   - The exclusion constraint is scoped per tenant, `(tenant_id, resource_id, during)`, so two visitors never contend for the same slot. Inside any one tenant (sandbox, seed, or a real client tenant), double-booking stays impossible by construction.
@@ -239,6 +239,8 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
     - **After it**, availability reads only the sandbox's own bookings (the clones plus the guest's), never seed plus sandbox, so seed busy time isn't counted twice.
     - Guests may only cancel or reschedule bookings in **their own** sandbox. The seed tenant's rows are never modified.
     - **Linked leads are cloned too** (owner decision, 2026-12-06). The seed leads referenced by the cloned bookings are copied into the sandbox in the same transaction, and each cloned booking's `lead_id` is remapped to its cloned lead. Every pre-seeded booking stays linked to a real CRM lead card, no FK crosses tenants, and the sandbox stays small. Documents, chunks, and catalog items remain zero-copy inherited.
+    - **Availability exceptions are cloned too** (owner decision, 2026-12-26, decision 43; ADR-0021 D2). They are dated rows like bookings: before the first write availability reads the seed's exceptions, after it only the sandbox's, re-anchored with the bookings. No origin badge; a delete deletes the guest's copy.
+    - **A first write aimed at a seed row's ID** (a seed booking, a seed exception) resolves to its clone in the same transaction (2.10).
 - **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
 - **Guest upload caps:** 20 KB of text per document and 3 documents per sandbox.
 
@@ -910,9 +912,15 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Findings that changed code:** the save toast covering the editor's Save; the delete toast jumping 204 px as the sheet closed; two RTL-only layout shifts (the counter, the hint line); phone rows starting a wrapped line with "·"; focus after "Remove hidden characters" falling back to the sheet; the error summary's links too small to tap at 390; the landing growing past the 0.5 KiB bar (the toast area moved out of `shell/hooks.ts`); probe 15 (removal also taking tabs) slipping past the tests.
     - **Verify:** `pnpm verify --force` 21/21 (ui 329, was 322, incl. 268 Chromium, was 261; platform 498, was 454; contracts 757, config 276, core 52, real estate 20, agency 3); `check:bundle` 21/21 (new: knowledge off the first load; initial JS 120.90 KiB, landing JS 149.36 KiB, CSS 20.10 KiB, the workspace chunk 27.67 KiB, the knowledge page +12.07 KiB and the document editor +17.26 KiB lazy, the catalog page 40.29 KiB, the listing editor 12.59 KiB, the pipeline page 60.92 KiB, Worker unchanged); `white-label:validate` real estate and agency, `fixtures:validate` valid; route tree unchanged; 29 negative probes caught; the gate checker: 208 state loads (42 states), 295 live checks, the self-audit (66 screenshots), 0 failures, 0 external requests; after a reboot, the gate re-served and smoke-checked on 2026-12-26. See `PROGRESS.md` (1.10b row).
 
-- [ ] **1.11 Calendar admin**
-  - **Includes:** week view (desktop) and agenda list (mobile), weekly-hours rules editor, exceptions, booking detail.
-  - **Done when:** all states are in the gallery.
+- **1.11 Calendar admin** (owner split, 2026-12-26; ADR-0021 D1): week view (desktop) and agenda list (mobile), weekly-hours rules editor, exceptions, booking detail. Done when all states are in the gallery. Plan approved 2026-12-26 (decision 43: D1–D10, the gaps (c), (e), (g)–(k), U1–U5 and U7, notes 1–6; U6 was never an upgrade, see ADR-0021 §27).
+- [ ] **1.11a The calendar** (gate `127.0.0.1:4525`)
+  - **Includes:** `/app/calendar` with the week view (office time, the locale's first day and hour cycle, hours cropped to the opening range (U2), 72 px per hour or 132 px on coarse pointers, the agent Select with "All agents" packing and "+N", closed hours, lunch, time off, extra hours and holidays drawn distinctly, exceptions under day headings as plain text, the clock-change note, the current-time line, week navigation, a stable height while a week loads) and the agenda at every width (U1); the booking sheet at `?booking=<id>` (the viewer's own time on a second line, View client / View property, past and cancelled read only); cancel by hold-to-confirm and a delayed send with Undo through `DelayedDeletes` (D5; `STALE_VERSION` with "Open showing"); reschedule with a 7-day strip, one day of slots and a confirm step (D6, U3); cancelled showings hidden (D10); live arrivals, moves and cancels (1.9b's rules), `?live=calendar` (U5) and the booking opener (U7); the toast attributes (U4); holidays in `CalendarResponse` (D3) and `excludeBookingId` (U3) with the mock fixes (c), (g), (h) (ADR-0014 and ADR-0015 "Revision 1.11"); booking events refreshing `["calendar"]`; the lazy `virtual:orvix-calendar`; the new `core/time.ts` helpers; the 22nd `check:bundle` check; the `startMocks` comment carried from 1.10b; `/__preview/calendar/<state>` (about 39).
+  - **Verify:** `pnpm verify --force`, `pnpm check:bundle` (22/22), `pnpm white-label:validate real-estate`, `pnpm white-label:validate agency`, `pnpm fixtures:validate`, the route tree unchanged, the negative probes restored byte for byte, the Playwright + axe checker (every state at 390 and 1440, spot checks at 768 and 1920, light and dark, RTL, reduced motion, the stricter 44 px tap check at 390 and at 768 with touch, a state page beside the live page at 1440, the live page in three viewer zones, CLS on a week change with 400 ms of added latency), the mandatory self-audit, a full re-run after the last code edit, and the owner's sign-off on `127.0.0.1:4525`. Gate evidence (scripts, logs, README, sha256 manifest, `serve.sh`) in `~/orvix-archive/gates/step-1-11/1.11a/`, outside the repo.
+  - **Done when:** the owner signs off the gate. If 1.11a proves too big for one clean gate, pause and pitch a further split.
+- [ ] **1.11b Hours and exceptions** (gate `127.0.0.1:4526`; starts after the 1.11a push and green CI, in a fresh session)
+  - **Includes:** the hours editor at `?hours=<agentKey>` (an Open switch per day, up to 4 ranges, "Copy to other days…", sorted on Save, messages from `dayHoursProblems`, "Save as my copy" with the inherited notice, the "From demo" chip, the unsaved-changes guard, "changed since you opened them"); the exception sheet at `?exception=new|<id>` (Time off / Extra hours, GOV.UK date fields in the locale's order, the USWDS-style 15-minute time picker, All day, the 80-character note, the warning with links over booked showings (D7), hold-to-confirm and the delayed delete with Undo); exceptions as buttons (note 1); `availability.changed` (D4); the mock's `exceptions.delete` calling `touch()`; hand-written checks mirroring the contracts exactly in a two-way fast-check test, with the stricter UI rules tested on their own (note 3); `/__preview/calendar/<state>` (about 27 more).
+  - **Verify:** as 1.11a, on `127.0.0.1:4526`, with the gate evidence in `~/orvix-archive/gates/step-1-11/1.11b/`.
+  - **Done when:** the owner signs off the gate.
 
 - [ ] **1.12 Insights**
   - **Includes:** p50/p95 latency, TTFT, tokens per conversation, provider mix, tool success, eval pass-rate trend; empty and loading states.
@@ -985,6 +993,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.6 Booking service**
   - **Goal:** create (idempotent), reschedule (optimistic `version`), cancel, mapping `23P01` to `SLOT_TAKEN` plus 3 alternatives, and ref-code plus email ownership.
+  - **Recorded in 1.11 (owner, 2026-12-26; ADR-0014 "Revision 1.11", ADR-0021):** reschedule's `UPDATE` adds `AND status = 'confirmed'` and a cancelled row answers `STALE_VERSION`; reschedule changes only `during` (a token for another agent or service is `SLOT_TOKEN_INVALID`); `excludeBookingId` must name a booking of the session's tenant (else `NOT_FOUND`), and a token for an overlapping time used for a create still fails at insert with `SLOT_TAKEN`; past showings can't be cancelled or moved; blackouts are checked again at booking (2.4's engine: starts on the step grid, extra openings merged with the weekly hours, holidays closing the weekly hours but not extra openings).
   - **Verify:** `pnpm test:db`
   - **Done when:** all paths are tested.
 
@@ -1020,6 +1029,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **2.10 Sandboxes**
   - **Goal:** lazy creation on first write, reset endpoint, purge cron (`scheduled` handler), and the cap with eviction.
   - **Decided (2026-12-06):** full isolation. Seed bookings, and the seed leads they link to, are cloned into the sandbox on first write, with `lead_id` remapped to the cloned leads (C2.3, Part E question 1).
+  - **Added 2026-12-26 (owner, decision 43; ADR-0021 D2):** the seed's availability exceptions are cloned in the same transaction and re-anchored with the bookings; a first write aimed at a seed row's ID (a booking or an exception) resolves to its clone.
   - **Tests:**
     - Every cloned booking's `lead_id` points at a lead in the same sandbox, with no cross-tenant references.
     - Two sandboxes can book the same resource and slot.
@@ -1028,7 +1038,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - A guest can reschedule or cancel a cloned seed booking, and the seed tenant's rows stay unchanged.
     - Reset removes the clones, and the next write clones fresh copies.
   - **Verify:** `pnpm test:db` plus an e2e "reset" journey.
-  - **Done when:** reset restores the pristine demo, and nothing is copied except the seed bookings and their linked leads (no documents, chunks, catalog items, or vectors).
+  - **Done when:** reset restores the pristine demo, and nothing is copied except the seed bookings, their linked leads and the seed's availability exceptions (no documents, chunks, catalog items, or vectors).
 
 - [ ] **2.11 API routes**
   - **Goal:** Hono routes for pipeline, catalog, knowledge (text CRUD), calendar, and bookings, validated by the contracts and exported as `hono/client` types.

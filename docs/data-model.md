@@ -30,12 +30,14 @@ ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
 | Operation | Statement | Conflict behaviour |
 |---|---|---|
 | Create | `INSERT … ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *` | `23P01` → 409 `SLOT_TAKEN` + 3 nearest alternatives; an empty RETURNING (idempotent replay) → fetch and return the original |
-| Reschedule | `UPDATE bookings SET during=$new, version=version+1 WHERE id=$id AND tenant_id=$t AND version=$v` | `23P01` → `SLOT_TAKEN`; 0 rows → `STALE_VERSION` |
+| Reschedule | `UPDATE bookings SET during=$new, version=version+1 WHERE id=$id AND tenant_id=$t AND version=$v AND status='confirmed'` | `23P01` → `SLOT_TAKEN`; 0 rows (stale or cancelled) → `STALE_VERSION` (`status` added in 1.11, owner: without it a cancelled booking's time could move) |
 | Cancel | `UPDATE … SET status='cancelled'` | The freed range is bookable immediately (partial constraint) |
 
 Notes:
 - **Range bounds:** `[start, end)` (half-open), so back-to-back slots don't conflict. Buffers are added to `during` when the slot is generated (from `services.buffer_min`).
 - **Slot tokens** (`packages/core`) are an HMAC-SHA256 with the server secret over `{tenantId, resourceId, serviceId, startISO, endISO, exp}`. Verification happens before any SQL.
+- **Availability for a reschedule (1.11, ADR-0014 "Revision 1.11"):** `GET /api/availability` may name `excludeBookingId`, so the showing's own range doesn't block the times next to it. The server checks the booking belongs to the session's tenant (else `NOT_FOUND`). A token for an overlapping time used for a create still fails at insert with `SLOT_TAKEN`.
+- **Time off doesn't cancel (1.11, ADR-0021 D7):** a blackout stops new slots in its range; bookings already there stay confirmed until someone cancels or moves them.
 - **Proof test (step 2.7):** 50 concurrent creates for one slot must give exactly 1 success, 49 `SLOT_TAKEN`, and zero overlapping confirmed rows (checked with a self-join `&&` query).
 
 ## Catalog items
@@ -61,6 +63,8 @@ Notes:
 ## Sandboxes: zero-copy inheritance
 
 **Inheritable entities:** `documents`, `chunks`, `catalog_items`, `services`, `resources`, `availability_rules`.
+- **Agents (`resources`) are inherited read-only** (1.11): a sandbox reads the seed tenant's agents and never copies or hides one (`tenant_overrides` has no `resource` entity). PLAN C2.3 lists them too.
+- **Weekly hours (`availability_rules`) are copy-on-write per agent** (1.11, ADR-0021): saving an agent's hours inserts sandbox-owned rules for that agent and a hide override for each of the seed's rules for that agent. The contract's `Resource.origin` reports where that agent's hours come from (`own` after a save).
 
 Read rule (implemented once in `packages/db`):
 
@@ -79,7 +83,7 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 
 **To decide in 2.3/2.10 (recorded in 1.10, ADR-0020):** after a copy-on-write edit the copy is a new row, so it can have a new ID, while existing bookings (`catalog_item_id`), leads (intent text), conversation citations and chat memory still point at the hidden original. Decide how those references resolve (follow the copy, keep the original's snapshot, or give the copy the original's ID under a tenant-scoped key). `tenant_overrides` holds no link from the original to its copy (why 1.10 declined a "Restore demo version" action; "Reset demo" covers it).
 
-**Mutable data stored per sandbox:** bookings, leads, conversations, messages, `agent_events`, uploads, overrides.
+**Mutable data stored per sandbox:** bookings, leads, availability exceptions, conversations, messages, `agent_events`, uploads, overrides.
 
 **Lifecycle:**
 - **Lazy create** happens on the guest's first write. Read-only browsing creates nothing.
@@ -93,7 +97,9 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
   - Before the first write, availability reads the seed bookings. After it, availability reads only the sandbox's bookings.
   - The seed rows themselves are never modified.
   - **Linked leads are cloned too** (owner decision, 2026-12-06). The seed leads those bookings reference are copied in the same transaction, and the clones' `lead_id` is remapped to them. No FK crosses tenants, and every seeded booking keeps a real CRM lead card. See ADR-0003.
-- Seed bookings and their linked leads are the **only** sandbox clones. Documents, chunks, catalog items, and vectors stay zero-copy.
+- **Availability exceptions are cloned too** (owner, 2026-12-26, decision 43; ADR-0021 D2). The seed tenant's exceptions are copied in the same transaction as the bookings. Like bookings, they are dated rows: before the first write availability reads the seed's exceptions, after it only the sandbox's own, and they are re-anchored with the bookings (above). They carry no origin badge; deleting one deletes the guest's copy, and a reset restores the seed's.
+- **For 2.10:** a sandbox's first write that targets a seed row's ID (cancelling or moving a seed booking, deleting a seed exception) resolves that ID to its clone in the same transaction.
+- Seed bookings, their linked leads and the seed's availability exceptions are the **only** sandbox clones. Documents, chunks, catalog items, and vectors stay zero-copy.
 
 ## Telemetry tables
 

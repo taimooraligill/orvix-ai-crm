@@ -1,6 +1,6 @@
 # ADR-0011: Realtime through a broadcast-only `TenantHub` DO with hibernatable WebSockets
 
-- **Status:** Accepted (verified in step 0.10, 2026-12-08). **Revised 2026-12-09 for step 1.9** (owner: the browser client is built in 1.9b against MSW and stays off in production until 2.13; see "Client (1.9b)"). **Client verified in 1.9b (2026-12-10)** against MSW; owner sign-off on the `127.0.0.1:4522` gate (ADR-0019 "Gate (1.9b)")
+- **Status:** Accepted (verified in step 0.10, 2026-12-08). **Revised 2026-12-09 for step 1.9** (owner: the browser client is built in 1.9b against MSW and stays off in production until 2.13; see "Client (1.9b)"). **Client verified in 1.9b (2026-12-10)** against MSW; owner sign-off on the `127.0.0.1:4522` gate (ADR-0019 "Gate (1.9b)"). **Revised 2026-12-26 for 1.11** (owner, decision 43): a calendar query key and the `availability.changed` event; see "Revision 1.11"
 - **Date:** 2026-12-08
 - **Plan step:** 0.10 (spike, owner-approved U1, U2, U4, R1), 1.9b (the browser client, against MSW), 2.13 (build), 3.7 (lead broadcast)
 
@@ -43,6 +43,10 @@
 - **Gated by a build constant, `__ORVIX_REALTIME__`:** on in dev and `ORVIX_PREVIEW=1` builds (MSW's `ws.link()` answers), off in production until 2.13 adds the route, so a Phase 2 deploy can't retry a missing route forever. 2.13 flips it with the route and adds the reconnect test listed under Consequences.
 
 - **Built in 1.9b (2026-12-10; ADR-0019 "Implementation (1.9b)"):** `RealtimeSocket` (a missing `pong` by the next 30 s beat drops the connection; full jitter in `[0, min(30 s, 1 s × 2^attempt))`, reset by an open; `online` retries at once) and `RealtimeProcessor` (thin events in 120 ms batches; a changed lead is fetched once and written into every cached list, then only the affected keys refetch; lead queries are left alone while one of the board's own moves is pending, which refetches when it settles). Frames that aren't events (not JSON, no `type`) are ignored; a known type without an `id` counts as unknown. `check:bundle` fails if production names `/api/realtime` or constructs a `WebSocket`.
+
+## Revision 1.11 (owner, 2026-12-26; ADR-0021 D4, ADR-0014 "Revision 1.11")
+- **Booking events also refresh the calendar (1.11a):** `booking.created`, `.updated` and `.cancelled` invalidate `["calendar"]` beside the keys they already invalidate.
+- **`availability.changed` (1.11b):** a new event type with the agent's ID, published after an agent's hours are saved and after an exception is added or deleted. It invalidates `["calendar"]` and `["availability"]` and never toasts. Older clients see an unknown type and refetch everything, as Decision 3 and the contract require. The hub stays broadcast-only; 2.13 publishes it from the hours and exception routes.
 
 ## Alternatives considered
 | Option | Why not |
