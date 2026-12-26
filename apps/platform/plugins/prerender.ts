@@ -178,6 +178,12 @@ export function orvixPrerender({
         workspaceModules: string[];
         /** The lazy catalog spec module (U1): its file and rendered bytes. */
         catalogSpec: { file: string; bytes: number } | null;
+        /** What the knowledge page adds to the workspace (1.10b; ADR-0020 U9, A14). */
+        knowledge: string[];
+        /** What the document editor adds on intent, on top of the knowledge page. */
+        knowledgeEditor: string[];
+        /** Repo-relative modules with code in the knowledge page's and editor's chunks. */
+        knowledgeModules: string[];
       }
     | undefined;
   return {
@@ -262,6 +268,19 @@ export function orvixPrerender({
       const catalogEditor = closure(listingEditor).filter(
         (file) => !workspace.includes(file) && !catalog.includes(file),
       );
+      // The knowledge page and its document editor (1.10b; ADR-0020 U9, A14): lazy, on top of the
+      // workspace.
+      const knowledgeRoute = facade(/\/src\/client\/routes\/app\/knowledge\.tsx\?/);
+      const documentEditor = facade(/\/src\/client\/knowledge\/editor\.tsx$/);
+      if (knowledgeRoute.length === 0 || documentEditor.length === 0) {
+        this.error(
+          "orvix:prerender: the knowledge page's or the document editor's chunk wasn't found",
+        );
+      }
+      const knowledge = closure(knowledgeRoute).filter((file) => !workspace.includes(file));
+      const knowledgeEditor = closure(documentEditor).filter(
+        (file) => !workspace.includes(file) && !knowledge.includes(file),
+      );
       let catalogSpec: { file: string; bytes: number } | null = null;
       for (const chunk of chunks) {
         const info = chunk.modules["\0virtual:orvix-catalog"];
@@ -286,6 +305,9 @@ export function orvixPrerender({
         catalogModules: [...new Set(modulesOf([...catalog, ...catalogEditor]))].sort(),
         workspaceModules: [...new Set(modulesOf(workspace))].sort(),
         catalogSpec,
+        knowledge,
+        knowledgeEditor,
+        knowledgeModules: [...new Set(modulesOf([...knowledge, ...knowledgeEditor]))].sort(),
       };
     },
     async closeBundle() {

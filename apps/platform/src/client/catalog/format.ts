@@ -150,11 +150,5 @@ export function dateText(locale: string, iso: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(Date.parse(iso));
 }
 
-/** A listing's title for a toast: quoted, cut at about 40 characters on a word, so toasts stay short. */
-export function toastTitle(title: string, max = 40): string {
-  const chars = Array.from(title);
-  if (chars.length <= max) return `“${title}”`;
-  const cut = chars.slice(0, max).join("");
-  const space = cut.lastIndexOf(" ");
-  return `“${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…”`;
-}
+/** A title quoted in a toast, cut at about 40 characters on a word (shared since 1.10b). */
+export { toastTitle } from "../shell/text-rules";

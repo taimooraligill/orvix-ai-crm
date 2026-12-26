@@ -1,4 +1,5 @@
 import type { CatalogItemCreateRequest } from "@orvix-ai-crm/contracts";
+import { codePoints, type TextIssue, textIssue } from "../shell/text-rules";
 import type { PriceInterval } from "./search";
 import { minorPerUnit } from "./search";
 import type { CatalogFieldSpec, CatalogSpec } from "./spec";
@@ -11,33 +12,13 @@ import type { CatalogFieldSpec, CatalogSpec } from "./spec";
  * spec (labels, limits, units), never from Zod's text.
  */
 
-// ── The contracts' text rules (`singleLine`, `multiLine` in `@orvix-ai-crm/contracts`) ──
+// ── The contracts' text rules (`singleLine`, `multiLine`): shared with the knowledge base ──
+// (1.10b, ADR-0020 A3), so they live in `shell/text-rules.ts`; re-exported for the catalog's code.
 
-const CONTROL = /\p{Cc}/u;
-const CONTROL_EXCEPT_LINE_BREAKS = /[^\P{Cc}\t\n\r]/u;
-const BIDI_CONTROL = /[‪-‮⁦-⁩]/u;
-const HAS_VISIBLE = /\S/u;
+export { codePoints, type TextIssue, textIssue };
+
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-export type TextIssue = "blank" | "long" | "control" | "bidi";
-
-/** Code points, as Zod's `.max()` counts them. */
-export const codePoints = (text: string): number => Array.from(text).length;
-
-/** `singleLine(max)` (or `multiLine(max)` with `multiline`): the first rule it breaks. */
-export function textIssue(
-  value: string,
-  max: number,
-  { multiline = false }: { multiline?: boolean } = {},
-): TextIssue | undefined {
-  if (value.length === 0) return "blank";
-  if (codePoints(value) > max) return "long";
-  if (!HAS_VISIBLE.test(value)) return "blank";
-  if ((multiline ? CONTROL_EXCEPT_LINE_BREAKS : CONTROL).test(value)) return "control";
-  if (BIDI_CONTROL.test(value)) return "bidi";
-  return undefined;
-}
 
 /** `z.iso.date()`: a real calendar date as `YYYY-MM-DD`. */
 export function isIsoDate(value: string): boolean {

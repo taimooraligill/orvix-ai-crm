@@ -6,6 +6,8 @@ import { imageCacheHandlers } from "./image-cache";
 import {
   CHAT_SCENARIOS,
   type ChatScenario,
+  DOCS_SCENARIOS,
+  type DocsScenario,
   LIVE_SCENARIOS,
   type LiveScenario,
   MockStore,
@@ -20,7 +22,8 @@ import {
  * `?mock=<endpoint>:<CODE>` on the first page load forces a declared problem (for example
  * `?mock=session.me:INTERNAL`), so error states can be reviewed; `?chat=<scenario>` turns on a
  * one-off chat situation (`store.ts`, 1.8b: `slow`, `error`, `slot-taken` …); `?live=demo` or
- * `?live=reconnect` plays a realtime scenario (1.9b). Unsplash covers come from the
+ * `?live=reconnect` plays a realtime scenario (1.9b); `?docs=indexing` keeps a saved document
+ * "Indexing…" for a few seconds (1.10b). Unsplash covers come from the
  * review build's local cache when it has one (`image-cache.ts`, ADR-0018 D6).
  */
 export async function startMocks(): Promise<void> {
@@ -42,6 +45,10 @@ export async function startMocks(): Promise<void> {
   const live = new URLSearchParams(location.search).get("live");
   if (live && (LIVE_SCENARIOS as readonly string[]).includes(live)) {
     store.live = live as LiveScenario;
+  }
+  const docs = new URLSearchParams(location.search).get("docs");
+  if (docs && (DOCS_SCENARIOS as readonly string[]).includes(docs)) {
+    store.docs = docs as DocsScenario;
   }
   const worker = setupWorker(...createHandlers(store, { delayMs: 30 }), ...imageCacheHandlers);
   await worker.start({

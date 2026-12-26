@@ -32,7 +32,9 @@
  * both chunks' sizes are reported. 1.10a (ADR-0020 U9): the catalog page and its listing editor are
  * lazy chunks holding the lazy catalog spec module, and no catalog code (bar the route tree's
  * search-param parser) reaches the landing's or the workspace's first load; sizes are reported.
- * 1.15 adds Lighthouse.
+ * 1.10b (ADR-0020 U9, A14): the knowledge page and its document editor are lazy chunks, and no
+ * knowledge code (bar the route tree's `?doc=` parser), the upload capsule or the text rules shared
+ * with the catalog reach either first load; sizes are reported. 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -537,6 +539,18 @@ const CATALOG_ONLY = [
   /virtual:orvix-catalog$/,
 ];
 
+/**
+ * Knowledge code that must load with the knowledge page only (1.10b; ADR-0020 U9, A14): the
+ * knowledge modules (but the `?doc=` parser the route tree keeps), the upload capsule, and the text
+ * rules the catalog and the knowledge base share (moved out of `catalog/` in 1.10b, so the catalog
+ * check no longer covers them).
+ */
+const KNOWLEDGE_ONLY = [
+  /^apps\/platform\/src\/client\/knowledge\/(?!search\.ts$)/,
+  /^apps\/platform\/src\/client\/shell\/text-rules\.ts$/,
+  /^packages\/ui\/src\/components\/upload-capsule\.tsx$/,
+];
+
 function landingReport() {
   const reportPath = path.join(appDir, "dist", "prerender.json");
   if (!existsSync(reportPath)) fail("dist/prerender.json is missing: the prerender didn't run");
@@ -558,6 +572,9 @@ function landingReport() {
       catalogModules?: string[];
       workspaceModules?: string[];
       catalogSpec?: { file: string; bytes: number } | null;
+      knowledge?: string[];
+      knowledgeEditor?: string[];
+      knowledgeModules?: string[];
     };
   };
   if (!report.chunks) fail("dist/prerender.json has no landing chunk list");
@@ -597,6 +614,17 @@ function landingReport() {
   );
   const specInCatalog =
     catalogSpec != null && [...catalog, ...catalogEditor].includes(catalogSpec.file);
+  // 1.10b (ADR-0020 U9, A14): the knowledge base stays lazy too, the shared text rules included.
+  const { knowledge, knowledgeEditor, knowledgeModules } = report.chunks;
+  if (!knowledge || !knowledgeEditor || !knowledgeModules) {
+    fail("dist/prerender.json has no knowledge chunk lists (1.10b prerender)");
+  }
+  const knowledgeInFirstLoad = [...new Set([...modules, ...workspaceModules])].filter((m) =>
+    KNOWLEDGE_ONLY.some((p) => p.test(m)),
+  );
+  const rulesLazy = [...catalogModules, ...knowledgeModules].some((m) =>
+    /^apps\/platform\/src\/client\/shell\/text-rules\.ts$/.test(m),
+  );
   const html = readFileSync(path.join(clientDir, "index.html"), "utf8");
   const root = /<div id="root">([\s\S]*)<\/div>\s*<\/body>/.exec(html)?.[1] ?? "";
   const h1 = (root.match(/<h1\b/g) ?? []).length;
@@ -665,6 +693,12 @@ function landingReport() {
     catalogInFirstLoad,
     catalogSpec: catalogSpec ?? null,
     specInCatalog,
+    knowledgeFiles: knowledge,
+    knowledgeGzip: gzipOf(knowledge),
+    knowledgeEditorFiles: knowledgeEditor,
+    knowledgeEditorGzip: gzipOf(knowledgeEditor),
+    knowledgeInFirstLoad,
+    rulesLazy,
     landingModules: modules.length,
     htmlGzip: gzipSync(html).length,
     h1,
@@ -834,6 +868,21 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "knowledge off the first load (U9)",
+    value: landing.knowledgeInFirstLoad.length
+      ? landing.knowledgeInFirstLoad.slice(0, 3).join(", ")
+      : !landing.rulesLazy
+        ? "shared text rules not in the lazy chunks"
+        : `${landing.knowledgeFiles.length + landing.knowledgeEditorFiles.length} lazy file(s)`,
+    limit: "lazy only",
+    ok:
+      landing.knowledgeInFirstLoad.length === 0 &&
+      landing.rulesLazy &&
+      landing.knowledgeFiles.length > 0 &&
+      landing.knowledgeEditorFiles.length > 0,
+    kind: "own",
+  },
+  {
     name: "no chat composer on / (D4)",
     value: `${landing.composers}`,
     limit: "0 until 3.6",
@@ -928,6 +977,9 @@ console.log(
 );
 console.log(
   `  catalog (lazy, U9): the page adds ${landing.catalogFiles.length} file(s), gzip ${kib(landing.catalogGzip)} to the workspace; the listing editor adds ${landing.catalogEditorFiles.length} file(s), gzip ${kib(landing.catalogEditorGzip)} on intent; the catalog spec module (U1) ${landing.catalogSpec ? `${landing.catalogSpec.bytes} B raw in ${landing.catalogSpec.file}` : "not found"}`,
+);
+console.log(
+  `  knowledge (lazy, U9): the page adds ${landing.knowledgeFiles.length} file(s), gzip ${kib(landing.knowledgeGzip)} to the workspace; the document editor adds ${landing.knowledgeEditorFiles.length} file(s), gzip ${kib(landing.knowledgeEditorGzip)} on intent`,
 );
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {

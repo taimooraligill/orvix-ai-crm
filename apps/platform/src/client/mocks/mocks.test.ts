@@ -559,7 +559,7 @@ describe("catalog, pipeline and knowledge", () => {
     expect(next.slice(booked.length).every((s) => s === null)).toBe(true);
   });
 
-  it("caps guest uploads at 3 and keeps inherited documents", async () => {
+  it("caps guest uploads at 3, and deleting an inherited document hides it (C2.3; flipped in 1.10b)", async () => {
     for (let i = 0; i < 3; i++) {
       const res = await call("documents.create", {
         path: "/api/documents",
@@ -574,9 +574,19 @@ describe("catalog, pipeline and knowledge", () => {
       }),
       "UPLOAD_LIMIT_REACHED",
     );
+    // ADR-0015 "Revision 1.10": an inherited document is hidden for this sandbox, as
+    // `catalog.delete` already does (it was `FORBIDDEN` until 1.10b).
+    const inherited = first(store.documents);
+    expect(inherited.origin).toBe("inherited");
+    const res = await call("documents.delete", { path: `/api/documents/${inherited.id}` });
+    expect(res.status).toBe(204);
+    const list = (await (await call("documents.list", { path: "/api/documents" })).json()) as {
+      items: { id: string }[];
+    };
+    expect(list.items.some((d) => d.id === inherited.id)).toBe(false);
     await expectProblem(
-      await call("documents.delete", { path: `/api/documents/${first(store.documents).id}` }),
-      "FORBIDDEN",
+      await call("documents.delete", { path: `/api/documents/${inherited.id}` }),
+      "NOT_FOUND",
     );
   });
 });

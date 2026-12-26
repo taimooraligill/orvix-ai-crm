@@ -313,6 +313,8 @@ export default function ListingEditor(props: ListingEditorProps) {
           true
         }
         data-slot="listing-editor"
+        // A delete closes the sheet: toasts stop avoiding it at once (the toast area, 1.10b).
+        data-closing={deleting ? "" : undefined}
         data-item-id={id}
         style={keyboard ? { bottom: keyboard.inset, maxHeight: keyboard.height } : undefined}
         className={

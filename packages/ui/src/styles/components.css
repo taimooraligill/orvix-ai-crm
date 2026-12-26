@@ -787,6 +787,31 @@
   }
 }
 
+/* Upload capsule (1.10b; ADR-0020 U6, A10): a label fades in, and fades out before the next one
+   mounts (the owner's rule: the idle label and "Uploaded" never share the capsule); the busy chip
+   snaps in. Reduced motion clamps both to a swap. */
+@layer components {
+  .upload-label {
+    animation: orvix-upload-in var(--d1) var(--ease-standard) both;
+  }
+  .upload-label[data-leaving] {
+    animation: orvix-upload-out var(--d1) var(--ease-standard) forwards;
+  }
+  .upload-chip {
+    animation: orvix-pop var(--d2) var(--ease-spring) both;
+  }
+}
+@keyframes orvix-upload-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes orvix-upload-out {
+  to {
+    opacity: 0;
+  }
+}
+
 /* Stepper (1.10a; ADR-0020 U8): the value's frame clips the rolling text and carries the ring. */
 @layer components {
   .stepper-frame {

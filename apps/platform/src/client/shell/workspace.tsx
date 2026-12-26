@@ -28,13 +28,7 @@ import { RealtimeClient } from "../realtime/client";
 import type { OrvixBrand } from "./brand-types";
 import { agencyBrand, brandByKey } from "./brands";
 import { WorkspaceUnavailable } from "./errors";
-import {
-  MEDIA,
-  useInstantFirstPaint,
-  useMediaQuery,
-  useRailCollapsed,
-  useToastArea,
-} from "./hooks";
+import { MEDIA, useInstantFirstPaint, useMediaQuery, useRailCollapsed } from "./hooks";
 import { MobileDock, MobileTopBar } from "./mobile";
 import {
   AppearanceBody,
@@ -48,6 +42,7 @@ import {
 import { WorkspaceRail } from "./rail";
 import type { PanelId, WorkspaceSearch } from "./search";
 import { matchShortcut, type ShortcutPlatform, shortcutPlatform } from "./shortcuts";
+import { useToastArea } from "./toast-area";
 
 /**
  * The workspace shell (design-system §11, ADR-0017): the session's vertical brand as a nested

@@ -79,23 +79,6 @@ export function CatalogPreview() {
   );
 }
 
-export function KnowledgePreview() {
-  return (
-    <div className="card divide-y divide-border p-0">
-      {range(8).map((n) => (
-        <div key={n} className="flex items-center gap-4 px-4 py-3.5">
-          <Skeleton className="size-9 shrink-0 rounded-control" />
-          <div className="grid flex-1 gap-2">
-            <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="h-3 w-2/3" />
-          </div>
-          <Skeleton className="hidden h-6 w-20 rounded-capsule sm:block" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function CalendarPreview() {
   return (
     <>

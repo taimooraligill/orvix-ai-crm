@@ -229,6 +229,11 @@ export {
 } from "./components/toast";
 export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./components/tooltip";
 export {
+  UploadCapsule,
+  type UploadCapsuleProps,
+  type UploadPhase,
+} from "./components/upload-capsule";
+export {
   FALLBACK_REFERENCE,
   type FallbackOverrides,
   FONT_LICENSES,

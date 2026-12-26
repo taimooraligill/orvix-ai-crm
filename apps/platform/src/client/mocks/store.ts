@@ -72,6 +72,19 @@ export type ChatScenario = (typeof CHAT_SCENARIOS)[number];
 export const LIVE_SCENARIOS = ["demo", "reconnect"] as const;
 export type LiveScenario = (typeof LIVE_SCENARIOS)[number];
 
+/**
+ * `?docs=<scenario>` (dev and preview builds, 1.10b; ADR-0020 A12, ADR-0015 "Revision 1.10"):
+ * `indexing` keeps a created or saved document "Indexing…" (`pending`, no chunks) for
+ * `INDEXING_MS`, then makes it `ready` and sends `document.changed`, so the change is seen live.
+ * `elsewhere` stands in for another tab: `ELSEWHERE_MS` after a document is first opened, it saves
+ * a change to that document's text and sends `document.changed` (once per session), so the
+ * editor's "This document changed since you opened it" can be checked live.
+ */
+export const DOCS_SCENARIOS = ["indexing", "elsewhere"] as const;
+export type DocsScenario = (typeof DOCS_SCENARIOS)[number];
+export const INDEXING_MS = 3_000;
+export const ELSEWHERE_MS = 4_000;
+
 /** The `?live=demo` arrival: a synthetic person on reserved example domains (RFC 2606). */
 export const DEMO_ARRIVAL = {
   name: "Avery Lindqvist",
@@ -113,6 +126,9 @@ export class MockStore {
   scenario: ChatScenario | null = null;
   /** The active `?live=` scenario (1.9b), and whether a connection has started it. */
   live: LiveScenario | null = null;
+  /** The active `?docs=` scenario (1.10b), and whether `elsewhere` has started. */
+  docs: DocsScenario | null = null;
+  docsStarted = false;
   liveStarted = false;
   /** Realtime connections are refused until this wall-clock instant (`?live=reconnect`). */
   realtimeDownUntil = 0;
@@ -262,6 +278,8 @@ export class MockStore {
     this.scenario = null;
     this.scenarioUsed.clear();
     this.live = null;
+    this.docs = null;
+    this.docsStarted = false;
     this.liveStarted = false;
     this.realtimeDownUntil = 0;
   }

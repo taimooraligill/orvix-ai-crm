@@ -13,6 +13,9 @@ import { useSyncExternalStore } from "react";
  * - Sent: the lists refetch first, then the ID is released, so the row never flashes back.
  * - Failed: the row comes back and an error toast offers Retry, which starts the same delete again.
  *   `NOT_FOUND` isn't a failure: the row is already gone, so the delete counts as done.
+ * - `sendNow` (1.10b, ADR-0020 A9): a create that needs the slot a pending delete frees sends the
+ *   waiting ones it selects at once (closing their toasts) and waits for every selected one in
+ *   flight, learning how many failed.
  */
 
 export const UNDO_DELETE_MS = 10_000;
@@ -47,6 +50,8 @@ interface Entry {
   toasts: DeleteToasts;
   toastId: string;
   state: "waiting" | "sending";
+  /** While sending: resolves `true` when done (or `NOT_FOUND`), `false` when it failed. */
+  run?: Promise<boolean>;
 }
 
 export class DelayedDeletes {
@@ -123,6 +128,11 @@ export class DelayedDeletes {
     const entry = this.entries.get(id);
     if (entry?.state !== "waiting") return;
     entry.state = "sending";
+    entry.run = this.send(id, entry, keepalive);
+    await entry.run;
+  }
+
+  private async send(id: string, entry: Entry, keepalive: boolean): Promise<boolean> {
     const { request, toasts } = entry;
     try {
       await request.send({ keepalive }).catch((error: unknown) => {
@@ -132,6 +142,7 @@ export class DelayedDeletes {
       await request.settle().catch(() => undefined);
       this.entries.delete(id);
       this.show(id);
+      return true;
     } catch {
       this.entries.delete(id);
       this.show(id);
@@ -143,7 +154,26 @@ export class DelayedDeletes {
         timeout: UNDO_DELETE_MS,
         actionProps: { children: "Retry", onClick: () => this.start(request, toasts) },
       });
+      return false;
     }
+  }
+
+  /**
+   * Sends the waiting deletes `select` picks now (closing their toasts) and waits for every picked
+   * delete in flight (ADR-0020 A9). Resolves with how many of them failed (`NOT_FOUND` is done).
+   */
+  async sendNow(select: (id: string) => boolean): Promise<{ failed: number }> {
+    const runs: Promise<boolean>[] = [];
+    for (const [id, entry] of [...this.entries]) {
+      if (!select(id)) continue;
+      if (entry.state === "waiting") {
+        void this.flush(id);
+        entry.toasts.close(entry.toastId);
+      }
+      if (entry.run) runs.push(entry.run);
+    }
+    const results = await Promise.all(runs);
+    return { failed: results.filter((done) => !done).length };
   }
 
   /** `pagehide`: send every waiting delete now, surviving the page. */

@@ -1,8 +1,7 @@
-import { compileAttributes, filterKind, parseSeedDoc } from "@orvix-ai-crm/config";
+import { compileAttributes, filterKind } from "@orvix-ai-crm/config";
 import type {
   Booking,
   CatalogItem,
-  ChunkPreview,
   DocumentDetail,
   DocumentSummary,
   EndpointId,
@@ -16,9 +15,10 @@ import { freeSlots, isFree, slotForToken } from "./availability";
 import { createBooking, nearestAlternatives } from "./booking";
 import { catalogCard, rankCatalog } from "./catalog";
 import { chatReply } from "./chat-stream";
+import { previewChunks } from "./chunker";
 import { mockEvalRuns, mockInsights } from "./insights";
 import { type Out, problemResponse, reply, type Spec } from "./problem";
-import type { LeadRow, MockStore } from "./store";
+import { ELSEWHERE_MS, INDEXING_MS, type LeadRow, type MockStore } from "./store";
 
 /**
  * One mock route per entry in the endpoint registry (ADR-0014 U1, ADR-0015). The mapped type
@@ -65,18 +65,31 @@ function documentSummary(doc: DocumentDetail): DocumentSummary {
   return summary;
 }
 
-/** The preview chunker for uploads (the real one arrives in 3.2). */
-function previewChunks(title: string, content: string): ChunkPreview[] {
-  const parsed = parseSeedDoc(content.startsWith("# ") ? content : `# ${title}\n\n${content}`);
-  const sections =
-    typeof parsed === "string" ? [{ headingPath: [title], content }] : parsed.sections;
-  return sections.slice(0, 500).map((section, ordinal) => ({
-    id: crypto.randomUUID(),
-    ordinal,
-    headingPath: section.headingPath.map((h) => h.slice(0, 80)).slice(0, 6),
-    content: section.content.slice(0, 4000),
-    tokenCount: Math.min(2000, Math.ceil(section.content.length / 4)),
-  }));
+/**
+ * A saved document's chunks and status. Without a scenario the mock answers `ready` at once (no
+ * simulated processing); under `?docs=indexing` (ADR-0020 A12) it answers `pending` with no
+ * chunks, and the store flips it to `ready` a few seconds later (`indexLater`).
+ */
+function indexed(store: MockStore, title: string, content: string) {
+  if (store.docs === "indexing") return { status: "pending" as const, chunks: [], chunkCount: 0 };
+  const chunks = previewChunks(title, content);
+  return { status: "ready" as const, chunks, chunkCount: chunks.length };
+}
+
+/**
+ * `?docs=indexing`: the document becomes `ready` with its chunks after `INDEXING_MS`, from its
+ * text at that moment, only while still `pending`; `updatedAt` stays (indexing isn't an edit), and
+ * `document.changed` tells every tab.
+ */
+function indexLater(store: MockStore, id: string): void {
+  if (store.docs !== "indexing") return;
+  setTimeout(() => {
+    const doc = store.documents.get(id);
+    if (doc === undefined || doc.status !== "pending") return;
+    const chunks = previewChunks(doc.title, doc.content);
+    store.documents.set(id, { ...doc, status: "ready", chunks, chunkCount: chunks.length });
+    store.emit("document.changed", id);
+  }, INDEXING_MS);
 }
 
 const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -105,6 +118,32 @@ function attributeIssues(store: MockStore, attributes: unknown): ProblemIssue[] 
     path: ["body", "attributes", ...issue.path.map((p) => (typeof p === "symbol" ? String(p) : p))],
     message: issue.message,
   }));
+}
+
+/**
+ * `?docs=elsewhere` (ADR-0015 "Revision 1.10"): another tab saves a change to the first document
+ * this tab opens, `ELSEWHERE_MS` later, and `document.changed` tells this one.
+ */
+function changeElsewhere(store: MockStore, id: string): void {
+  if (store.docs !== "elsewhere" || store.docsStarted) return;
+  store.docsStarted = true;
+  setTimeout(() => {
+    const doc = store.documents.get(id);
+    if (doc === undefined) return;
+    store.touch();
+    const content = `${doc.content.trimEnd()}\n\nUpdated in another tab.\n`;
+    const chunks = previewChunks(doc.title, content);
+    store.documents.set(id, {
+      ...doc,
+      origin: "own",
+      content,
+      chunks,
+      chunkCount: chunks.length,
+      bytes: utf8Bytes(content),
+      updatedAt: store.iso(),
+    });
+    store.emit("document.changed", id);
+  }, ELSEWHERE_MS);
 }
 
 // ── Routes ──────────────────────────────────────────────────────────────────────────────────────
@@ -354,7 +393,9 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
   },
   "documents.get": ({ store, request, params, spec }) => {
     const doc = store.documents.get(params.id);
-    return doc === undefined ? problemResponse(request, "NOT_FOUND") : reply(spec, doc);
+    if (doc === undefined) return problemResponse(request, "NOT_FOUND");
+    changeElsewhere(store, doc.id);
+    return reply(spec, doc);
   },
   "documents.create": ({ store, request, body, spec }) => {
     const uploads = [...store.documents.values()].filter((d) => d.sourceType === "upload").length;
@@ -362,23 +403,21 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
       return problemResponse(request, "UPLOAD_LIMIT_REACHED");
     store.touch();
     const now = store.iso();
-    const chunks = previewChunks(body.title, body.content);
     const doc: DocumentDetail = {
       id: crypto.randomUUID(),
       origin: "own",
       title: body.title,
       sourceType: "upload",
       catalogItemId: null,
-      status: "ready",
-      chunkCount: chunks.length,
+      ...indexed(store, body.title, body.content),
       bytes: utf8Bytes(body.content),
       createdAt: now,
       updatedAt: now,
       content: body.content,
-      chunks,
     };
     store.documents.set(doc.id, doc);
     store.emit("document.changed", doc.id);
+    indexLater(store, doc.id);
     return reply(spec, doc);
   },
   "documents.update": ({ store, request, params, body, spec }) => {
@@ -387,26 +426,26 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     store.touch();
     const title = body.title ?? doc.title;
     const content = body.content ?? doc.content;
-    const chunks = previewChunks(title, content);
     const updated: DocumentDetail = {
       ...doc,
       origin: "own",
       title,
       content,
-      chunks,
-      chunkCount: chunks.length,
+      ...indexed(store, title, content),
       bytes: utf8Bytes(content),
       updatedAt: store.iso(),
     };
     store.documents.set(updated.id, updated);
     store.emit("document.changed", updated.id);
+    indexLater(store, updated.id);
     return reply(spec, updated);
   },
   "documents.delete": ({ store, request, params, spec }) => {
     const doc = store.documents.get(params.id);
     if (doc === undefined) return problemResponse(request, "NOT_FOUND");
-    // Inherited seed documents are shared, zero-copy rows (C2.3): a sandbox can't delete them.
-    if (doc.origin === "inherited") return problemResponse(request, "FORBIDDEN");
+    // An inherited document is hidden for this sandbox only (C2.3: "deleting adds only the hide
+    // override"; ADR-0015 "Revision 1.10"); a sandbox reset brings it back.
+    store.touch();
     store.documents.delete(params.id);
     store.emit("document.changed", params.id);
     return reply(spec, undefined);
