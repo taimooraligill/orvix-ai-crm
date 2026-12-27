@@ -21,6 +21,7 @@ import {
   agentDay,
   anyoneOpen,
   complementSpans,
+  dayExceptions,
   hoursRange,
   packDay,
   spanOn,
@@ -28,6 +29,7 @@ import {
   unionSpans,
   visibleBookings,
   weekDays,
+  widenTo,
 } from "./week";
 
 /**
@@ -77,6 +79,23 @@ describe("search params (ADR-0021 §22)", () => {
     ).toEqual({});
     expect(parseCalendarSearch({ week: 20261220, agent: ["maya-chen"] })).toEqual({});
   });
+
+  it("opens an agent's hours, a new exception or a saved one, and one sheet at a time (1.11b)", () => {
+    const id = "74fa5569-2755-51ec-81d8-48e8e9c85a13";
+    expect(parseCalendarSearch({ hours: "priya-raman" })).toEqual({ hours: "priya-raman" });
+    expect(parseCalendarSearch({ exception: "new" })).toEqual({ exception: "new" });
+    expect(parseCalendarSearch({ exception: id.toUpperCase() })).toEqual({ exception: id });
+    for (const bad of ["New", "", "x", 1, null, "new "]) {
+      expect(parseCalendarSearch({ exception: bad })).toEqual({});
+    }
+    expect(parseCalendarSearch({ hours: "Priya Raman" })).toEqual({});
+    expect(parseCalendarSearch({ booking: id, hours: "priya-raman", exception: "new" })).toEqual({
+      booking: id,
+    });
+    expect(parseCalendarSearch({ hours: "priya-raman", exception: "new" })).toEqual({
+      hours: "priya-raman",
+    });
+  });
 });
 
 describe("the calendar spec, built at build time (§15)", () => {
@@ -98,6 +117,15 @@ describe("the calendar spec, built at build time (§15)", () => {
       leadTimeHours: 2,
       horizonDays: 21,
       openMinutes: [H("09:00"), H("18:00")],
+      holidays: [
+        "New Year's Day",
+        "Independence Day",
+        "Christmas Day",
+        "Memorial Day",
+        "Labor Day",
+        "Thanksgiving Day",
+      ],
+      holidayOnClockChange: false,
     });
   });
 });
@@ -226,6 +254,41 @@ describe("the week in office time (§11)", () => {
     ]);
   });
 
+  it("lists a day's changes earliest first, whoever they belong to and whatever kind (1.11b)", () => {
+    const maya = resource("maya-chen");
+    const priya = resource("priya-raman");
+    const [tuesday] = weekDays("2026-12-15", NY, "2026-12-15");
+    if (!tuesday) throw new Error("day");
+    const change = (
+      id: number,
+      resourceId: string,
+      kind: "blackout" | "extra",
+      from: string,
+      to: string,
+    ): AvailabilityException => ({
+      id: `10000000-0000-4000-8000-00000000001${id}`,
+      resourceId,
+      kind,
+      start: new Date(zonedTimeToEpochMs("2026-12-15", from, NY)).toISOString(),
+      end: new Date(zonedTimeToEpochMs("2026-12-15", to, NY)).toISOString(),
+      note: null,
+    });
+    // As the store may send them; the agents come in config's order, Maya before Priya.
+    const sent = [
+      change(1, maya.id, "extra", "18:00", "20:00"),
+      change(2, priya.id, "blackout", "12:00", "13:30"),
+      change(3, maya.id, "blackout", "12:00", "13:00"),
+      change(4, priya.id, "extra", "07:00", "08:00"),
+    ];
+    const listed = dayExceptions([maya, priya].map((r) => agentDay(r, tuesday, sent, NY)));
+    expect(listed.map((x) => [x.agent.key, x.exception.kind, x.span.from])).toEqual([
+      ["priya-raman", "extra", H("07:00")],
+      ["maya-chen", "blackout", H("12:00")],
+      ["priya-raman", "blackout", H("12:00")],
+      ["maya-chen", "extra", H("18:00")],
+    ]);
+  });
+
   it("crops the hours to an hour either side of the opening range, widened for outliers (U2)", () => {
     const agents = realEstate.booking.resources.map((r) => resource(r.key));
     expect(hoursRange(agents, [], spec.openMinutes)).toEqual({ from: H("08:00"), to: H("19:00") });
@@ -234,6 +297,20 @@ describe("the week in office time (§11)", () => {
       to: H("21:00"),
     });
     expect(hoursRange([], [], [H("09:00"), H("18:00")])).toEqual({ from: 480, to: 1140 });
+  });
+
+  it("widens a held range for a showing outside it, in whole hours, and never narrows it (B9)", () => {
+    const held = { from: H("08:00"), to: H("19:00") };
+    expect(widenTo(held, [{ from: H("10:00"), to: H("10:30") }])).toBe(held);
+    expect(widenTo(held, [])).toBe(held);
+    expect(widenTo(held, [{ from: H("05:15"), to: H("05:45") }])).toEqual({
+      from: H("05:00"),
+      to: H("19:00"),
+    });
+    expect(widenTo(held, [{ from: H("18:45"), to: H("19:15") }])).toEqual({
+      from: H("08:00"),
+      to: H("20:00"),
+    });
   });
 
   it("hides cancelled showings and pending cancels (D10, D5)", () => {
@@ -393,6 +470,54 @@ describe("the delayed cancel's failure toast (D5)", () => {
     expect([...open.values()].some((t) => t.action?.children === "Retry")).toBe(false);
   });
 
+  it("says every time a row is hidden: the delete, and each Retry (1.11b, B9)", async () => {
+    const deletes = new DelayedDeletes();
+    const { toasts, open } = fakeToasts();
+    let starts = 0;
+    deletes.start(
+      {
+        id: "s3",
+        deleted: "Deleted time off for Priya Raman",
+        failed: "Couldn't delete time off for Priya Raman",
+        send: async () => {
+          throw new Error("offline");
+        },
+        settle: async () => undefined,
+        onStart: () => {
+          starts += 1;
+          expect(deletes.isHidden("s3")).toBe(true);
+        },
+      },
+      toasts,
+    );
+    expect(starts).toBe(1);
+    await deletes.flush("s3");
+    expect(starts).toBe(1);
+    [...open.values()].find((t) => t.action?.children === "Retry")?.action?.onClick();
+    expect(starts).toBe(2);
+  });
+
+  it("a delete sends a waiting cancel first: one pending write, so Undo means the latest", async () => {
+    const deletes = new DelayedDeletes();
+    const { toasts, open } = fakeToasts();
+    const sent: string[] = [];
+    const request = (id: string, deleted: string) => ({
+      id,
+      deleted,
+      failed: "",
+      send: async () => sent.push(id),
+      settle: async () => undefined,
+    });
+    deletes.start(request("showing", "Cancelled the showing for Nadia Brooks"), toasts);
+    deletes.start(request("exception", "Deleted time off for Priya Raman"), toasts);
+    await Promise.resolve();
+    expect(sent).toEqual(["showing"]);
+    expect([...open.values()].map((t) => t.title)).toEqual(["Deleted time off for Priya Raman"]);
+    deletes.undo("exception");
+    expect(sent).toEqual(["showing"]);
+    expect(deletes.isHidden("exception")).toBe(false);
+  });
+
   it("any other failure keeps the default toast, with its own description and Retry", async () => {
     const deletes = new DelayedDeletes();
     const { toasts, open } = fakeToasts();
@@ -428,15 +553,48 @@ describe("booking events reach the calendar (D4; ADR-0011 'Revision 1.11')", () 
     });
     if (!lead.all) expect(lead.keys).not.toContainEqual(REALTIME_KEYS.calendar);
   });
+
+  it("refreshes the calendar and the free times when hours or exceptions change (1.11b)", () => {
+    const plan = invalidationFor({
+      type: "availability.changed",
+      id: "10000000-0000-4000-8000-000000000004",
+    });
+    expect(plan).toEqual({
+      all: false,
+      keys: [REALTIME_KEYS.calendar, REALTIME_KEYS.availability],
+    });
+  });
+});
+
+describe("an offer that expired (1.11b, B7)", () => {
+  it("is worded for both of its causes, in the sheet and the state pages; the strip keeps its reason", () => {
+    const sources = import.meta.glob(
+      [
+        "./*.ts",
+        "./*.tsx",
+        "!./*.test.ts",
+        "../preview/calendar/*.ts",
+        "../preview/calendar/*.tsx",
+      ],
+      { query: "?raw", import: "default", eager: true },
+    ) as Record<string, string>;
+    const using = (words: string) =>
+      Object.keys(sources).filter((file) => sources[file]?.includes(words));
+    expect(using("The times shown were out of date. These are the times free now.")).toEqual([
+      "./booking-sheet.tsx",
+    ]);
+    expect(using("too soon to book now")).toEqual([]);
+    expect(using('"Too soon"')).toEqual(["./booking-sheet.tsx"]);
+  });
 });
 
 describe("the state registry (§24)", () => {
-  it("has 42 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
+  it("has 76 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
     const { CALENDAR_STATES, previewCalendarApi, previewStore } = await import(
       "../preview/calendar/states"
     );
     const { addDays, localDateOf, weekStartOf } = await import("@orvix-ai-crm/core");
-    expect(CALENDAR_STATES).toHaveLength(42);
+    expect(CALENDAR_STATES).toHaveLength(76);
     const ids = CALENDAR_STATES.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const state of CALENDAR_STATES) {
@@ -450,6 +608,14 @@ describe("the state registry (§24)", () => {
       if (view.search.booking && !view.api?.booking && state.id !== "booking-not-found") {
         const booking = await api.booking(view.search.booking);
         expect(booking.id).toBe(view.search.booking);
+      }
+      // An exception's sheet finds it in the week its page shows (B1).
+      const wanted = view.search.exception;
+      if (wanted !== undefined && wanted !== "new" && state.id !== "exception-not-found") {
+        expect(week.exceptions.map((e) => e.id)).toContain(wanted);
+      }
+      if (view.search.hours !== undefined) {
+        expect(week.resources.map((r) => r.key)).toContain(view.search.hours);
       }
     }
   }, 30_000);

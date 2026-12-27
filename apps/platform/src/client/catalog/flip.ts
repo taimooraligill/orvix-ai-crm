@@ -1,6 +1,28 @@
 import { prefersReducedMotion, springEasing } from "@orvix-ai-crm/ui";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+const STILL: Point = { x: 0, y: 0 };
+
+const keyedIn = (root: HTMLElement | null) =>
+  root?.querySelectorAll<HTMLElement>("[data-flip-key]") ?? [];
+
+/** What an element's own glide moves it by right now. */
+const glideOf = (el: Element): Point => {
+  const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+  return { x: matrix.e, y: matrix.f };
+};
+
+/** The same for what holds it: its nearest keyed ancestor (document order puts that one first). */
+const holderIn = (moved: Map<Element, Point>, el: Element): Point => {
+  const holder = el.parentElement?.closest("[data-flip-key]");
+  return (holder && moved.get(holder)) || STILL;
+};
+
 /**
  * Glides the catalog's cards and rows to their new places when the set of listings changes (a
  * delete, Undo, a failed delete coming back, new results): FLIP, measured at sub-pixel precision
@@ -12,42 +34,52 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
  * move less what its keyed ancestors' glides already carry, so a card's rows ride the card and a row
  * that changed places inside it glides only the difference. The catalog's and knowledge base's lists
  * are flat, so nothing changes for them.
+ *
+ * A change that lands while things still glide takes them from where they are on screen (1.11b, the
+ * week view's rule): places are kept without the glides, so nothing jumps.
  */
 export function useFlip(container: RefObject<HTMLElement | null>, ids: readonly string[]): void {
-  const places = useRef(new Map<string, { x: number; y: number }>());
+  const places = useRef(new Map<string, Point>());
   const key = ids.join(",");
   const last = useRef(key);
+  /** Each element's place without any glide, and what the running ones move it by. */
   const measure = () => {
-    const now = new Map<string, { x: number; y: number }>();
-    for (const el of container.current?.querySelectorAll<HTMLElement>("[data-flip-key]") ?? []) {
+    const now = new Map<string, Point>();
+    const gliding = new Map<Element, Point>();
+    for (const el of keyedIn(container.current)) {
+      const held = holderIn(gliding, el);
+      const own = glideOf(el);
+      const by = { x: held.x + own.x, y: held.y + own.y };
+      gliding.set(el, by);
       const r = el.getBoundingClientRect();
       now.set(el.dataset.flipKey as string, {
-        x: r.left + window.scrollX,
-        y: r.top + window.scrollY,
+        x: r.left + window.scrollX - by.x,
+        y: r.top + window.scrollY - by.y,
       });
     }
-    return now;
+    return { now, gliding };
   };
   // No dependency list: it runs after every commit, on purpose (places must stay current).
   useLayoutEffect(() => {
-    const now = measure();
+    const { now, gliding } = measure();
     const changed = key !== last.current;
     last.current = key;
     if (changed && !prefersReducedMotion()) {
       const easing = springEasing("spring-soft", container.current ?? undefined);
-      // What each element is moved by at the start, its keyed ancestors' glides included (document
-      // order puts an ancestor before what it holds).
-      const carried = new Map<Element, { x: number; y: number }>();
-      for (const el of container.current?.querySelectorAll<HTMLElement>("[data-flip-key]") ?? []) {
-        const holder = el.parentElement?.closest("[data-flip-key]");
-        const base = (holder && carried.get(holder)) || { x: 0, y: 0 };
-        carried.set(el, base);
+      // What each element is moved by at the start, its keyed ancestors' glides included.
+      const carried = new Map<Element, Point>();
+      for (const el of keyedIn(container.current)) {
+        const base = holderIn(carried, el);
+        const own = glideOf(el);
+        carried.set(el, { x: base.x + own.x, y: base.y + own.y });
         const before = places.current.get(el.dataset.flipKey as string);
         const after = now.get(el.dataset.flipKey as string);
-        if (!before || !after) continue;
-        const dx = before.x - after.x - base.x;
-        const dy = before.y - after.y - base.y;
-        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+        const by = gliding.get(el);
+        if (!before || !after || !by) continue;
+        const dx = before.x + by.x - after.x - base.x;
+        const dy = before.y + by.y - after.y - base.y;
+        // It hasn't moved, or its own glide is already taking it there.
+        if (Math.abs(dx - own.x) < 0.5 && Math.abs(dy - own.y) < 0.5) continue;
         carried.set(el, { x: base.x + dx, y: base.y + dy });
         el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
           duration: 520,
@@ -61,7 +93,7 @@ export function useFlip(container: RefObject<HTMLElement | null>, ids: readonly 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `measure` reads refs only.
   useEffect(() => {
     const onResize = () => {
-      places.current = measure();
+      places.current = measure().now;
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);

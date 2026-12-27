@@ -37,6 +37,8 @@
  * with the catalog reach either first load; sizes are reported. 1.11a (ADR-0021 §25): the calendar
  * page and its booking sheet are lazy chunks holding the lazy calendar spec module, and no calendar
  * code (bar the route tree's search-param parser) reaches either first load; sizes are reported.
+ * 1.11b (B11): the same holds for the hours editor, the exception sheet, the time picker and Base
+ * UI's combobox under it, and none of the page's sheets has code in the page's own chunks.
  * 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
@@ -430,7 +432,8 @@ function realtimeLeaks(): string[] {
 /**
  * Mock code in the production client build (1.6, ADR-0017 U3): MSW's service worker file, MSW's
  * runtime (its `[MSW]` log prefix) and seed fixture data (the first listing titles and lead emails
- * of each vertical, read from the seed files the mocks bundle; no production code shows them).
+ * of each vertical, read from the seed files the mocks bundle; no production code shows them), and
+ * the synthetic people of the `?live=` calendar scenarios (1.11b, ADR-0015).
  */
 async function mockLeaks(): Promise<string[]> {
   if (!existsSync(clientDir)) return [];
@@ -456,6 +459,10 @@ async function mockLeaks(): Promise<string[]> {
     for (const lead of leads?.leads?.slice(0, 3) ?? []) if (lead.email) seedIds.push(lead.email);
   }
   if (seedIds.length === 0) fail("mock check: no seed markers found to look for");
+  const live = readFileSync(path.join(appDir, "src/client/mocks/calendar-live.ts"), "utf8");
+  const people = [...live.matchAll(/\bname: "([^"]+)"/g)].map((match) => match[1] as string);
+  if (people.length < 2) fail("mock check: the `?live=` scenarios' people weren't found");
+  seedIds.push(...people);
   const leaks: string[] = [];
   if (existsSync(path.join(clientDir, "mockServiceWorker.js"))) leaks.push("mockServiceWorker.js");
   const walk = (dir: string) => {
@@ -557,12 +564,18 @@ const KNOWLEDGE_ONLY = [
 /**
  * Calendar code that must load with the calendar page only (1.11a; ADR-0021 §25): the calendar
  * modules (but the search-param parser the route tree keeps), the booking sheet, and the lazy
- * calendar spec module. 1.11b's hours editor and exception sheet live in `calendar/` too.
+ * calendar spec module. 1.11b's hours editor and exception sheet live in `calendar/` too; their
+ * time picker is a `packages/ui` primitive on Base UI's combobox.
  */
 const CALENDAR_ONLY = [
   /^apps\/platform\/src\/client\/calendar\/(?!search\.ts$)/,
   /virtual:orvix-calendar$/,
+  /^packages\/ui\/src\/(?:components\/time-picker|lib\/time-match)\.tsx?$/,
+  /\/@base-ui\/react\/combobox\//,
 ];
+/** What the calendar opens on intent: never in the page's own chunks (1.11b, B11). */
+const CALENDAR_ON_INTENT =
+  /^(?:apps\/platform\/src\/client\/calendar\/(?:booking-sheet|hours-editor|exception-sheet|time-field)|packages\/ui\/src\/components\/time-picker)\.tsx$/;
 
 function landingReport() {
   const reportPath = path.join(appDir, "dist", "prerender.json");
@@ -590,6 +603,9 @@ function landingReport() {
       knowledgeModules?: string[];
       calendar?: string[];
       calendarSheet?: string[];
+      calendarHours?: string[];
+      calendarException?: string[];
+      calendarPageModules?: string[];
       calendarModules?: string[];
       calendarSpec?: { file: string; bytes: number } | null;
     };
@@ -644,9 +660,22 @@ function landingReport() {
   );
   // 1.11a (ADR-0021 §25): the calendar stays lazy, its spec module included.
   const { calendar, calendarSheet, calendarModules, calendarSpec } = report.chunks;
-  if (!calendar || !calendarSheet || !calendarModules) {
-    fail("dist/prerender.json has no calendar chunk lists (1.11a prerender)");
+  // 1.11b (B11): so do its two editors, with the time picker inside them.
+  const { calendarHours, calendarException, calendarPageModules } = report.chunks;
+  if (
+    !calendar ||
+    !calendarSheet ||
+    !calendarModules ||
+    !calendarHours ||
+    !calendarException ||
+    !calendarPageModules
+  ) {
+    fail("dist/prerender.json has no calendar chunk lists (1.11b prerender)");
   }
+  // By where the code is, not by counting files: an import that isn't lazy still leaves a file that
+  // re-exports the editor, beside the page that now holds it.
+  const calendarSheetsOnPage = calendarPageModules.filter((m) => CALENDAR_ON_INTENT.test(m));
+  const pickerLazy = calendarModules.some((m) => /components\/time-picker\.tsx$/.test(m));
   const calendarInFirstLoad = [...new Set([...modules, ...workspaceModules])].filter((m) =>
     CALENDAR_ONLY.some((p) => p.test(m)),
   );
@@ -729,6 +758,18 @@ function landingReport() {
     calendarGzip: gzipOf(calendar),
     calendarSheetFiles: calendarSheet,
     calendarSheetGzip: gzipOf(calendarSheet),
+    calendarHoursFiles: calendarHours,
+    calendarHoursGzip: gzipOf(calendarHours),
+    calendarExceptionFiles: calendarException,
+    calendarExceptionGzip: gzipOf(calendarException),
+    calendarFilesAll: new Set([
+      ...calendar,
+      ...calendarSheet,
+      ...calendarHours,
+      ...calendarException,
+    ]).size,
+    pickerLazy,
+    calendarSheetsOnPage,
     calendarInFirstLoad,
     calendarSpec: calendarSpec ?? null,
     calendarSpecLazy,
@@ -922,13 +963,21 @@ const checks: Check[] = [
       ? landing.calendarInFirstLoad.slice(0, 3).join(", ")
       : !landing.calendarSpecLazy
         ? "calendar spec not in the calendar chunks"
-        : `${landing.calendarFiles.length + landing.calendarSheetFiles.length} lazy file(s)`,
+        : !landing.pickerLazy
+          ? "time picker not in the calendar chunks"
+          : landing.calendarSheetsOnPage.length
+            ? `in the page's own chunks: ${landing.calendarSheetsOnPage.join(", ")}`
+            : `${landing.calendarFilesAll} lazy file(s)`,
     limit: "lazy only",
     ok:
       landing.calendarInFirstLoad.length === 0 &&
       landing.calendarSpecLazy &&
       landing.calendarFiles.length > 0 &&
-      landing.calendarSheetFiles.length > 0,
+      landing.calendarSheetFiles.length > 0 &&
+      landing.calendarHoursFiles.length > 0 &&
+      landing.calendarExceptionFiles.length > 0 &&
+      landing.calendarSheetsOnPage.length === 0 &&
+      landing.pickerLazy,
     kind: "own",
   },
   {
@@ -1031,7 +1080,7 @@ console.log(
   `  knowledge (lazy, U9): the page adds ${landing.knowledgeFiles.length} file(s), gzip ${kib(landing.knowledgeGzip)} to the workspace; the document editor adds ${landing.knowledgeEditorFiles.length} file(s), gzip ${kib(landing.knowledgeEditorGzip)} on intent`,
 );
 console.log(
-  `  calendar (lazy, ADR-0021): the page adds ${landing.calendarFiles.length} file(s), gzip ${kib(landing.calendarGzip)} to the workspace; the booking sheet adds ${landing.calendarSheetFiles.length} file(s), gzip ${kib(landing.calendarSheetGzip)} on intent; the calendar spec module ${landing.calendarSpec ? `${landing.calendarSpec.bytes} B raw in ${landing.calendarSpec.file}` : "not found"}`,
+  `  calendar (lazy, ADR-0021): the page adds ${landing.calendarFiles.length} file(s), gzip ${kib(landing.calendarGzip)} to the workspace; the booking sheet adds ${landing.calendarSheetFiles.length} file(s), gzip ${kib(landing.calendarSheetGzip)}, the hours editor ${landing.calendarHoursFiles.length} file(s), gzip ${kib(landing.calendarHoursGzip)}, and the exception sheet ${landing.calendarExceptionFiles.length} file(s), gzip ${kib(landing.calendarExceptionGzip)}, each on intent; the calendar spec module ${landing.calendarSpec ? `${landing.calendarSpec.bytes} B raw in ${landing.calendarSpec.file}` : "not found"}`,
 );
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {

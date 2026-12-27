@@ -7,22 +7,15 @@ import {
   PopoverTitle,
   PopoverTrigger,
   prefersReducedMotion,
-  StatusBadge,
   springEasing,
 } from "@orvix-ai-crm/ui";
 import Video from "lucide-react/icons/video";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type Ref, useEffect, useLayoutEffect, useRef } from "react";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
-import {
-  clientName,
-  clockHour,
-  clockRange,
-  dayHeading,
-  dayShort,
-  officeRange,
-  officeTime,
-} from "./format";
+import { DayHeader, HeaderRuler } from "./day-header";
+import { clientName, clockHour, clockRange, officeRange, officeTime, spanText } from "./format";
+import { useSettledWidth } from "./settled";
 import type { CalendarSpec } from "./spec";
 import {
   type AgentDay,
@@ -30,6 +23,7 @@ import {
   anyoneOpen,
   type CalendarDay,
   complementSpans,
+  dayExceptions,
   packDay,
   type Span,
   spanOn,
@@ -42,8 +36,9 @@ import {
  * with its heading and a visually hidden summary of its hours, then its showings as buttons in time
  * order; nothing here is dragged (WCAG 2.5.7: "Change time" in the sheet is the single-pointer
  * path). The shading, bands and the current-time line are decorative (`aria-hidden`); their facts
- * are in each day's summary. Under "All agents" overlapping showings share lanes, with "+N" past
- * the lanes that fit (44 px wide on touch, note 2).
+ * are in each day's summary, and one button in each header opens the day's time off and extra hours
+ * (1.11b, `day-header.tsx`). Under "All agents" overlapping showings share lanes, with "+N" past the
+ * lanes that fit (44 px wide on touch, note 2).
  */
 
 /** Pixels per hour: 72 on fine pointers, 132 on coarse ones (a 20-minute showing is 44 px). */
@@ -52,12 +47,8 @@ export const HOUR_PX = { fine: 72, coarse: 132 } as const;
 export const MIN_BLOCK_PX = { fine: 24, coarse: 44 } as const;
 /** A lane's width: its block plus 2 px of gap each side (a 44 px target on touch, note 2). */
 export const MIN_LANE_PX = { fine: 32, coarse: 48 } as const;
-/**
- * The day header has one fixed height (the weekday and date, then two lines of notes), so a week
- * with a holiday or exceptions is as tall as one without and a week change never shifts the page
- * (note 5); a third note reads "+N more" (the day's summary and the agenda say everything).
- */
-export const DAY_HEADER_CLASS = "h-[4.75rem]";
+/** The columns' settled width before anything has been measured (state pages at 1280 px). */
+const FIRST_WIDTH = 140;
 
 export interface WeekViewProps {
   brand: OrvixBrand;
@@ -77,6 +68,10 @@ export interface WeekViewProps {
   /** The week, agent and view: blocks glide only while this stays the same. */
   layoutKey: string;
   onOpen: (id: string) => void;
+  /** Opens a day's time off or extra hours (1.11b). */
+  onOpenException: (id: string) => void;
+  /** State pages: this day's list of changes open. */
+  openDay?: string;
 }
 
 interface Block {
@@ -100,30 +95,23 @@ export function WeekView({
   highlightOf,
   layoutKey,
   onOpen,
+  onOpenException,
+  openDay,
 }: WeekViewProps) {
   const hourPx = coarse ? HOUR_PX.coarse : HOUR_PX.fine;
   const perMin = hourPx / 60;
   const height = (range.to - range.from) * perMin;
   const clientNoun = term(brand, "lead", 1);
   const grid = useRef<HTMLDivElement>(null);
-  const [columnWidth, setColumnWidth] = useState(140);
-
-  // The lanes that fit depend on a day column's width (measured before paint).
-  useLayoutEffect(() => {
-    const first = grid.current?.querySelector<HTMLElement>("[data-day-body]");
-    if (!first) return;
-    const measure = () => setColumnWidth(first.getBoundingClientRect().width);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(first);
-    return () => observer.disconnect();
-  }, []);
+  // The headers and the lanes follow the columns' settled width (measured before paint), so they
+  // change once when a side panel or the rail opens or closes (B3).
+  const [settled, measured] = useSettledWidth();
   const maxLanes = Math.max(
     1,
-    Math.floor(columnWidth / (coarse ? MIN_LANE_PX.coarse : MIN_LANE_PX.fine)),
+    Math.floor((settled ?? FIRST_WIDTH) / (coarse ? MIN_LANE_PX.coarse : MIN_LANE_PX.fine)),
   );
 
-  useGlide(grid, layoutKey);
+  useGlide(grid, { layoutKey, from: range.from, perMin });
 
   const nowMinutes = (() => {
     const today = days.find((d) => d.today);
@@ -140,21 +128,20 @@ export function WeekView({
       ref={grid}
       data-slot="calendar-week"
       aria-busy={busy || undefined}
-      className={cn(
-        "card grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] grid-rows-[auto_auto] overflow-hidden p-0",
-        busy && "opacity-60",
-      )}
+      className={cn(columnsClass, busy && "opacity-60")}
+      style={settledStyle(settled)}
     >
+      <HeaderRuler brand={brand} spec={spec} />
       <div
         aria-hidden="true"
-        className="row-span-2 grid grid-rows-subgrid border-hairline border-e"
+        className="col-start-1 row-span-2 row-start-1 grid grid-rows-subgrid border-hairline border-e"
       >
         <div className="border-hairline border-b" />
         <div className="relative" style={{ height }}>
           {hours.map((m) => (
             <span
               key={m}
-              className="absolute inset-x-1 -translate-y-1/2 whitespace-nowrap text-end text-caption text-muted-foreground tabular-nums"
+              className="absolute start-0 end-1 -translate-y-1/2 whitespace-nowrap text-end text-caption text-muted-foreground tabular-nums"
               style={{ top: (m - range.from) * perMin }}
             >
               {m === range.from ? "" : clockHour(spec, m)}
@@ -162,7 +149,7 @@ export function WeekView({
           ))}
         </div>
       </div>
-      {days.map((day) => {
+      {days.map((day, i) => {
         const agentDays = resources.map((r) => agentDay(r, day, exceptions, zone));
         const mine = agent ? agentDays.find((d) => d.resource.id === agent.id) : undefined;
         const blocks: Block[] = bookings.flatMap((booking) => {
@@ -172,6 +159,8 @@ export function WeekView({
         return (
           <DayColumn
             key={day.date}
+            bodyRef={i === 0 ? measured : undefined}
+            column={i + 2}
             brand={brand}
             spec={spec}
             zone={zone}
@@ -189,6 +178,8 @@ export function WeekView({
             highlightOf={highlightOf}
             clientNoun={clientNoun}
             onOpen={onOpen}
+            onOpenException={onOpenException}
+            listOpen={openDay === day.date}
           />
         );
       })}
@@ -196,7 +187,13 @@ export function WeekView({
   );
 }
 
+const columnsClass = "card cal-columns grid-rows-[auto_auto] overflow-hidden p-0";
+const settledStyle = (width: number | null): CSSProperties =>
+  width === null ? {} : ({ "--cal-w": `${width}px` } as CSSProperties);
+
 function DayColumn({
+  bodyRef,
+  column,
   brand,
   spec,
   zone,
@@ -214,7 +211,13 @@ function DayColumn({
   highlightOf,
   clientNoun,
   onOpen,
+  onOpenException,
+  listOpen,
 }: {
+  /** On the first day: the columns' width is measured there. */
+  bodyRef: Ref<HTMLDivElement> | undefined;
+  /** The grid's column (the hour gutter is the first). */
+  column: number;
   brand: OrvixBrand;
   spec: CalendarSpec;
   zone: string;
@@ -232,9 +235,10 @@ function DayColumn({
   highlightOf: (id: string) => "live" | "static" | undefined;
   clientNoun: string;
   onOpen: (id: string) => void;
+  onOpenException: (id: string) => void;
+  listOpen: boolean;
 }) {
   const headingId = `day-${day.date}`;
-  const { weekday, day: number } = dayShort(spec.locale, day.date);
   const openNow = mine
     ? subtractSpans(
         mine.open,
@@ -259,32 +263,8 @@ function DayColumn({
     agent ? 1 : maxLanes,
   );
   const summary = daySummary(spec, day, agent, agentDays, mine, blocks.length, brand);
-  // Notes under the heading: the holiday, the clock change and, under "All agents", each agent's
-  // time off and extra hours as plain text (note 1: they become buttons with 1.11b's sheet).
-  const notes: { key: string; text: string; strong?: boolean }[] = [];
-  if (day.holiday !== null) notes.push({ key: "h", text: `${day.holiday} · Closed`, strong: true });
-  if (day.clockShift !== 0) {
-    const size = Math.abs(day.clockShift) === 60 ? "1 hour" : `${Math.abs(day.clockShift)} minutes`;
-    notes.push({ key: "c", text: `Clocks go ${day.clockShift > 0 ? "forward" : "back"} ${size}` });
-  }
-  if (!agent) {
-    for (const d of agentDays) {
-      for (const t of d.timeOff)
-        notes.push({
-          key: t.exception.id,
-          text: `${d.resource.name} · time off ${clockRange(spec, t.span.from, t.span.to)}`,
-        });
-      for (const t of d.extra)
-        notes.push({
-          key: t.exception.id,
-          text: `${d.resource.name} · extra hours ${clockRange(spec, t.span.from, t.span.to)}`,
-        });
-    }
-  }
-  const shownNotes =
-    notes.length <= 2
-      ? notes
-      : [notes[0] as (typeof notes)[number], { key: "more", text: `+${notes.length - 1} more` }];
+  // One button in the header for all of them (B3).
+  const exceptions = dayExceptions(mine ? [mine] : agentDays);
   const order = packed.placed
     .map((p) => p.item)
     .concat(packed.overflow.flatMap((o) => o.hidden))
@@ -293,54 +273,26 @@ function DayColumn({
     <section
       aria-labelledby={headingId}
       data-day={day.date}
-      className="row-span-2 grid min-w-0 grid-rows-subgrid border-hairline border-e last:border-e-0"
+      // One column of the section's own width, never its content's: the header is laid out at a
+      // settled width, and holding the column open with it would keep that width from changing.
+      className="row-span-2 row-start-1 grid min-w-0 grid-cols-1 grid-rows-subgrid border-hairline border-e last:border-e-0"
+      style={{ gridColumnStart: column }}
     >
-      <header
-        className={cn(
-          "grid content-start gap-0.5 overflow-hidden border-hairline border-b px-2 py-1.5",
-          DAY_HEADER_CLASS,
-          day.holiday !== null && "cal-holiday",
-        )}
-      >
-        <h3
-          id={headingId}
-          className="m-0 flex flex-wrap items-baseline gap-x-1.5 font-[600] text-small"
-        >
-          <span className="sr-only">{dayHeading(spec.locale, day.date)}</span>
-          <span aria-hidden="true" className="text-muted-foreground">
-            {weekday}
-          </span>
-          <span
-            aria-hidden="true"
-            className="text-[1.25rem] text-foreground leading-none tabular-nums"
-          >
-            {number}
-          </span>
-          {day.today ? (
-            <StatusBadge tone="neutral" className="h-5">
-              Today
-            </StatusBadge>
-          ) : null}
-        </h3>
-        <ul aria-hidden="true" className="m-0 grid list-none p-0">
-          {shownNotes.map((note) => (
-            <li
-              key={note.key}
-              className={cn(
-                "text-caption",
-                shownNotes.length === 1 ? "line-clamp-2" : "truncate",
-                note.strong ? "text-foreground" : "text-muted-foreground",
-              )}
-            >
-              {note.text}
-            </li>
-          ))}
-        </ul>
-        <p className="sr-only">{summary}</p>
-      </header>
+      <DayHeader
+        brand={brand}
+        spec={spec}
+        day={day}
+        exceptions={exceptions}
+        everyone={agent === null}
+        headingId={headingId}
+        summary={summary}
+        onOpen={onOpenException}
+        initiallyOpen={listOpen}
+      />
       <div
+        ref={bodyRef}
         data-day-body=""
-        className="cal-hours relative"
+        className="cal-hours relative row-start-2"
         style={
           {
             height,
@@ -400,6 +352,7 @@ function DayColumn({
               <li
                 key={block.booking.id}
                 data-flip-key={block.booking.id}
+                data-place={placeOf(day.date, block.span.from, place.lane, place.columns)}
                 className="absolute px-0.5"
                 style={{
                   top: place.top,
@@ -429,6 +382,12 @@ function DayColumn({
               <li
                 key={`more-${first?.booking.id}`}
                 data-flip-key={`more-${first?.booking.id}`}
+                data-place={placeOf(
+                  day.date,
+                  range.from + group.top / perMin,
+                  group.lane,
+                  group.columns,
+                )}
                 className="absolute px-0.5"
                 style={{
                   top: group.top,
@@ -658,11 +617,10 @@ function daySummary(
       d.hours.length > 0 ? d.hours.map((s) => clockRange(spec, s.from, s.to)).join(", ") : "closed";
     const extra = d.extra.map(
       (e) =>
-        `extra hours ${clockRange(spec, e.span.from, e.span.to)}${e.exception.note ? `, ${e.exception.note}` : ""}`,
+        `extra hours ${spanText(spec, e.span)}${e.exception.note ? `, ${e.exception.note}` : ""}`,
     );
     const off = d.timeOff.map(
-      (t) =>
-        `time off ${clockRange(spec, t.span.from, t.span.to)}${t.exception.note ? `, ${t.exception.note}` : ""}`,
+      (t) => `time off ${spanText(spec, t.span)}${t.exception.note ? `, ${t.exception.note}` : ""}`,
     );
     return [open, ...extra, ...off].join("; ");
   };
@@ -679,13 +637,22 @@ function daySummary(
   return parts.join(" ");
 }
 
+/** Where a block belongs, whatever the page around it does: its day, first minute and lane. */
+const placeOf = (day: string, minute: number, lane: number, columns: number): string =>
+  [day, minute, lane, columns].join("|");
+
 /**
- * Blocks glide to their new places while a live change lands (1.9b): FLIP measured in page
- * coordinates, on `--spring-soft`, only while the week, agent and view stay the same. Under
- * reduced motion nothing glides.
+ * Blocks glide to their new places while a live change lands (1.9b): FLIP on `--spring-soft`, only
+ * while the week, agent and view stay the same. What's compared is each block's own place, not
+ * where it is on screen (1.11b, B3): when a side panel narrows the columns, a header grows or the
+ * hours widen, every block moves with the grid and none glides by itself. Under reduced motion
+ * nothing glides.
  */
-function useGlide(container: React.RefObject<HTMLElement | null>, layoutKey: string) {
-  const places = useRef(new Map<string, { x: number; y: number }>());
+function useGlide(
+  container: React.RefObject<HTMLElement | null>,
+  { layoutKey, from, perMin }: { layoutKey: string; from: number; perMin: number },
+) {
+  const places = useRef(new Map<string, string>());
   const key = useRef(layoutKey);
   const painted = useRef(false);
   useEffect(() => {
@@ -694,70 +661,92 @@ function useGlide(container: React.RefObject<HTMLElement | null>, layoutKey: str
     });
     return () => cancelAnimationFrame(frame);
   }, []);
+  // No dependency list: it runs after every commit, on purpose (places must stay current).
   useLayoutEffect(() => {
-    const now = new Map<string, { x: number; y: number }>();
-    const els = container.current?.querySelectorAll<HTMLElement>("[data-flip-key]") ?? [];
-    for (const el of els) {
-      const r = el.getBoundingClientRect();
-      now.set(el.dataset.flipKey as string, {
-        x: r.left + window.scrollX,
-        y: r.top + window.scrollY,
-      });
-    }
+    const root = container.current;
+    const now = new Map<string, string>();
+    const before = places.current;
     const same = key.current === layoutKey;
     key.current = layoutKey;
-    // Any change of place within the same week, agent and view glides (a live change, a move, a
-    // cancel coming back), once the first paint is done; under reduced motion nothing glides.
-    if (same && painted.current && !prefersReducedMotion()) {
-      const easing = springEasing("spring-soft", container.current ?? undefined);
-      for (const el of els) {
-        const before = places.current.get(el.dataset.flipKey as string);
-        const after = now.get(el.dataset.flipKey as string);
-        if (!before || !after) continue;
-        const dx = before.x - after.x;
-        const dy = before.y - after.y;
-        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
-        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
-          duration: 520,
-          easing,
-        });
-      }
-    }
     places.current = now;
-  });
-  useEffect(() => {
-    const onResize = () => {
-      const now = new Map<string, { x: number; y: number }>();
-      for (const el of container.current?.querySelectorAll<HTMLElement>("[data-flip-key]") ?? []) {
-        const r = el.getBoundingClientRect();
-        now.set(el.dataset.flipKey as string, {
-          x: r.left + window.scrollX,
-          y: r.top + window.scrollY,
-        });
-      }
-      places.current = now;
+    if (!root) return;
+    const glides = same && painted.current && !prefersReducedMotion();
+    const rtl = getComputedStyle(root).direction === "rtl";
+    /** A place's corner in the grid as it is laid out now. */
+    const corner = (place: string) => {
+      const [day, minute, lane, columns] = place.split("|");
+      const body = root
+        .querySelector(`[data-day="${day}"] [data-day-body]`)
+        ?.getBoundingClientRect();
+      if (!body) return null;
+      const along = (Number(lane) / Number(columns)) * body.width;
+      return {
+        x: rtl ? body.right - along : body.left + along,
+        y: body.top + (Number(minute) - from) * perMin,
+      };
     };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [container]);
+    const moved: { el: HTMLElement; dx: number; dy: number }[] = [];
+    for (const el of root.querySelectorAll<HTMLElement>("[data-flip-key]")) {
+      const id = el.dataset.flipKey as string;
+      const place = el.dataset.place as string;
+      now.set(id, place);
+      const was = before.get(id);
+      if (!glides || was === undefined || was === place) continue;
+      const old = corner(was);
+      const next = corner(place);
+      if (!old || !next) continue;
+      // A block already on its way starts from where it is on screen.
+      const running = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      moved.push({ el, dx: old.x - next.x + running.e, dy: old.y - next.y + running.f });
+    }
+    if (moved.length === 0) return;
+    const easing = springEasing("spring-soft", root);
+    for (const { el, dx, dy } of moved) {
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+        duration: 520,
+        easing,
+      });
+    }
+  });
 }
 
-export function WeekSkeleton({ height }: { height: number }) {
+/** The week before its first answer: the same columns, headers and hours, so nothing moves. */
+export function WeekSkeleton({
+  brand,
+  spec,
+  height,
+}: {
+  brand: OrvixBrand;
+  spec: CalendarSpec;
+  height: number;
+}) {
+  const [settled, measured] = useSettledWidth();
   return (
     <div
       aria-hidden="true"
-      className="card grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] overflow-hidden p-0"
+      data-slot="calendar-week-skeleton"
+      className={columnsClass}
+      style={settledStyle(settled)}
     >
-      <div className="border-hairline border-e" />
-      {["s0", "s1", "s2", "s3", "s4", "s5", "s6"].map((i) => (
-        <Fragment key={i}>
-          <div className="grid border-hairline border-e last:border-e-0">
-            <div className={cn("border-hairline border-b px-2 py-1.5", DAY_HEADER_CLASS)}>
-              <span className="block h-3 w-10 animate-pulse rounded bg-neutral-3" />
-            </div>
-            <div style={{ height }} className="cal-hours" />
+      <HeaderRuler brand={brand} spec={spec} />
+      <div className="col-start-1 row-span-2 row-start-1 border-hairline border-e" />
+      {["s0", "s1", "s2", "s3", "s4", "s5", "s6"].map((key, i) => (
+        <div
+          key={key}
+          className="row-span-2 row-start-1 grid min-w-0 grid-cols-1 grid-rows-subgrid border-hairline border-e last:border-e-0"
+          style={{ gridColumnStart: i + 2 }}
+        >
+          <div className="row-start-1 border-hairline border-b px-2 py-1.5">
+            <span className="block h-3 w-10 max-w-full animate-pulse rounded bg-neutral-3" />
           </div>
-        </Fragment>
+          <div
+            ref={i === 0 ? measured : undefined}
+            data-day-body=""
+            style={{ height }}
+            className="cal-hours row-start-2"
+          />
+        </div>
       ))}
     </div>
   );

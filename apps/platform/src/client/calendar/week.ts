@@ -127,6 +127,20 @@ export interface AgentDay {
   timeOff: ExceptionSpan[];
 }
 
+/** One of a day's exceptions: whose it is, and its part of that day. */
+export interface DayException extends ExceptionSpan {
+  agent: Resource;
+}
+
+/** A day's time off and extra hours, everyone's together, earliest first. */
+export function dayExceptions(agentDays: readonly AgentDay[]): DayException[] {
+  return agentDays
+    .flatMap(({ resource, timeOff, extra }) =>
+      [...timeOff, ...extra].map((part) => ({ ...part, agent: resource })),
+    )
+    .sort((a, b) => a.span.from - b.span.from || a.span.to - b.span.to);
+}
+
 export function agentDay(
   resource: Resource,
   day: CalendarDay,
@@ -192,10 +206,26 @@ export function hoursRange(
   return { from: Math.max(0, from), to: Math.min(1440, Math.max(to, from + 60)) };
 }
 
+/**
+ * A held range with room for `spans` (whole hours, never narrower), or the same object when they
+ * already fit: a showing is never hidden while the layout waits for the next input (1.11b, B9).
+ */
+export function widenTo(range: Span, spans: readonly Span[]): Span {
+  let { from, to } = range;
+  for (const span of spans) {
+    from = Math.min(from, Math.floor(span.from / 60) * 60);
+    to = Math.max(to, Math.min(1440, Math.ceil(span.to / 60) * 60));
+  }
+  return from === range.from && to === range.to ? range : { from, to };
+}
+
 /** The same range before any answer: from config only. */
 export function configRange(openMinutes: readonly [number, number]): Span {
   return hoursRange([], [], openMinutes);
 }
+
+/** The later of two days: a new exception starts today, or on a later week's first day (B2). */
+export const laterDay = (a: string, b: string): string => (a.localeCompare(b) > 0 ? a : b);
 
 // ── Lanes for showings that overlap ("All agents") ──
 

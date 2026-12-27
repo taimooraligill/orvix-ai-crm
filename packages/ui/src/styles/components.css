@@ -863,6 +863,73 @@
   background-size: 100% var(--cal-hour, 72px);
   background-position: 0 var(--cal-offset, 0px);
 }
+/*
+ * Text in its own direction (`dir="auto"`, or a field with `unicode-bidi: plaintext`) that still
+ * starts at the page's edge: an English name keeps its order and its ellipsis in a right-to-left
+ * page without jumping to the far side. Chromium knows only the prefixed value.
+ */
+.align-with-page {
+  text-align: -webkit-match-parent;
+  /* biome-ignore lint/suspicious/noDuplicateProperties: the standard value, where it's known. */
+  text-align: match-parent;
+}
+/*
+ * The week's columns and the day headers (1.11b; ADR-0021 B3). `--cal-w` is a day column's settled
+ * width (`calendar/settled.ts`); the hour gutter gives a narrow grid some of its own width.
+ */
+.cal-columns {
+  display: grid;
+  /* The hours: 56 px, down to 42 px ("10 AM" and no more) as the grid goes from 700 to 600 px. */
+  grid-template-columns: clamp(2.625rem, 15% - 3rem, 3.5rem) repeat(7, minmax(0, 1fr));
+}
+.cal-head {
+  inline-size: var(--cal-w, 100%);
+}
+/* A line with 8 px at each side while its widest word fits; the padding goes before a word breaks. */
+.cal-fit {
+  --cal-pad: 8px;
+  display: grid;
+  grid-template-columns:
+    minmax(0.5px, var(--cal-pad)) minmax(min-content, 1fr)
+    minmax(0.5px, var(--cal-pad));
+}
+.cal-fit > * {
+  grid-column: 2;
+}
+.cal-fit-tight,
+.cal-fit-tight > .cal-fit {
+  --cal-pad: 4px;
+}
+/* A word stays whole up to the column's width, then breaks at its soft hyphens, then anywhere. */
+.cal-word {
+  display: inline-block;
+  /* A size of its own, so the line's padding makes room for the whole word first. */
+  inline-size: max-content;
+  max-inline-size: calc(var(--cal-w, 100vw) - var(--cal-inset, 1px));
+  overflow-wrap: anywhere;
+}
+/* Inside a button: its own borders and least padding too. */
+.cal-fit-tight .cal-word {
+  --cal-inset: 4px;
+}
+.cal-stack {
+  display: grid;
+}
+.cal-stack > * {
+  grid-area: 1 / 1;
+}
+/* The Today capsule gives up its own padding too. */
+.cal-today {
+  display: inline-grid;
+  grid-template-columns: minmax(2px, 0.625rem) auto minmax(2px, 0.625rem);
+  gap: 0;
+  max-inline-size: calc(var(--cal-w, 100vw) - 1px);
+  padding-inline: 0;
+}
+.cal-today::before,
+.cal-today::after {
+  content: "";
+}
 .cal-closed {
   background: var(--color-neutral-3);
 }

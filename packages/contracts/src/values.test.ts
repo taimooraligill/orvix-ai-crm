@@ -99,6 +99,10 @@ describe("realtime", () => {
     expect(isRealtimeEventType("lead.deleted")).toBe(false);
     expect(isRealtimeEventType(undefined)).toBe(false);
   });
+
+  it("knows `availability.changed`, the agent's hours or exceptions (1.11b, ADR-0021 D4)", () => {
+    expect(isRealtimeEventType("availability.changed")).toBe(true);
+  });
 });
 
 describe("utf8ByteLength", () => {

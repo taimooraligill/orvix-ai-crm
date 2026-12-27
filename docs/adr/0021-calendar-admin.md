@@ -1,8 +1,8 @@
 # ADR-0021: Calendar admin: an office-time week view and agenda, a search-param booking sheet with a delayed cancel and a same-agent reschedule, hours and exception editors, exceptions cloned with bookings, and a split delivery
 
-- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate"). **1.11b's additions approved 2026-12-27** before it was built (owner, decision 45: B1–B12, with §15, §18–§20, §24 and §25 updated and the held-layout rule; see "1.11b additions").
+- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate"). **1.11b's additions approved 2026-12-27** before it was built (owner, decision 45: B1–B12, with §15, §18–§20, §24 and §25 updated and the held-layout rule; see "1.11b additions"). **1.11b implemented and signed off 2026-12-28** (owner, decision 46; see "The 1.11b gate"), which added **1.11c** (`127.0.0.1:4527`).
 - **Date:** 2026-12-26
-- **Plan step:** 1.11a, 1.11b (later: 1.13 the gallery index, 1.14 baselines, 2.4 the slot engine, 2.5 slot tokens, 2.6 the booking service, 2.10 sandboxes, 2.11 the routes, 2.13 realtime)
+- **Plan step:** 1.11a, 1.11b, 1.11c (later: 1.13 the gallery index, 1.14 baselines, 2.4 the slot engine, 2.5 slot tokens, 2.6 the booking service, 2.10 sandboxes, 2.11 the routes, 2.13 realtime)
 
 ## Context
 - **What 1.11 must show** (PLAN 1.11): a week view on desktop and an agenda list on phones, the weekly-hours editor, exceptions and the booking detail; done when every state is in the gallery.
@@ -44,6 +44,7 @@
 1. **D1: delivery in two parts**, each with its own pre-checked gate, commit and push (the owner `/clear`s between them):
    - **1.11a — the calendar** (`127.0.0.1:4525`): the week view, the agenda (U1), the agent Select, week navigation, the booking sheet with cancel (D5) and reschedule (D6, with U3 and the fixes (g) and (h)), live updates (U5, U7), holidays (D3), the toast attributes (U4), the `startMocks` comment carried from 1.10b, and the 22nd `check:bundle` check.
    - **1.11b — hours and exceptions** (`127.0.0.1:4526`): the hours editor, the exception sheet, `availability.changed` (D4), exceptions as buttons (note 1), and the two-way checks.
+   - **1.11c — calendar fixes** (`127.0.0.1:4527`; added by the owner at 1.11b's gate, 2026-12-28): showings in narrow columns, right-to-left times in the week view, malformed links on three earlier pages, and the Properties table's glide. The brief is in `PLAN.md` 1.11c.
    - If 1.11a proves too big for one clean gate, pause and pitch a further split.
 2. **D2: exceptions are cloned on the sandbox's first write, together with the seed bookings and their linked leads** (an addition to the owner's 2026-12-06 clone list, decision 4). They are dated rows, like bookings: they go stale in the database the same way, and they follow the same rule (before the first write, availability reads the seed tenant's rows; after it, only the sandbox's own).
    - There is no contract change and no "From demo" badge on time off. A delete deletes the guest's row, and "Reset demo" (2.10) restores the seed's.
@@ -118,7 +119,7 @@
     - Each day has an "Open" switch, up to 4 time ranges (add, remove), and "Copy to other days…" (a popover with a checkbox per day, then Copy; B8). Ranges are sorted before Save.
     - Messages are written for people from `dayHoursProblems`: "End time must be after 9:00 AM"; "Leave a break between 12:00 PM and 1:00 PM, or join them into one".
     - **(e):** an inherited agent's hours show "These hours come from the shared demo. Saving creates your own copy; other visitors keep seeing the original.", and the button reads **Save as my copy**. A dashed "From demo" chip sits beside the agent's hours summary until they're saved.
-    - "These hours changed since you opened them." with Reload shows when the agent's hours really differ from the ones the editor opened with, never because an event arrived (B4); the editor's own save is in `LocalWrites`.
+    - "These hours changed since you opened them." with Reload shows when the agent's hours really differ from the ones the editor opened with, never because an event arrived (B4). The editor's own save compares equal: the page takes the server's answer first.
 19. **The exception sheet (1.11b)**: a form at `?exception=new`, and a read-only view with Delete at `?exception=<id>` (B1; reworded 2026-12-27: the contract has no update).
     - The form's fields: kind (Time off / Extra hours), agent, start date and time, end date and time, an "All day" option (multi-day time off), and the note (80 characters with a counter and the shared text rules).
     - **Dates** use GOV.UK's three-field date input, in the locale's field order (month, day, year for en-US), `inputmode="numeric"`, no auto-tab, never `type="number"`, prefilled with the day you started from.
@@ -127,7 +128,7 @@
 20. **Checks (note 3).** The hand-written checks mirror `ResourceHoursRequest` and `AvailabilityExceptionCreateRequest` **exactly**, proved by a two-way fast-check test with hostile input (the ADR-0020 U3 approach). Rules stricter than the contract sit outside that test, each with its own test:
     - a start date "today or in the future";
     - times picked on the vertical's step grid (a stored time off the grid stays as it is until it's changed, B8);
-    - exceptions that have already ended can't be deleted (every saved exception is read only, B1).
+    - exceptions that have already ended can't be deleted (every saved exception is read only, B1), and one that would already be over can't be added ("End time must be in the future"): it could never be deleted.
 21. **Mock fixes** (ADR-0015 "Revision 1.11"):
     - **1.11a:** (c) bookings and exceptions overlapping the range; D3's holidays; (g) slot starts on the step grid, merged windows, and a blackout check in `isFree`; (h) a token for another agent or service is `SLOT_TOKEN_INVALID`, and a cancelled booking is `STALE_VERSION`; U3; U5.
     - **1.11b:** `availability.changed`; `exceptions.delete` calls `touch()`.
@@ -145,7 +146,7 @@
     - Thu 4 Nov 2027 10:00 EDT viewing the week of Sun 7 Nov (clocks go back).
     - 1.11a has 42 states (week, agenda, booking sheet). 1.11b adds about 34 (42 → 76): the page 8, the hours editor 11, a new exception 7 and the exception view 8 (decision 45; the estimate was 27).
 25. **Bundle checks:** a 22nd `check:bundle` check fails if calendar code reaches the first load or the landing: `calendar/` apart from its search parser, the booking sheet, `virtual:orvix-calendar` and, from 1.11b, the editors. It reports each chunk. The first load and the landing stay within 0.5 KiB of 120.90 KiB and 149.36 KiB (121.40 and 149.86), or the gate explains why not.
-    - **1.11b:** the check also covers the hours editor, the exception sheet and `packages/ui`'s time picker with Base UI's combobox, and it fails when either editor has no chunk of its own. The report says what each editor adds, shared chunks included (B11).
+    - **1.11b:** the check also covers the hours editor, the exception sheet and `packages/ui`'s time picker with Base UI's combobox, and it fails when the code of a sheet or the picker is in the page's own chunks. It looks at where the code is: an import that isn't lazy still leaves a small file for the editor, so counting files missed it (found by a probe at the gate). The report says what each editor adds, shared chunks included (B11).
 26. **No new dependency.**
     - `Intl` plus `core`'s time code (DST-tested since 1.4a) cover the zone, week and DST arithmetic. The new pure helpers (a day's bounds, wall-clock minutes, a clock change on a date, a week's first day) join `core/time.ts` with fast-check tests in 9 zones.
     - Temporal is Baseline only since December 2026, without iOS Safari, so it would need a polyfill.
@@ -222,28 +223,28 @@ Settled before building, from the owner's gap check and two rounds on the day he
   - With one agent chosen, Edit hours opens that agent's hours. Under "All agents" (the default) it lists the agents first.
   - `?exception=new` starts with the kind of the button, the chosen agent (none under "All agents": GOV.UK advises against preselecting) and the later of today and the shown week's first day. The times start empty.
 - **B3: one exception button per day in the week view**, out of the `aria-hidden` notes, in both agent modes.
-  - **Labels:** the agent's monogram with "Time off" or "Extra hours" under "All agents", the kind alone with one agent, "2 changes" for several. One exception opens its sheet; several open a popover of 44 px buttons. The accessible name starts with the visible words, then the agent, the time and the note. The agenda keeps the full line, as a 44 px row button.
+  - **Labels:** the agent's monogram with "Time off" or "Extra hours" under "All agents", the kind alone with one agent, "2 changes" for several. One exception opens its sheet; several open a popover of 44 px buttons. The accessible name starts with the visible words, then the agent, the time and the note. The agenda keeps the full line, as a 44 px row button. Several on one day are listed earliest first, whoever they belong to, in the popover and in the agenda.
   - **Holiday and clock-change notes stay visible**, and hidden from screen readers only (the day's summary has them).
   - **The header's height is reserved for the worst case**: the heading with Today, the taller of the longest holiday line and the clock-change notes (their sum only when one of the vertical's holidays can fall on a clock-change day), and the button. It follows the measured day column, the pointer and the vertical, never a viewport breakpoint and never the week's content. An invisible worst-case header in the same grid row sizes it in CSS, so the skeleton holds the same height and the first answer moves nothing.
   - **Long words:** a note gives up its side padding first (8 px down to half a pixel), then breaks at a soft hyphen placed by a small rule. Nothing is clipped or overlaps. No browser dictionary is involved: `hyphens: auto` did nothing in Chromium's headless shell on Linux.
-  - The hour gutter narrows from 56 to 42 px on grids under about 850 px. That lets "Independence" stay whole at 768 px.
-  - **Measured on the live page (2026-12-27, a prototype of these rules, fonts loaded; the gate measures the build):**
+  - The hour gutter narrows from 56 to 42 px ("10 AM" and no more) as the grid goes from 700 to 600 px. That lets "Independence" stay whole at 768 px.
+  - **Measured on the live page** (the build at the gate, 2026-12-27; the prototype these rules were approved on read up to 5 px less):
 
     | Case | Day column | Header, fine / touch | Hyphenated |
     |---|---|---|---|
-    | 768, default rail | 84 px | 144 / 150 | none |
-    | 1024, default rail | 116 px | 114 / 134 | none |
-    | 1280, default rail | 124 px | 114 / 134 | none |
-    | 1440, default rail | 147 px | 95 / 115 | none |
-    | 1920, default rail | 216 px | 79 / 99 | none |
-    | 1440, assistant open | 92 px | 144 / 150 | none |
-    | 1024, rail expanded | 89 px | 144 / 150 | none |
-    | 1680, both panels | 76 px | 160 / 166 | Indepen-dence, Thanks-giving |
-    | 1280, assistant open | 70 px | 177 / 183 | Indepen-dence, Thanks-giving |
-    | 768, rail expanded | 56 px | 194 / 194 | those two and Christ-mas |
+    | 768, default rail | 84 px | 145 / 151 | none |
+    | 1024, default rail | 117 px | 115 / 135 | none |
+    | 1280, default rail | 125 px | 115 / 135 | none |
+    | 1440, default rail | 148 px | 100 / 120 | none |
+    | 1920, default rail | 217 px | 84 / 104 | none |
+    | 1440, assistant open | 92 px | 145 / 151 | none |
+    | 1024, rail expanded | 89 px | 145 / 151 | none |
+    | 1680, both panels | 77 px | 161 / 167 | Indepen-dence, Thanks-giving |
+    | 1280, assistant open | 71 px | 178 / 184 | Indepen-dence, Thanks-giving |
+    | 768, rail expanded | 57 px | 195 / 195 | those two and Christ-mas |
 
   - 1.11a's 76 px header cut words off on the live page ("Thanksgivir", "Independ", "Clocks go forward 1…"); its gate never checked for clipping.
-  - **When a side panel or the rail opens or closes**, its width runs on a 465 ms spring. The header is laid out at the column's *settled* width: the grid reads where the running width transitions will end, before anything paints. Narrowing uses that width from the first frame; widening uses it once the column reaches it. So the header changes once. A showing glides only when its own day, time or lane changed, never because the page around it moved.
+  - **When a side panel or the rail opens or closes**, its width runs on a 465 ms spring. The header is laid out at the column's *settled* width: the grid reads where the running width transitions will end, before anything paints. Narrowing uses that width from the first frame; widening uses it once the column reaches it. So the header changes once. The width is measured on the first day shown, for as long as that day is in the page: another week brings new days, and a removed one measures 0 px. A showing glides only when its own day, time or lane changed, never because the page around it moved.
 - **B4: "These hours changed since you opened them."** compares the agent's weekly hours and origin with what the editor opened with, after any refetch. An exception added elsewhere compares equal. A clean form never updates by itself (its rows would move without input): Reload does it.
   - An open exception sheet whose exception is deleted elsewhere says "This time off no longer exists." or "These extra hours no longer exist." in place of its body.
 - **B5: D7's warning** counts the agent's confirmed showings that overlap the time off, haven't started and aren't waiting to be cancelled.
@@ -271,6 +272,51 @@ Settled before building, from the owner's gap check and two rounds on the day he
 - **B12: extra gate checks.** Clipping in every day header on the live page and the state pages (768, 1024, 1280, 1440 and 1920, fine and touch, and the squeezed cases above); both worst-case headers at the live column widths; header heights compared at equal column widths; CLS and on-screen movement when the assistant or the rail opens and closes; D7's warning at 390 px.
 - **Carried:** to 1.14, the 1.10 editors' own notices (a save failure on a new footer line, "changed since you opened it" at the top of the body), never measured with latency; to 3.6, the chat's "That time is no longer available. Choose another time above.", which has B7's flaw.
 - **Sources (2026-12-27, search results rather than full pages):** [MDN `menuitemcheckbox`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/menuitemcheckbox_role) (Enter toggles the item and closes the menu); [USWDS time picker](https://designsystem.digital.gov/components/time-picker) (typing filters over the whole option text); [GOV.UK radios](https://design-system.service.gov.uk/components/radios/) (don't preselect). Base UI's `Combobox` was measured with esbuild 0.28.2: +14.8 KiB gzip over the calendar page's own parts, 13.1 of them shared with the command menu's `Autocomplete`.
+
+### The 1.11b gate (owner, 2026-12-27 to 28; decision 46; signed off)
+- **Found and fixed before the final runs:**
+  - **The day headers collapsed after any week change.** Their height went from 100 to 421 px, because the width was measured on the first day ever shown, which another week replaces. 1.11a's `cls-week-change`, run again on this build, caught it (CLS 0.1155); the new header checks hadn't changed the week. They do now (`moving-around`), with a probe.
+  - **Lists jumped when a second change landed while the first one's glide was running** (38 px in one frame in the agenda). The cause was in `catalog/flip.ts`, the glide the catalog, knowledge and the agenda share: it kept an element's place while it was moving. It now keeps places without their glides and starts a new glide from where the element is on screen, as the week view already did. Checked on all three lists.
+  - `check:bundle` counted the editors' files, so an import that isn't lazy passed (§25). Two property tests rarely generated a valid case; their generators now have minimum counts.
+  - A URL naming two sheets opened both; it opens the first. The router hands a page its parent's raw params too, so 1.11a's page went blank on a malformed `week`; the page now parses them again.
+  - In the agenda, a day's changes were listed agent by agent, and a wrapped row could start with a dot.
+  - The hour labels sat 1 px from the card's edge at 768 px.
+  - Copying a day left a failed save's message in the footer.
+- **Changed in code approved earlier:** `catalog/flip.ts` (above); the agenda's rows; the booking sheet's sentence (B7); how the calendar's route reads its search params; pronouns in 1.11a's state texts; the toasts' place on the state pages, now the workspace's own.
+- **Owner decisions (2026-12-28):**
+  1. **"End time must be in the future" (§20) stays.** Otherwise a mistyped past entry could never be deleted.
+  2. **While a time list is open, the rest of the page is hidden from screen readers: accepted.** Base UI 1.9.0 always does this for a field outside its popup, and has no setting for it (`combobox/popup/ComboboxPopup.js`: `focusManagerModal = !inputInsidePopup || modal`). The axe exception stays limited to an open time list. Recorded beside ADR-0016's item 7; check it again when Base UI is updated.
+  3. **The hour gutter** narrowing between 700 and 600 px (B3): fine as built.
+  4. **A day's changes earliest first** (B3): yes.
+  5. **Showings in narrow columns, malformed links and the Properties table** go to 1.11c, not into this commit.
+- **The owner's extra checks at the sign-off.** Properties and Knowledge were signed off before `catalog/flip.ts` changed, so both were checked again at 1440 px with real clicks:
+  - a delete with Undo and a failed delete coming back on both pages, and filter changes on Properties, one of them while the cards still glided (answers after 10 and 400 ms);
+  - in every frame, no card or row moved without a glide, each glide started 0.0 px from where the thing was drawn, and after an Undo, a failed delete or a cleared filter everything was back in its place. CLS 0.0000, but for 0.000005 when "24 properties" becomes "8 properties": the line is right-aligned and loses a digit, and no word moves;
+  - three planted faults were caught: nothing gliding, one glide missing, and glides starting 40 px off.
+- **Measured and left alone (for 1.11c):**
+  - **The client's name is missing from showings in narrow day columns,** as it was in 1.11a, though design-system §11 asks for the start time and the client. The owner found it at 768 px; counted on this build, it goes further. "All agents" shows 6 showings in the week, one agent 2:
+
+    | Layout | Inside a day column | All agents | One agent |
+    |---|---|---|---|
+    | 768, rail open | 55.6 px | all missing | all missing |
+    | 1280, assistant open | 69.8 px | all missing | all missing |
+    | 1680, both panels | 76.1 px | all missing | all missing |
+    | 768 | 82.8 px | all missing | all missing |
+    | 1024, rail open | 88.2 px | all missing | all missing |
+    | 1440, assistant open | 90.7 px | all missing | all missing |
+    | 1024 | 115.8 px | 5 missing, 1 cut | 2 cut |
+    | 1280 | 124.4 px | 2 missing, 4 cut | 2 cut |
+    | 1440 | 147.3 px | 6 cut ("Nadia…", "Ja…") | 2 cut |
+    | 1920 | 215.8 px | all whole | all whole |
+
+    The block's accessible name always has the time, the client, the service and the agent.
+  - A showing's time is cut in narrow day columns ("10:00 A"), by 2 to 34 px, as it was in 1.11a's build. It happens at 768 px, at 1024 with the rail open, at 1280 with the assistant open and at 1680 with both panels.
+  - **In right-to-left the week view draws its times backwards** ("AM 10:00", "AM 9"): all 10 hour labels and every showing. The agenda, the sheets, the time fields and the time list read correctly.
+  - The catalog's table (1.10a) never glides: its rows have no `data-flip-key`, so they jump 54 px when a listing is deleted elsewhere (CLS 0.0141).
+  - Malformed links on three earlier pages, with the same cause as the calendar's `week`: `?doc=` on Knowledge, `?item=` on Properties and `?lead=` on the pipeline open a sheet that says it couldn't load, and a malformed pipeline `view`, `urgency` or `stage` fails the whole board ("We couldn't load your clients"). The fix is the calendar's: one line per route, parsing the params again.
+- **What Chrome counts though nothing jumps:**
+  - Its CLS takes the whole layout move of anything already animating: about 0.03 in the agenda when someone else's second change lands during a glide, and up to 0.2030 in the catalog's grid (0.1952 and 0.2030 in the two final runs).
+  - **`assistant-steady` recorded CLS 0.0565 at 1280 and 0.0101 at 1440 in the full run, and passed,** because its rule judged the headers and the showings but not CLS. Alone on the machine it was 0.0000. Chrome lets shifts through for 500 ms after a click; with four pages running, part of the panel's own slide was drawn after that (at 1280, all shifts together, the click's included, came to 0.236, against 0.229 alone). The check now judges CLS in a run alone, which `run-gate.sh` includes: 0.0000 in all 12 rows, and it fails when a late shift is planted.
 
 ## Alternatives considered
 | Option | Why not |
@@ -323,4 +369,16 @@ Settled before building, from the owner's gap check and two rounds on the day he
     - `check:bundle` 22/22 (10:00:42–10:00:53): the calendar off the first load in 17 lazy files, with the sizes in `PROGRESS.md` decision 44.
     - Both validators and `fixtures:validate` valid, and the route tree unchanged (by 10:01:07).
   - Details: `PROGRESS.md` (the 1.11a row, decision 44); the evidence is in `~/orvix-archive/gates/step-1-11/1.11a/`.
-- **1.11b:** to be recorded at its gate.
+- **1.11b (2026-12-28; PASS).** Every final run started after the last code edit, at 22:58:03 on 2026-12-27 (`calendar/hours-editor.tsx` and `calendar/exception-sheet.tsx`: a copied day clears a failed save's message; the agents' noun in the sheet's description):
+  - **Negative probes:** 56, all caught (unit 19, time picker 3, live 31, bundle 3); every planted file restored byte for byte (23:02–23:27).
+  - **Verification runs:** `pnpm verify --force` 21/21 with 0 cached (23:27:06–23:28:51): platform 562 (was 528), ui 348 (was 329; 280 in Chromium, was 268), contracts 762 (was 761), core 59 (was 56), config 276, real estate 20, agency 3, and ai, db and evals 1 each. `check:bundle` 22/22 (23:28:59–23:29:17). Both validators and `fixtures:validate` valid, and the route tree unchanged (by 23:29:32).
+  - **Bundle** (1.11a's in brackets): first load 121.28 KiB (121.20), landing 149.84 (149.72), CSS 21.39 (20.79), the calendar page 42.45 (36.93; B11 estimated 39–40), the booking sheet 8.01 (8.00), the hours editor 24.98 and the exception sheet 30.51, shared chunks included. The Worker is unchanged at 23.18 / 9.01 KiB.
+    - **Three earlier parts grew though they load the same modules** (both commits built with source maps; `studies/chunk-diff.py`). The listing editor went from 12.83 to 14.31 KiB, in 7 files instead of 4: its checkbox, radio and switch are now files of their own, because this step's editors use them too, and small files compress less well. As one file it would have grown by 0.22 KiB.
+    - The catalog page went from 41.01 to 41.33 KiB and the knowledge page from 12.19 to 12.44: `flip.ts` is 156 bytes larger, and the plus icon became a file of its own, because the hours editor uses it too.
+  - **Checker:** Part A, 394 views of the 76 states, 0 problems; Part B, the day headers and panels 11/11, the editors, live changes and glides 21/21, and 1.11a's checks on this build 29/29 with its 72 sheet-flow rows at CLS 0.0000; the self-audit, 258 screenshots, 0 problems.
+  - **What the checks got wrong, fixed in the checks:** two editor checks waited a fixed time instead of a state, and failed once with eight pages running. Chrome's full-page capture shrinks the window to 1 px for a moment, so a picture of the held layout showed it let go; pictures are now taken in a window as tall as the page. The panel check printed a CLS that it didn't judge (above).
+  - **Final run on the production build** (2026-12-28, after the review server was stopped):
+    - `pnpm verify --force` 21/21 with 0 cached (01:02:01–01:04:13), with the same counts as above.
+    - `check:bundle` 22/22 (01:04:13–01:04:28), with the same sizes; the calendar is off the first load in 30 lazy files.
+    - Both validators and `fixtures:validate` valid, and the route tree unchanged (by 01:04:35).
+  - Details: `PROGRESS.md` (the 1.11b row, decision 46); the evidence is in `~/orvix-archive/gates/step-1-11/1.11b/`.

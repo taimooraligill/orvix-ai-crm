@@ -43,6 +43,8 @@ export interface DeleteRequest {
   /** Refetch whatever lists show the row (awaited before the ID is released). */
   settle: () => Promise<unknown>;
   onUndo?: () => void;
+  /** Every time the row is hidden: the first delete, and each Retry (1.11b, ADR-0021 B9). */
+  onStart?: () => void;
   /** The failure toast's description ("It's back in the list. Try again in a moment."). */
   failedDescription?: string;
   /**
@@ -115,6 +117,7 @@ export class DelayedDeletes {
       }
     }
     this.hide(request.id);
+    request.onStart?.();
     const entry: Entry = { request, toasts, toastId: "", state: "waiting" };
     this.entries.set(request.id, entry);
     entry.toastId = toasts.add({

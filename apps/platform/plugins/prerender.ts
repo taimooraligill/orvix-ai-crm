@@ -188,7 +188,12 @@ export function orvixPrerender({
         calendar: string[];
         /** What the booking sheet adds on intent, on top of the calendar page. */
         calendarSheet: string[];
-        /** Repo-relative modules with code in the calendar page's and sheet's chunks. */
+        /** What each 1.11b editor adds on intent, on top of the calendar page. */
+        calendarHours: string[];
+        calendarException: string[];
+        /** Repo-relative modules with code in the calendar page's own chunks (never a sheet's). */
+        calendarPageModules: string[];
+        /** The same for the page and its sheets together. */
         calendarModules: string[];
         /** The lazy calendar spec module (§15): its file and rendered bytes. */
         calendarSpec: { file: string; bytes: number } | null;
@@ -292,15 +297,25 @@ export function orvixPrerender({
       // The calendar page and its booking sheet (1.11a; ADR-0021 §25): lazy, on top of the workspace.
       const calendarRoute = facade(/\/src\/client\/routes\/app\/calendar\.tsx\?/);
       const bookingSheet = facade(/\/src\/client\/calendar\/booking-sheet\.tsx$/);
+      // 1.11b's editors: an import that isn't lazy would leave them without a chunk of their own.
+      const hoursEditor = facade(/\/src\/client\/calendar\/hours-editor\.tsx$/);
+      const exceptionSheet = facade(/\/src\/client\/calendar\/exception-sheet\.tsx$/);
+      if (hoursEditor.length === 0 || exceptionSheet.length === 0) {
+        this.error(
+          "orvix:prerender: the hours editor's or the exception sheet's chunk wasn't found",
+        );
+      }
       if (calendarRoute.length === 0 || bookingSheet.length === 0) {
         this.error(
           "orvix:prerender: the calendar page's or the booking sheet's chunk wasn't found",
         );
       }
       const calendar = closure(calendarRoute).filter((file) => !workspace.includes(file));
-      const calendarSheet = closure(bookingSheet).filter(
-        (file) => !workspace.includes(file) && !calendar.includes(file),
-      );
+      const onCalendar = (sheet: readonly string[]) =>
+        closure([...sheet]).filter((file) => !workspace.includes(file) && !calendar.includes(file));
+      const calendarSheet = onCalendar(bookingSheet);
+      const calendarHours = onCalendar(hoursEditor);
+      const calendarException = onCalendar(exceptionSheet);
       let catalogSpec: { file: string; bytes: number } | null = null;
       let calendarSpec: { file: string; bytes: number } | null = null;
       for (const chunk of chunks) {
@@ -335,7 +350,14 @@ export function orvixPrerender({
         knowledgeModules: [...new Set(modulesOf([...knowledge, ...knowledgeEditor]))].sort(),
         calendar,
         calendarSheet,
-        calendarModules: [...new Set(modulesOf([...calendar, ...calendarSheet]))].sort(),
+        calendarHours,
+        calendarException,
+        calendarPageModules: [...new Set(modulesOf(calendar))].sort(),
+        calendarModules: [
+          ...new Set(
+            modulesOf([...calendar, ...calendarSheet, ...calendarHours, ...calendarException]),
+          ),
+        ].sort(),
         calendarSpec,
       };
     },

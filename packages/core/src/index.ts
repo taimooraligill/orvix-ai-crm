@@ -2,6 +2,7 @@
 export const PACKAGE_NAME = "@orvix-ai-crm/core";
 
 export * from "./color/index";
+export { asciiDigits } from "./digits";
 export {
   addDays,
   dayBoundsMs,

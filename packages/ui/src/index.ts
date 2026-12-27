@@ -220,6 +220,7 @@ export {
 } from "./components/table";
 export { Tabs, TabsList, TabsPanel, TabsTab } from "./components/tabs";
 export { ThemeSwitch, type ThemeSwitchProps } from "./components/theme-switch";
+export { TimePicker, type TimePickerProps } from "./components/time-picker";
 export {
   createToastManager,
   TOAST_TIMEOUT_MS,
@@ -249,6 +250,7 @@ export { initials, type MonogramTone, monogramTone } from "./lib/monogram";
 // Pipeline (1.9a; ADR-0019): the board (dnd-kit stays inside it), card shell, Move menu, table.
 export { prefersReducedMotion, springEasing } from "./lib/motion";
 export { BrandScope, type BrandScopeProps, usePortalContainer } from "./lib/scope";
+export { matchTimes, type TimeOption } from "./lib/time-match";
 export {
   Board,
   type BoardColumnView,

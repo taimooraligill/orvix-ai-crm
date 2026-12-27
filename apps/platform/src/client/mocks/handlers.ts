@@ -2,7 +2,7 @@ import { ENDPOINTS, type EndpointId, type ProblemIssue } from "@orvix-ai-crm/con
 import { REALTIME_PING, REALTIME_PONG } from "@orvix-ai-crm/contracts/values";
 import { http } from "msw/http";
 import { ws } from "msw/ws";
-import { bookElsewhere, cancelElsewhere, moveElsewhere } from "./calendar-live";
+import { AVAILABILITY_STEPS, bookElsewhere, cancelElsewhere, moveElsewhere } from "./calendar-live";
 import { problemResponse } from "./problem";
 import { MOCK_ROUTES, type RouteContext } from "./routes";
 import type { MockStore } from "./store";
@@ -47,6 +47,8 @@ export interface LiveTimings {
   calendarBookMs: number;
   calendarMoveMs: number;
   calendarCancelMs: number;
+  /** `availability` (1.11b): the time between its five steps, and before the first. */
+  availabilityStepMs: number;
 }
 
 export const LIVE_TIMINGS: LiveTimings = {
@@ -57,6 +59,7 @@ export const LIVE_TIMINGS: LiveTimings = {
   calendarBookMs: 4_000,
   calendarMoveMs: 8_000,
   calendarCancelMs: 12_000,
+  availabilityStepMs: 6_000,
 };
 
 export const REALTIME_URL = "*/api/realtime";
@@ -78,6 +81,10 @@ function runLiveScenario(store: MockStore, timings: LiveTimings, dropAll: () => 
       moved = moveElsewhere(store)?.id;
     }, timings.calendarMoveMs);
     setTimeout(() => cancelElsewhere(store, moved), timings.calendarCancelMs);
+  } else if (store.live === "availability") {
+    AVAILABILITY_STEPS.forEach((step, i) => {
+      setTimeout(() => step(store), timings.availabilityStepMs * (i + 1));
+    });
   }
 }
 

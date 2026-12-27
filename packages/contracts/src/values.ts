@@ -205,6 +205,9 @@ export const REALTIME_EVENT_TYPES = [
   "booking.created",
   "booking.updated",
   "booking.cancelled",
+  // An agent's weekly hours were saved, or an exception was added or deleted; `id` is the agent's
+  // (1.11b, ADR-0021 D4).
+  "availability.changed",
   "lead.upserted",
   "catalog.changed",
   "document.changed",

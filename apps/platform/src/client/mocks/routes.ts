@@ -499,6 +499,7 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     store.touch();
     const updated = { ...resource, weeklyHours: body.weeklyHours, origin: "own" as const };
     store.resources.set(updated.id, updated);
+    store.emit("availability.changed", updated.id);
     return reply(spec, updated);
   },
   "exceptions.create": ({ store, request, body, spec }) => {
@@ -506,10 +507,16 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     store.touch();
     const exception = { ...body, id: crypto.randomUUID() };
     store.exceptions.set(exception.id, exception);
+    store.emit("availability.changed", exception.resourceId);
     return reply(spec, exception);
   },
   "exceptions.delete": ({ store, request, params, spec }) => {
-    if (!store.exceptions.delete(params.id)) return problemResponse(request, "NOT_FOUND");
+    const exception = store.exceptions.get(params.id);
+    if (exception === undefined) return problemResponse(request, "NOT_FOUND");
+    // Like every other write (ADR-0021 D2): the first one creates the sandbox, which clones them.
+    store.touch();
+    store.exceptions.delete(exception.id);
+    store.emit("availability.changed", exception.resourceId);
     return reply(spec, undefined);
   },
 

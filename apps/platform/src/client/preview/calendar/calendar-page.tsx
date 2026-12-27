@@ -14,9 +14,12 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarEnvProvider } from "../../calendar/api";
 import { CalendarScreen } from "../../calendar/screen";
 import type { CalendarSearch } from "../../calendar/search";
+import type { MockStore } from "../../mocks/store";
 import { brandByKey } from "../../shell/brands";
 import { delayedDeletes } from "../../shell/delayed-delete";
 import { navEntry } from "../../shell/nav";
+import { useToastArea } from "../../shell/toast-area";
+import { UnsavedGuardProvider, useNoGuard } from "../../shell/unsaved";
 import {
   CALENDAR_STATES,
   type CalendarState,
@@ -30,8 +33,8 @@ import {
 /**
  * `/__preview/calendar/<state>` (1.11a; preview builds only): every calendar state from the
  * registry, rendered by the real calendar screen over the mock store at a fixed instant. The week
- * bar, the agent Select, the sheet, cancels and moves work locally, so the review can click through;
- * `?dir=rtl` mirrors.
+ * bar, the agent Select, the sheets, cancels, moves, saves and deletes work locally, so the review can
+ * click through; `?dir=rtl` mirrors.
  */
 
 const VERTICAL = "real-estate";
@@ -53,18 +56,67 @@ async function waitFor(selector: string, timeout = 4000): Promise<HTMLElement | 
   return null;
 }
 
-async function run(action: StateAction, bookingId: string | undefined) {
+async function run(
+  action: StateAction,
+  { search, store, refresh }: { search: CalendarSearch; store: MockStore; refresh: () => unknown },
+) {
   if (action.kind === "move") {
     (await waitFor('[data-slot="move-showing"]', 6000))?.click();
     return;
   }
-  (await waitFor('[data-slot="booking-sheet"] [data-slot="hold-to-confirm"]', 6000))?.click();
+  if (action.kind === "type") {
+    const field = (await waitFor(`[id="${action.into}"]`, 6000)) as HTMLInputElement | null;
+    if (!field) return;
+    field.scrollIntoView({ block: "center" });
+    field.focus();
+    // React reads a value set behind its back only with the native setter and an input event.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      action.text,
+    );
+    field.dispatchEvent(
+      new InputEvent("input", { bubbles: true, inputType: "insertText", data: action.text }),
+    );
+    return;
+  }
+  if (action.kind === "copy") {
+    // Once the sheet is up, as a person would: a list opened with it would be hidden from the
+    // accessibility tree along with the rest of the page.
+    const day = await waitFor(
+      `[data-slot="hours-editor"][data-open] [data-hours-day="${action.day}"]`,
+      6000,
+    );
+    const open = [...(day?.querySelectorAll("button") ?? [])].find((button) =>
+      button.textContent?.includes("Copy to other days"),
+    );
+    open?.scrollIntoView({ block: "center" });
+    open?.click();
+    const boxes = (await waitFor('[data-slot="copy-days"]'))?.querySelectorAll<HTMLElement>(
+      '[role="checkbox"]',
+    );
+    for (const at of action.tick) boxes?.[at]?.click();
+    return;
+  }
+  if (action.kind === "elsewhere") {
+    // Once the page has shown the data before it (and the sheet it's about, if one is open).
+    await waitFor(
+      '[data-slot="calendar-week"] [data-day-body], [data-slot="calendar-agenda"] [data-day]',
+      6000,
+    );
+    if (search.exception) await waitFor('[data-slot="exception-sheet"] dl', 6000);
+    action.change(store);
+    refresh();
+    return;
+  }
+  const sheet = action.kind === "delete" ? "exception-sheet" : "booking-sheet";
+  (await waitFor(`[data-slot="${sheet}"] [data-slot="hold-to-confirm"]`, 6000))?.click();
   const group = await waitFor('[data-slot="hold-confirm"]');
   const confirm = [...(group?.querySelectorAll("button") ?? [])].at(-1);
   confirm?.click();
-  if (action.flush && bookingId) {
+  const row = action.kind === "delete" ? search.exception : search.booking;
+  if (action.flush && row) {
     await new Promise((r) => setTimeout(r, 50));
-    await delayedDeletes.flush(bookingId);
+    await delayedDeletes.flush(row);
   }
 }
 
@@ -72,25 +124,33 @@ function StatePage({ state, dir }: { state: CalendarState; dir: "rtl" | undefine
   const brand = brandByKey(registry, VERTICAL);
   const spec = calendarSpecs[VERTICAL];
   const view = useMemo(() => state.build(), [state]);
+  const store = useMemo(() => previewStore(view), [view]);
   const env = useMemo(() => {
-    const store = previewStore(view);
     return {
       api: previewCalendarApi(store, view),
       now: () => view.now,
       viewerZone: () => view.viewerZone ?? OFFICE_ZONE,
     };
-  }, [view]);
+  }, [store, view]);
   const client = useMemo(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }),
     [],
   );
   const [search, setSearch] = useState<CalendarSearch>(view.search);
   const highlight = useMemo(() => new Set(view.highlight ?? []), [view]);
+  // Toasts keep clear of an open sheet's footer here too, by the workspace's own rule.
+  const toastArea = useToastArea(false, false);
 
   useEffect(() => {
     document.title = `${state.title} · Calendar states · preview`;
-    if (view.after) void run(view.after, view.search.booking);
-  }, [state.title, view]);
+    if (view.after) {
+      void run(view.after, {
+        search: view.search,
+        store,
+        refresh: () => client.invalidateQueries({ queryKey: ["calendar"] }),
+      });
+    }
+  }, [state.title, view, store, client]);
 
   if (!brand || !spec) return null;
   const entry = navEntry("calendar");
@@ -106,40 +166,60 @@ function StatePage({ state, dir }: { state: CalendarState; dir: "rtl" | undefine
         <AmbientLight aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />
         <QueryClientProvider client={client}>
           <CalendarEnvProvider value={env}>
-            <TooltipProvider>
-              <ToastProvider>
-                <main id="main" data-view="" className="grid min-w-0 gap-4">
-                  <CalendarScreen
-                    brand={brand}
-                    spec={spec}
-                    search={search}
-                    onPatch={(patch) => setSearch((prev) => ({ ...prev, ...patch }))}
-                    onOpenBooking={(booking) => setSearch((prev) => ({ ...prev, booking }))}
-                    onCloseBooking={() => setSearch(({ booking: _, ...rest }) => rest)}
-                    onOpenClient={() => undefined}
-                    onOpenProperty={() => undefined}
-                    sheetPreview={view.sheet}
-                    staticHighlight={highlight}
-                    header={(actions) => (
-                      <PageHeader
-                        title={title}
-                        crumbs={[brand.name, title]}
-                        description={entry.description(brand)}
-                        meta={<StatusBadge tone="demo">Demo</StatusBadge>}
-                        actions={actions}
-                      />
-                    )}
-                  />
-                </main>
-                <Toaster />
-              </ToastProvider>
-            </TooltipProvider>
+            <UnsavedGuardProvider value={useNoGuard}>
+              <TooltipProvider>
+                <ToastProvider>
+                  <main id="main" data-view="" className="grid min-w-0 gap-4">
+                    <CalendarScreen
+                      brand={brand}
+                      spec={spec}
+                      search={search}
+                      onPatch={(patch) => setSearch((prev) => ({ ...prev, ...patch }))}
+                      onOpenSheet={(sheet, options) =>
+                        setSearch((prev) => ({
+                          ...withoutSheet(prev),
+                          ...sheet,
+                          ...(options?.week ? { week: options.week } : {}),
+                        }))
+                      }
+                      onCloseSheet={() => setSearch(withoutSheet)}
+                      onOpenClient={() => undefined}
+                      onOpenProperty={() => undefined}
+                      sheetPreview={view.sheet}
+                      hoursPreview={view.hours}
+                      exceptionPreview={view.exception}
+                      newKind={view.newKind}
+                      openDay={view.openDay}
+                      openAgents={view.openAgents}
+                      staticHighlight={highlight}
+                      header={(actions) => (
+                        <PageHeader
+                          title={title}
+                          crumbs={[brand.name, title]}
+                          description={entry.description(brand)}
+                          meta={<StatusBadge tone="demo">Demo</StatusBadge>}
+                          actions={actions}
+                        />
+                      )}
+                    />
+                  </main>
+                  <Toaster style={toastArea} />
+                </ToastProvider>
+              </TooltipProvider>
+            </UnsavedGuardProvider>
           </CalendarEnvProvider>
         </QueryClientProvider>
       </BrandScope>
     </div>
   );
 }
+
+const withoutSheet = ({
+  booking: _booking,
+  hours: _hours,
+  exception: _exception,
+  ...rest
+}: CalendarSearch): CalendarSearch => rest;
 
 const link = "inline-flex min-h-6 items-center text-link underline-offset-4 hover:underline";
 
@@ -151,7 +231,7 @@ function PreviewBar({ state }: { state: CalendarState }) {
     <header className="mx-auto grid w-full max-w-[90rem] gap-2 px-3 pt-5 sm:px-6">
       <p className="eyebrow m-0 text-link">
         <a href="/__preview/calendar" className={link}>
-          Calendar states (1.11a)
+          Calendar states (1.11a, 1.11b)
         </a>{" "}
         · {index + 1} of {CALENDAR_STATES.length} · sample data at a fixed date
       </p>

@@ -5,16 +5,23 @@ import { Fragment, useRef } from "react";
 import { useFlip } from "../catalog/flip";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
-import { clientName, clockRange, dayHeading, officeRange } from "./format";
+import { clientName, clockRange, dayHeading, kindLabel, officeRange, spanText } from "./format";
 import type { CalendarSpec } from "./spec";
-import { agentDay, anyoneOpen, type CalendarDay, spanOn } from "./week";
+import {
+  agentDay,
+  anyoneOpen,
+  type CalendarDay,
+  dayExceptions,
+  type ExceptionSpan,
+  spanOn,
+} from "./week";
 
 /**
  * The agenda (ADR-0021 U1; design-system §11 "Calendar"): the week's 7 days as a list, at every
  * width (the only view on phones, the default on touch tablets). A closed day or a holiday is one
- * compact line, an empty open day says "No showings", then each day's exceptions (plain text in
- * 1.11a) and its showings as 44 px rows. Rows glide when a live change reorders them (FLIP), so
- * an arrival never shifts the rows below.
+ * compact line, an empty open day says "No showings", then each day's time off and extra hours and
+ * its showings, all as 44 px rows that open their sheet. Rows and day cards glide when anything
+ * above them comes, goes or changes height (FLIP), so an arrival never shifts the rows below.
  */
 
 export interface AgendaProps {
@@ -30,6 +37,8 @@ export interface AgendaProps {
   /** A showing's tint: `live` fades over 1.6 s (1.9b), `static` holds (state pages). */
   highlightOf: (id: string) => "live" | "static" | undefined;
   onOpen: (id: string) => void;
+  /** Opens a day's time off or extra hours (1.11b). */
+  onOpenException: (id: string) => void;
 }
 
 export function Agenda({
@@ -44,20 +53,34 @@ export function Agenda({
   busy,
   highlightOf,
   onOpen,
+  onOpenException,
 }: AgendaProps) {
   const list = useRef<HTMLOListElement>(null);
   const clientNoun = term(brand, "lead", 1);
   const showings = term(brand, "booking");
-  const perDay = days.map((day) => ({
-    day,
-    rows: bookings
-      .filter((b) => spanOn(day, Date.parse(b.start), Date.parse(b.end), zone) !== null)
-      .filter((b) => Date.parse(b.start) >= day.start || days[0]?.date === day.date)
-      .sort((a, b) => a.start.localeCompare(b.start)),
-  }));
+  const perDay = days.map((day) => {
+    const agentDays = resources.map((r) => agentDay(r, day, exceptions, zone));
+    const mine = agent ? agentDays.find((d) => d.resource.id === agent.id) : undefined;
+    return {
+      day,
+      mine,
+      closed: (mine ? mine.open : anyoneOpen(agentDays)).length === 0,
+      hours: mine ? mine.hours.map((s) => clockRange(spec, s.from, s.to)).join(", ") : "",
+      lines: dayExceptions(mine ? [mine] : agentDays),
+      rows: bookings
+        .filter((b) => spanOn(day, Date.parse(b.start), Date.parse(b.end), zone) !== null)
+        .filter((b) => Date.parse(b.start) >= day.start || days[0]?.date === day.date)
+        .sort((a, b) => a.start.localeCompare(b.start)),
+    };
+  });
+  // Everything that can change a card's height: when any of it does, the cards and rows glide.
   useFlip(
     list,
-    perDay.flatMap((d) => d.rows.map((r) => r.id)),
+    perDay.flatMap((d) => [
+      `${d.day.date} ${d.closed} ${d.hours}`,
+      ...d.lines.map((line) => line.exception.id),
+      ...d.rows.map((r) => r.id),
+    ]),
   );
   return (
     <ol
@@ -66,24 +89,11 @@ export function Agenda({
       aria-busy={busy || undefined}
       className={cn("m-0 grid list-none gap-3 p-0", busy && "opacity-60")}
     >
-      {perDay.map(({ day, rows }) => {
-        const agentDays = resources.map((r) => agentDay(r, day, exceptions, zone));
-        const mine = agent ? agentDays.find((d) => d.resource.id === agent.id) : undefined;
-        const open = mine ? mine.open : anyoneOpen(agentDays);
-        const closed = open.length === 0;
+      {perDay.map(({ day, rows, mine, closed, hours, lines }) => {
         const headingId = `agenda-${day.date}`;
-        const lines = (mine ? [mine] : agentDays).flatMap((d) => [
-          ...d.timeOff.map((t) => ({
-            key: t.exception.id,
-            text: `${agent ? "" : `${d.resource.name} · `}Time off ${clockRange(spec, t.span.from, t.span.to)}${t.exception.note ? ` · ${t.exception.note}` : ""}`,
-          })),
-          ...d.extra.map((t) => ({
-            key: t.exception.id,
-            text: `${agent ? "" : `${d.resource.name} · `}Extra hours ${clockRange(spec, t.span.from, t.span.to)}${t.exception.note ? ` · ${t.exception.note}` : ""}`,
-          })),
-        ]);
         return (
-          // A day card glides too when a showing above it comes or goes (the rows inside ride it).
+          // A day card glides too when a showing above it comes or goes (the rows inside ride it), and
+          // so does each part of it: time off coming back pushes the showings below it down.
           <li key={day.date} data-flip-key={`day-${day.date}`}>
             <section
               aria-labelledby={headingId}
@@ -92,6 +102,7 @@ export function Agenda({
             >
               <h3
                 id={headingId}
+                data-flip-key={`title-${day.date}`}
                 className="m-0 flex flex-wrap items-center gap-2 font-[600] text-small"
               >
                 {dayHeading(spec.locale, day.date)}
@@ -102,14 +113,15 @@ export function Agenda({
                 ) : null}
               </h3>
               {day.holiday !== null ? (
-                <p className="m-0 text-foreground text-small">{day.holiday} · Closed</p>
-              ) : closed ? (
-                <p className="m-0 text-muted-foreground text-small">Closed</p>
-              ) : mine ? (
-                <p className="m-0 text-muted-foreground text-small">
-                  Open{" "}
-                  {mine.hours.map((s) => clockRange(spec, s.from, s.to)).join(", ") ||
-                    "for extra hours only"}
+                <p data-flip-key={`hours-${day.date}`} className="m-0 text-foreground text-small">
+                  {day.holiday} · Closed
+                </p>
+              ) : closed || mine ? (
+                <p
+                  data-flip-key={`hours-${day.date}`}
+                  className="m-0 text-muted-foreground text-small"
+                >
+                  {closed ? "Closed" : `Open ${hours || "for extra hours only"}`}
                 </p>
               ) : null}
               {day.clockShift !== 0 ? (
@@ -121,16 +133,28 @@ export function Agenda({
                 </p>
               ) : null}
               {lines.length > 0 ? (
-                <ul className="m-0 grid list-none gap-1 p-0">
+                <ul className="m-0 grid list-none gap-1.5 p-0">
                   {lines.map((line) => (
-                    <li key={line.key} className="text-muted-foreground text-small">
-                      {line.text}
+                    <li
+                      key={line.exception.id}
+                      data-flip-key={`exception-${line.exception.id}-${day.date}`}
+                    >
+                      <ExceptionRow
+                        spec={spec}
+                        line={line}
+                        owner={agent ? undefined : line.agent}
+                        locale={brand.locale}
+                        onOpen={onOpenException}
+                      />
                     </li>
                   ))}
                 </ul>
               ) : null}
               {rows.length > 0 ? (
-                <ul className="m-0 grid list-none gap-1.5 p-0">
+                <ul
+                  data-flip-key={`showings-${day.date}`}
+                  className="m-0 grid list-none gap-1.5 p-0"
+                >
                   {rows.map((booking) => (
                     <li key={booking.id} data-flip-key={booking.id}>
                       <AgendaRow
@@ -146,7 +170,10 @@ export function Agenda({
                   ))}
                 </ul>
               ) : closed ? null : (
-                <p className="m-0 text-muted-foreground text-small">
+                <p
+                  data-flip-key={`showings-${day.date}`}
+                  className="m-0 text-muted-foreground text-small"
+                >
                   No {showings.toLocaleLowerCase(spec.locale)}
                 </p>
               )}
@@ -155,6 +182,75 @@ export function Agenda({
         );
       })}
     </ol>
+  );
+}
+
+/** In the padding before its part, which the line's start cuts off: a dot only ever sits between two. */
+const dot = (
+  <span aria-hidden="true" className="absolute start-1.5 font-normal text-muted-foreground">
+    ·
+  </span>
+);
+
+/** "Priya Raman · Time off 2:00 – 6:00 PM · Closing appointment", with its band's pattern. */
+function ExceptionRow({
+  spec,
+  line: { exception, span },
+  owner,
+  locale,
+  onOpen,
+}: {
+  spec: CalendarSpec;
+  line: ExceptionSpan;
+  /** Whose it is, under "All agents". */
+  owner: Resource | undefined;
+  locale: string;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-open-exception={exception.id}
+      onClick={() => onOpen(exception.id)}
+      className="grid min-h-11 w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 rounded-[10px] border border-border bg-surface-2 px-3 py-2 text-start text-small hover:border-neutral-8"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "relative size-5 rounded-[5px]",
+          exception.kind === "blackout" ? "cal-timeoff" : "cal-extra",
+        )}
+      />
+      <span className="min-w-0 overflow-hidden">
+        <span className="-ms-4 flex flex-wrap items-center">
+          {owner ? (
+            <span className="flex items-center gap-1.5 ps-4 text-foreground">
+              <Avatar
+                name={owner.name}
+                locale={locale}
+                size="sm"
+                className="size-5 text-[0.5625rem]"
+              />
+              {owner.name}
+              <span className="sr-only">, </span>
+            </span>
+          ) : null}
+          <span className="relative ps-4 font-[560] text-foreground">
+            {owner ? dot : null}
+            {kindLabel(exception.kind)} <bdi className="tabular-nums">{spanText(spec, span)}</bdi>
+          </span>
+          {exception.note ? (
+            <span className="relative min-w-0 ps-4 text-muted-foreground">
+              {dot}
+              <span className="sr-only">, </span>
+              <span dir="auto" className="block truncate">
+                {exception.note}
+              </span>
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </button>
   );
 }
 
@@ -192,12 +288,12 @@ function AgendaRow({
       <Fragment key={`${booking.start}|${booking.end}`}>
         {/* The name is the row's own text (WCAG 2.5.3); separators are hidden, commas read instead. */}
         <span className="font-[600] text-small tabular-nums">
-          {officeRange(spec, zone, Date.parse(booking.start), Date.parse(booking.end))}
+          <bdi>{officeRange(spec, zone, Date.parse(booking.start), Date.parse(booking.end))}</bdi>
           <span className="sr-only">, </span>
         </span>
         <span className="grid min-w-0 gap-0.5">
           {/* Data text takes its own direction (an English name keeps its start in RTL, 1.9b note). */}
-          <span dir="auto" className="truncate font-[560] text-small">
+          <span dir="auto" className="align-with-page truncate font-[560] text-small">
             {clientName(booking, clientNoun, locale)}
             {booking.catalogItem ? (
               <span className="font-normal text-muted-foreground">

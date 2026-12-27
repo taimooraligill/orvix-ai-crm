@@ -23,7 +23,8 @@ import {
  * `?mock=session.me:INTERNAL`), so error states can be reviewed; `?chat=<scenario>` turns on a
  * one-off chat situation (`store.ts`, 1.8b: `slow`, `error`, `slot-taken` …); `?live=demo` or
  * `?live=reconnect` plays a realtime scenario (1.9b), and `?live=calendar` books, moves and cancels
- * showings as someone else would (1.11a); `?docs=indexing` keeps a saved document "Indexing…" for a
+ * showings as someone else would (1.11a), while `?live=availability` changes hours and time off
+ * (1.11b); `?docs=indexing` keeps a saved document "Indexing…" for a
  * few seconds, and `?docs=elsewhere` saves a change to an open document as another tab would
  * (1.10b); `?latency=<ms>` delays every API answer (1.11a, gate checks). Unsplash covers come from
  * the review build's local cache when it has one (`image-cache.ts`, ADR-0018 D6).

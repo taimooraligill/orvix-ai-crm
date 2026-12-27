@@ -68,9 +68,11 @@ export type ChatScenario = (typeof CHAT_SCENARIOS)[number];
  * few seconds after the realtime socket connects. `reconnect` drops the socket a few seconds after
  * it connects and refuses it for a while; meanwhile another client moves a stage, which the full
  * refetch after the reconnect brings in. `calendar` (1.11a, ADR-0021 U5) books a showing, then moves
- * another and cancels a third, a few seconds apart (`calendar-live.ts`).
+ * another and cancels a third, a few seconds apart (`calendar-live.ts`). `availability` (1.11b,
+ * ADR-0021 B6) changes hours and exceptions in five steps, ending with a showing before the grid's
+ * first hour.
  */
-export const LIVE_SCENARIOS = ["demo", "reconnect", "calendar"] as const;
+export const LIVE_SCENARIOS = ["demo", "reconnect", "calendar", "availability"] as const;
 export type LiveScenario = (typeof LIVE_SCENARIOS)[number];
 
 /**

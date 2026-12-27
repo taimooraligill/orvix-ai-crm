@@ -10,16 +10,35 @@ import {
   implicitErrors,
   Problem,
   RealtimeEvent,
+  type Resource,
   type SlotOffer,
   Transcript,
 } from "@orvix-ai-crm/contracts";
 import { ERROR_STATUS, REALTIME_PING, REALTIME_PONG } from "@orvix-ai-crm/contracts/values";
-import { addDays, localDateOf, weekdayOf, zonedTimeToEpochMs } from "@orvix-ai-crm/core";
+import {
+  addDays,
+  localDateOf,
+  localTimeOf,
+  weekdayOf,
+  zonedTimeToEpochMs,
+} from "@orvix-ai-crm/core";
 import { RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { encodeSlotToken, freeSlots, slotForToken } from "./availability";
-import { bookElsewhere, CALENDAR_ARRIVAL, cancelElsewhere, moveElsewhere } from "./calendar-live";
+import {
+  AVAILABILITY_STEPS,
+  bookEarlyElsewhere,
+  bookElsewhere,
+  CALENDAR_ARRIVAL,
+  cancelElsewhere,
+  deleteTimeOffElsewhere,
+  EARLY_ARRIVAL,
+  earlyHoursElsewhere,
+  hoursElsewhere,
+  moveElsewhere,
+  timeOffElsewhere,
+} from "./calendar-live";
 import { createHandlers } from "./handlers";
 import { MOCK_ROUTES } from "./routes";
 import { MockStore } from "./store";
@@ -917,5 +936,90 @@ describe("calendar and slot-engine fixes (1.11a, ADR-0015 'Revision 1.11')", () 
       "booking.updated",
       "booking.cancelled",
     ]);
+  });
+
+  it("?live=availability changes hours and exceptions, then books before the first hour (1.11b)", () => {
+    const events: { type: string; id: string }[] = [];
+    const stop = store.subscribe((e) => events.push(e));
+    const agents = [...store.resources.values()];
+    const maya = agents[0] as Resource;
+    const priya = agents.at(-1) as Resource;
+    expect(AVAILABILITY_STEPS).toEqual([
+      timeOffElsewhere,
+      hoursElsewhere,
+      deleteTimeOffElsewhere,
+      earlyHoursElsewhere,
+      bookEarlyElsewhere,
+    ]);
+    const [off, hours, gone, early, booked] = AVAILABILITY_STEPS.map((step) => step(store)) as [
+      ReturnType<typeof timeOffElsewhere>,
+      ReturnType<typeof hoursElsewhere>,
+      ReturnType<typeof deleteTimeOffElsewhere>,
+      ReturnType<typeof earlyHoursElsewhere>,
+      ReturnType<typeof bookEarlyElsewhere>,
+    ];
+    stop();
+    expect(off).toMatchObject({ resourceId: priya.id, kind: "blackout" });
+    expect(hours?.weeklyHours.tue[0]?.[0]).toBe("07:00");
+    expect(hours?.origin).toBe("own");
+    expect(store.exceptions.has(gone?.id ?? "")).toBe(false);
+    expect(early).toMatchObject({ resourceId: maya.id, kind: "extra" });
+    // The showing lies inside the extra hours, long before anyone's opening time.
+    expect(booked?.lead?.name).toBe(EARLY_ARRIVAL.name);
+    expect(booked?.start).toBe(early?.start);
+    expect(localTimeOf(Date.parse(booked?.start ?? ""), ZONE)).toBe("05:00");
+    expect(events).toEqual([
+      { type: "availability.changed", id: priya.id },
+      { type: "availability.changed", id: priya.id },
+      { type: "availability.changed", id: priya.id },
+      { type: "availability.changed", id: maya.id },
+      { type: "booking.created", id: booked?.id },
+      { type: "lead.upserted", id: booked?.lead?.id },
+    ]);
+  });
+});
+
+describe("hours and exceptions tell everyone, and create the sandbox (1.11b, D2, D4)", () => {
+  const priya = () =>
+    [...store.resources.values()].find((r) => r.key === "priya-raman") as Resource;
+
+  it("saving hours, adding and deleting an exception each send `availability.changed`", async () => {
+    const events: { type: string; id: string }[] = [];
+    const stop = store.subscribe((e) => events.push(e));
+    const agent = priya();
+    const saved = await call("resources.setHours", {
+      path: `/api/resources/${agent.id}/hours`,
+      body: { weeklyHours: { ...agent.weeklyHours, sat: [] } },
+    });
+    expect(((await saved.json()) as Resource).origin).toBe("own");
+    const added = await call("exceptions.create", {
+      path: "/api/availability/exceptions",
+      body: {
+        resourceId: agent.id,
+        kind: "blackout",
+        start: new Date(T0 + 86_400_000).toISOString(),
+        end: new Date(T0 + 90_000_000).toISOString(),
+        note: null,
+      },
+    });
+    const { id } = (await added.json()) as { id: string };
+    const deleted = await call("exceptions.delete", {
+      path: `/api/availability/exceptions/${id}`,
+    });
+    stop();
+    expect(deleted.status).toBe(204);
+    expect(events).toEqual(Array(3).fill({ type: "availability.changed", id: agent.id }));
+  });
+
+  it("deleting a seeded exception as the first write creates the sandbox, like every write (D2)", async () => {
+    const [seeded] = [...store.exceptions.keys()];
+    expect(store.sandbox).toBeNull();
+    const missing = await call("exceptions.delete", {
+      path: "/api/availability/exceptions/c3e4a5b6-7d8e-4f9a-8b1c-2d3e4f5a6b7c",
+    });
+    expect(missing.status).toBe(404);
+    expect(store.sandbox).toBeNull();
+    await call("exceptions.delete", { path: `/api/availability/exceptions/${seeded}` });
+    expect(store.sandbox).not.toBeNull();
   });
 });

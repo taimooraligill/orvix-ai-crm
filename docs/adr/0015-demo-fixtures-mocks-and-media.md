@@ -56,7 +56,7 @@ The calendar admin exercises the calendar, availability and booking mocks, and s
   - **`availability.changed`:** emitted by `resources.setHours`, `exceptions.create` and `exceptions.delete`.
   - **`exceptions.delete` calls `touch()`**, like every other write (the first write creates the sandbox, C2.3). Exceptions are cloned with the bookings on the first write (ADR-0021 D2), so the mock's per-session copy already behaves like the clone.
   - **`?live=availability` (owner, decision 45; ADR-0021 B6):** with MSW every change happens in this tab, so this scenario changes an agent's hours and exceptions as someone else would. It's a fourth `?live=` value (`?hours=` is the editor's own param), dev and preview builds only, kept in `mocks/calendar-live.ts`, once per session, counted from the first realtime connection. Every step but the last sends `availability.changed`:
-    1. at 6 s, an hour of time off for Priya Raman on her next working day (an open hours editor must not show its notice);
+    1. at 6 s, an hour of time off for Priya Raman on the next working day (an open hours editor must not show its notice);
     2. at 12 s, Priya's Tuesday opens at 7:00 AM (the editor shows the notice; the held range and the agent's hours line wait for the next input);
     3. at 18 s, the seed's "Closing appointment" is deleted (an open sheet on it says it no longer exists);
     4. at 24 s, early extra hours for Maya Chen, before the grid's first hour (the band is cut at the edge while the range is held);

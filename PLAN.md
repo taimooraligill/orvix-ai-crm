@@ -912,7 +912,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Findings that changed code:** the save toast covering the editor's Save; the delete toast jumping 204 px as the sheet closed; two RTL-only layout shifts (the counter, the hint line); phone rows starting a wrapped line with "·"; focus after "Remove hidden characters" falling back to the sheet; the error summary's links too small to tap at 390; the landing growing past the 0.5 KiB bar (the toast area moved out of `shell/hooks.ts`); probe 15 (removal also taking tabs) slipping past the tests.
     - **Verify:** `pnpm verify --force` 21/21 (ui 329, was 322, incl. 268 Chromium, was 261; platform 498, was 454; contracts 757, config 276, core 52, real estate 20, agency 3); `check:bundle` 21/21 (new: knowledge off the first load; initial JS 120.90 KiB, landing JS 149.36 KiB, CSS 20.10 KiB, the workspace chunk 27.67 KiB, the knowledge page +12.07 KiB and the document editor +17.26 KiB lazy, the catalog page 40.29 KiB, the listing editor 12.59 KiB, the pipeline page 60.92 KiB, Worker unchanged); `white-label:validate` real estate and agency, `fixtures:validate` valid; route tree unchanged; 29 negative probes caught; the gate checker: 208 state loads (42 states), 295 live checks, the self-audit (66 screenshots), 0 failures, 0 external requests; after a reboot, the gate re-served and smoke-checked on 2026-12-26. See `PROGRESS.md` (1.10b row).
 
-- **1.11 Calendar admin** (owner split, 2026-12-26; ADR-0021 D1): week view (desktop) and agenda list (mobile), weekly-hours rules editor, exceptions, booking detail. Done when all states are in the gallery. Plan approved 2026-12-26 (decision 43: D1–D10, the gaps (c), (e), (g)–(k), U1–U5 and U7, notes 1–6; U6 was never an upgrade, see ADR-0021 §27).
+- **1.11 Calendar admin** (owner split, 2026-12-26; ADR-0021 D1): week view (desktop) and agenda list (mobile), weekly-hours rules editor, exceptions, booking detail. Done when all states are in the gallery. Plan approved 2026-12-26 (decision 43: D1–D10, the gaps (c), (e), (g)–(k), U1–U5 and U7, notes 1–6; U6 was never an upgrade, see ADR-0021 §27). **1.11c** was added by the owner at 1.11b's gate (2026-12-28, decision 46).
 - [x] **1.11a The calendar** (gate `127.0.0.1:4525`)
   - **Includes:** `/app/calendar` with the week view (office time, the locale's first day and hour cycle, hours cropped to the opening range (U2), 72 px per hour or 132 px on coarse pointers, the agent Select with "All agents" packing and "+N", closed hours, lunch, time off, extra hours and holidays drawn distinctly, exceptions under day headings as plain text, the clock-change note, the current-time line, week navigation, a stable height while a week loads) and the agenda at every width (U1); the booking sheet at `?booking=<id>` (the viewer's own time on a second line, View client / View property, past and cancelled read only); cancel by hold-to-confirm and a delayed send with Undo through `DelayedDeletes` (D5; `STALE_VERSION` with "Open showing"); reschedule with a 7-day strip, one day of slots and a confirm step (D6, U3); cancelled showings hidden (D10); live arrivals, moves and cancels (1.9b's rules), `?live=calendar` (U5) and the booking opener (U7); the toast attributes (U4); holidays in `CalendarResponse` (D3) and `excludeBookingId` (U3) with the mock fixes (c), (g), (h) (ADR-0014 and ADR-0015 "Revision 1.11"); booking events refreshing `["calendar"]`; the lazy `virtual:orvix-calendar`; the new `core/time.ts` helpers; the 22nd `check:bundle` check; the `startMocks` comment carried from 1.10b; `/__preview/calendar/<state>` (about 39).
   - **Verify:** `pnpm verify --force`, `pnpm check:bundle` (22/22), `pnpm white-label:validate real-estate`, `pnpm white-label:validate agency`, `pnpm fixtures:validate`, the route tree unchanged, the negative probes restored byte for byte, the Playwright + axe checker (every state at 390 and 1440, spot checks at 768 and 1920, light and dark, RTL, reduced motion, the stricter 44 px tap check at 390 and at 768 with touch, a state page beside the live page at 1440, the live page in three viewer zones, CLS on a week change with 400 ms of added latency), the mandatory self-audit, a full re-run after the last code edit, and the owner's sign-off on `127.0.0.1:4525`. Gate evidence (scripts, logs, README, sha256 manifest, `serve.sh`) in `~/orvix-archive/gates/step-1-11/1.11a/`, outside the repo.
@@ -942,7 +942,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
       - 40 negative probes caught: 39 in the full run, and probe 32 by the on-screen check.
       - The gate checker: part A 208 state loads (42 states), part B 24/24 including 60 sheet-flow runs at CLS 0, and the self-audit (121 screenshots). 0 failures.
       - See `PROGRESS.md` (1.11a row).
-- [ ] **1.11b Hours and exceptions** (gate `127.0.0.1:4526`; starts after the 1.11a push and green CI, in a fresh session)
+- [x] **1.11b Hours and exceptions** (gate `127.0.0.1:4526`)
   - **Includes:**
     - The hours editor at `?hours=<agentKey>`: an Open switch per day, up to 4 ranges, "Copy to other days…" (a popover with checkboxes), sorted on Save, messages from `dayHoursProblems`, "Save as my copy" with the inherited notice, the "From demo" chip, the unsaved-changes guard, "changed since you opened them" from a real comparison.
     - The exception sheet: a form at `?exception=new` (Time off / Extra hours, GOV.UK date fields in the locale's order, the time picker, All day, the 80-character note, the warning over booked showings, D7) and a read-only view with Delete at `?exception=<id>` (hold-to-confirm, the delayed delete with Undo).
@@ -956,6 +956,58 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - `/__preview/calendar/<state>` (about 34 more, 42 → 76).
   - **Decided before use (owner, 2026-12-27; decision 45; ADR-0021 "1.11b additions" B1–B12, ADR-0015 "Revision 1.11", design-system §11):** a saved exception is read only; the editors open from the zone line; one button per day with short labels, in a header sized for the worst case at the measured day width; the hours notice compares, never trusts the event; the warning covers now to the horizon and links only after Save; the held layout and its five moments; a stored time off the step grid is kept.
   - **Verify:** as 1.11a, on `127.0.0.1:4526`, with the gate evidence in `~/orvix-archive/gates/step-1-11/1.11b/`, plus the extra checks in ADR-0021 B12 (clipping in every day header on the live page and the state pages, equal column widths for the header comparison, the assistant and the rail opening and closing, D7's warning at 390 px).
+  - **Done when:** the owner signs off the gate.
+  - **Owner decisions at the gate (2026-12-28; decision 46; ADR-0021 "The 1.11b gate", ADR-0016 item 7, design-system §11):** signed off after a hands-on review.
+    - **Kept:** "End time must be in the future"; the hour gutter narrowing between 700 and 600 px; a day's changes listed earliest first.
+    - **Accepted:** Base UI hides the page from screen readers while a time list is open. The axe exception stays limited to that, and is checked again when Base UI is updated.
+    - **Asked for at the sign-off:** a delete with Undo, a failed delete coming back and filter changes on Properties and Knowledge, because the glide they share changed after they were signed off. Nothing jumps.
+    - **Moved to 1.11c:** showings in narrow columns, malformed links and the Properties table.
+  - **Result (2026-12-28): PASS.**
+    - **Built:**
+      - In `apps/platform/src/client/calendar/`: the hours editor, the exception sheet, the time field, the day header and its buttons, the held layout, and the checks that mirror the contracts.
+      - `TimePicker` and its matching rules in `packages/ui`; `core/digits.ts`, for times typed in any script's digits.
+      - `availability.changed` in the contracts, the realtime client and the mocks; `?live=availability`.
+      - `check:bundle`'s calendar check now looks at where code lives; the state pages went from 42 to 76.
+    - **Changed in code approved earlier:** `catalog/flip.ts` (a change that lands during a glide continues from where things are on screen), the agenda's rows, the booking sheet's expired sentence, and how the calendar's route reads its search params.
+    - **Findings that changed code:** the headers collapsing after a week change (caught by 1.11a's checks), lists jumping when a second change landed mid-glide, a URL naming two sheets, a malformed `week` leaving the page blank, the agenda's order and dots, the hour labels at the card's edge, and a failed save's message staying after copying a day.
+    - **Verify:**
+      - `pnpm verify --force` 21/21 with 0 cached: platform 562, was 528; ui 348, was 329 (280 in Chromium, was 268); contracts 762, was 761; core 59, was 56; config 276, real estate 20 and agency 3, unchanged.
+      - `check:bundle` 22/22: initial JS 121.28 KiB, landing JS 149.84 KiB, CSS 21.39 KiB; the calendar page +42.45 KiB, the booking sheet +8.01, the hours editor +24.98 and the exception sheet +30.51 lazy; Worker unchanged.
+      - `white-label:validate` (real estate and agency) and `fixtures:validate` valid; route tree unchanged.
+      - 56 negative probes caught.
+      - The gate checker: 394 views of 76 states, the live checks and 1.11a's own, and 258 audit screenshots. 0 failures.
+      - See `PROGRESS.md` (1.11b row).
+
+- [ ] **1.11c Calendar fixes** (gate `127.0.0.1:4527`; starts after the 1.11b push and green CI, in a fresh session, with its own short plan first)
+  - **Why (owner, 2026-12-28, 1.11b's gate; decision 46):** faults found at 1.11b's gate and left out of its commit. The first two came with 1.11a; the others with 1.9a, 1.10a and 1.10b.
+  - **Includes:**
+    - **Showings in narrow columns (the main item):** the time and the client readable in every layout of the table below, and the name less cut at 1440 px (today "Nadia…", "Ja…"). Dropping AM/PM alone isn't enough: in the narrow columns the client's name is missing altogether. Keep the agent's initials under "All agents": they show whose showing it is.
+      - An idea to measure first: the time on the first line (no AM/PM where it's narrow), the client on the second, then the property. A 30-minute showing is 36 px tall on fine pointers, so two 15 px lines fit. A 20-minute one is 24 px and holds one line.
+    - **Right-to-left:** the week view shows "AM 10:00" and "AM 9". The agenda already wraps its times in `<bdi>`.
+    - **Malformed links:** the calendar's one-line fix (`routes/app/calendar.tsx`: parse the router's params again) on Knowledge, Properties and Pipeline. Avoid the router's `search.strict` option: it also removes params that no route declares, such as `?live=` and campaign tags, from the address on load (checked in `@tanstack/router-core` 1.172.0, `router.ts`).
+    - **The Properties table:** its rows glide like the grid's cards.
+    - A negative probe for each fix.
+  - **Where it starts** (measured on 1.11b's build, 2026-12-28; the scripts are in the 1.11b evidence folder, `scripts/studies/`: `client-names`, `block-room`, `rtl-times`). "All agents" shows 6 showings in that week, one agent 2:
+
+    | Layout | Inside a day column | Room for a showing's text | Names, all agents | Names, one agent |
+    |---|---|---|---|---|
+    | 768, rail open | 55.6 px | 38 px | all missing | all missing |
+    | 1280, assistant open | 69.8 px | 52 px | all missing | all missing |
+    | 1680, both panels | 76.1 px | 58 px | all missing | all missing |
+    | 768 | 82.8 px | 65 px | all missing | all missing |
+    | 1024, rail open | 88.2 px | 70 px | all missing | all missing |
+    | 1440, assistant open | 90.7 px | 73 px | all missing | all missing |
+    | 1024 | 115.8 px | 98 px | 5 missing, 1 cut | 2 cut |
+    | 1280 | 124.4 px | 106 px | 2 missing, 4 cut | 2 cut |
+    | 1440 | 147.3 px | 129 px | 6 cut | 2 cut |
+
+    - Widths: the initials with their gap 20 px, "10:00 AM" 58, "10:00" 35, the first names 29 to 43.
+    - All 10 hour labels and every showing in the week view read backwards in right-to-left. The agenda, the sheets, the time fields and the time list are right.
+  - **For its plan to settle** (Claude, from those widths):
+    - In the two narrowest layouts (38 and 52 px) the initials and "10:00" don't fit on one line: they need 55 px.
+    - A 20-minute showing's one line holds the initials, the time and a first name only from about 97 px (1024 px and wider). In narrower columns, under "All agents", it can't show both the time and the client.
+    - The page check must fail when a name is cut to nothing. 1.11b's skipped every text that ends in an ellipsis, so the missing names passed.
+  - **Verify:** as 1.11b, on `127.0.0.1:4527`; its plan says which parts.
   - **Done when:** the owner signs off the gate.
 
 - [ ] **1.12 Insights**

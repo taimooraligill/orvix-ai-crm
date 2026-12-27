@@ -48,8 +48,8 @@ import type { CalendarSpec } from "./spec";
  *   the booking's own service and agent and `excludeBookingId`, U3) as the chat's slot chips; a
  *   confirm step with the server's label; no Undo; nothing retried on its own. An answer takes the
  *   confirm step's place (owner, 1.11a round 2), so nothing in the sheet moves when it lands: taken,
- *   too soon, changed or gone replace the step (focus moves to the notice); any other failure keeps
- *   it, with the notice under its buttons.
+ *   out of date, changed or gone replace the step (focus moves to the notice); any other failure
+ *   keeps it, with the notice under its buttons.
  * - **Cancel (D5):** hold-to-confirm in its own section; the page sends it later, with Undo.
  */
 
@@ -588,7 +588,7 @@ function Reschedule({
       const code = error instanceof ApiError ? error.code : "NETWORK";
       const problem =
         error instanceof ApiError ? (error.problem as Problem | undefined) : undefined;
-      // Each answer takes the confirm step's place (nothing above it moves): taken and too soon
+      // Each answer takes the confirm step's place (nothing above it moves): taken and out of date
       // bring the times back, changed and gone offer Reload; any other failure keeps the step.
       if (code === "SLOT_TAKEN") {
         const offered =
@@ -803,7 +803,7 @@ function NoticeLine({
         ? "That time was just taken. These are the nearest free times."
         : "That time was just taken. Pick another time."
       : notice.kind === "expired"
-        ? "That time is too soon to book now. These are the times still free."
+        ? "The times shown were out of date. These are the times free now."
         : notice.kind === "stale"
           ? `This ${lowerNoun} changed since you opened it.`
           : notice.kind === "gone"

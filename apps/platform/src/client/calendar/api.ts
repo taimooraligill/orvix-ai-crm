@@ -1,10 +1,14 @@
 import type {
+  AvailabilityException,
+  AvailabilityExceptionCreateRequest,
   AvailabilityQuery,
   AvailabilityResponse,
   Booking,
   BookingCancelRequest,
   BookingRescheduleRequest,
   CalendarResponse,
+  Resource,
+  ResourceHoursRequest,
 } from "@orvix-ai-crm/contracts";
 import { createContext, useContext } from "react";
 import { apiGet } from "../api/client";
@@ -25,6 +29,10 @@ export interface CalendarApi {
     body: BookingCancelRequest,
     options?: { keepalive?: boolean },
   ): Promise<Booking>;
+  /** Replaces an agent's weekly hours (1.11b); a shared demo agent's become the guest's own copy. */
+  setHours(agentId: string, body: ResourceHoursRequest): Promise<Resource>;
+  addException(body: AvailabilityExceptionCreateRequest): Promise<AvailabilityException>;
+  deleteException(id: string, options?: { keepalive?: boolean }): Promise<void>;
 }
 
 export interface CalendarEnv {
@@ -55,6 +63,17 @@ export const httpCalendarApi: CalendarApi = {
   reschedule: (id, body) => apiSend("PATCH", bookingPath(id), body),
   cancel: (id, body, options) =>
     apiSend("POST", `${bookingPath(id)}/cancel`, body, undefined, options),
+  setHours: (agentId, body) =>
+    apiSend("PUT", `/api/resources/${encodeURIComponent(agentId)}/hours`, body),
+  addException: (body) => apiSend("POST", "/api/availability/exceptions", body),
+  deleteException: (id, options) =>
+    apiSend(
+      "DELETE",
+      `/api/availability/exceptions/${encodeURIComponent(id)}`,
+      undefined,
+      undefined,
+      options,
+    ),
 };
 
 export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;

@@ -1,4 +1,9 @@
-import type { Booking, CalendarResponse } from "@orvix-ai-crm/contracts";
+import type {
+  AvailabilityException,
+  Booking,
+  CalendarResponse,
+  Resource,
+} from "@orvix-ai-crm/contracts";
 import { keepPreviousData, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { shouldRetry } from "../api/client";
 import { REALTIME_KEYS } from "../realtime/events";
@@ -6,7 +11,7 @@ import type { CalendarEnv } from "./api";
 
 /**
  * TanStack Query keys for the calendar (ADR-0021 §23): weeks under `["calendar"]` (booking events
- * and, from 1.11b, `availability.changed` refresh them), a booking under `["bookings", "detail"]`
+ * and `availability.changed` refresh them), a booking under `["bookings", "detail"]`
  * (booking events refresh it), a reschedule day's times under `["availability"]`.
  */
 export const calendarKeys = {
@@ -78,4 +83,58 @@ export async function refreshAfterWrite(client: QueryClient, booking: Booking): 
     client.invalidateQueries({ queryKey: REALTIME_KEYS.leadLists }),
     client.invalidateQueries({ queryKey: REALTIME_KEYS.leadDetails }),
   ]);
+}
+
+// ── Hours and exceptions (1.11b) ──
+
+/**
+ * A stretch of days for the time-off warning (B5), under the weeks' own prefix, so a booking made,
+ * moved or cancelled anywhere refreshes it. Unlike a week it never shows another stretch's data.
+ */
+export function stretchQuery(env: CalendarEnv, from: string, to: string) {
+  return queryOptions({
+    queryKey: calendarKeys.week(from, to),
+    queryFn: ({ signal }) => env.api.week(from, to, signal),
+    staleTime: 30_000,
+    retry: shouldRetry,
+  });
+}
+
+/** After hours were saved, or an exception was added or deleted: the weeks and the free times. */
+export async function refreshAfterAvailability(client: QueryClient): Promise<void> {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: calendarKeys.all }),
+    client.invalidateQueries({ queryKey: REALTIME_KEYS.availability }),
+  ]);
+}
+
+const patchWeeks = (client: QueryClient, patch: (week: CalendarResponse) => CalendarResponse) =>
+  client.setQueriesData<CalendarResponse>({ queryKey: calendarKeys.all }, (week) =>
+    week === undefined ? week : patch(week),
+  );
+
+/** An agent as the save returned it, in every cached week at once (every week lists every agent). */
+export function writeAgent(client: QueryClient, agent: Resource): void {
+  patchWeeks(client, (week) => ({
+    ...week,
+    resources: week.resources.map((r) => (r.id === agent.id ? agent : r)),
+  }));
+}
+
+/** A new exception, in the cached week the page shows, so its sheet and band don't wait. */
+export function writeException(
+  client: QueryClient,
+  exception: AvailabilityException,
+  week: { from: string; to: string },
+): void {
+  client.setQueryData<CalendarResponse>(calendarKeys.week(week.from, week.to), (data) =>
+    data === undefined || data.exceptions.some((e) => e.id === exception.id)
+      ? data
+      : {
+          ...data,
+          exceptions: [...data.exceptions, exception].sort((a, b) =>
+            a.start.localeCompare(b.start),
+          ),
+        },
+  );
 }

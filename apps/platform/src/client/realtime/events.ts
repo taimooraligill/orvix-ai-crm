@@ -62,6 +62,9 @@ export function invalidationFor(frame: RealtimeFrame): Invalidation {
         all: false,
         keys: [K.leadLists, K.leadDetails, K.bookings, K.availability, K.calendar],
       };
+    case "availability.changed":
+      // Hours and exceptions change what the calendar shades and which times are free (1.11b, D4).
+      return { all: false, keys: [K.calendar, K.availability] };
     case "catalog.changed":
       return { all: false, keys: [K.catalog] };
     case "document.changed":

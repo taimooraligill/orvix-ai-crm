@@ -1,5 +1,5 @@
-import type { Booking, WeeklyHours } from "@orvix-ai-crm/contracts";
-import { addDays, WEEKDAY_KEYS, zoneOffsetMs } from "@orvix-ai-crm/core";
+import type { AvailabilityException, Booking, WeeklyHours } from "@orvix-ai-crm/contracts";
+import { addDays, localDateOf, localTimeOf, WEEKDAY_KEYS, zoneOffsetMs } from "@orvix-ai-crm/core";
 import type { CalendarSpec } from "./spec";
 
 /**
@@ -9,7 +9,7 @@ import type { CalendarSpec } from "./spec";
  * them; instants are formatted in the office's zone.
  */
 
-type Clock = Pick<CalendarSpec, "locale" | "hourCycle">;
+export type Clock = Pick<CalendarSpec, "locale" | "hourCycle">;
 
 const cache = new Map<string, Intl.DateTimeFormat>();
 function fmt(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
@@ -33,6 +33,11 @@ const timeOptions = (clock: Clock, timeZone: string): Intl.DateTimeFormatOptions
 export function clockTime(clock: Clock, minutes: number): string {
   const whole = Math.round(minutes) % 1440;
   return fmt(clock.locale, timeOptions(clock, "UTC")).format(Date.UTC(2000, 0, 1, 0, whole));
+}
+
+/** `HH:MM` as the locale writes it ("9:00 AM", "17:30"). */
+export function clockText(clock: Clock, time: string): string {
+  return clockTime(clock, Number(time.slice(0, 2)) * 60 + Number(time.slice(3)));
 }
 
 /** An hour for the grid's gutter, as short as the locale writes it ("9 AM", "09"). */
@@ -108,14 +113,16 @@ function zoneName(
   );
 }
 
-/** "Times in Eastern Time (ET), the office's time zone." (D8). */
-export function zoneLine(locale: string, zone: string, at: number): string {
+/** The office's zone by name: "Eastern Time (ET)". */
+export function zoneLabel(locale: string, zone: string, at: number): string {
   const long = zoneName(locale, zone, at, "longGeneric");
   const short = zoneName(locale, zone, at, "shortGeneric");
-  return short === long
-    ? `Times in ${long}, the office's time zone.`
-    : `Times in ${long} (${short}), the office's time zone.`;
+  return short === long ? long : `${long} (${short})`;
 }
+
+/** "Times in Eastern Time (ET), the office's time zone." (D8). */
+export const zoneLine = (locale: string, zone: string, at: number): string =>
+  `Times in ${zoneLabel(locale, zone, at)}, the office's time zone.`;
 
 /**
  * The viewer's own time for a showing, when their zone differs from the office's (D8): "Fri, Dec 11 ·
@@ -192,6 +199,50 @@ export function hoursSummary(clock: Clock, firstDay: number, hours: WeeklyHours)
       return `${days} ${run.text}`;
     })
     .join(" · ");
+}
+
+// ── Time off and extra hours (1.11b) ──
+
+export const kindLabel = (kind: AvailabilityException["kind"]): string =>
+  kind === "blackout" ? "Time off" : "Extra hours";
+
+/** An exception's part of one day: "2:00 – 6:00 PM", "all day", "from 6:00 PM", "until 11:00 AM". */
+export function spanText(clock: Clock, { from, to }: { from: number; to: number }): string {
+  if (from <= 0 && to >= 1440) return "all day";
+  if (to >= 1440) return `from ${clockTime(clock, from)}`;
+  if (from <= 0) return `until ${clockTime(clock, to)}`;
+  return clockRange(clock, from, to);
+}
+
+/**
+ * When an exception runs, in office time: "Tue, Dec 15 · 2:00 – 6:00 PM", "Mon, Dec 21 – Wed, Dec 23 ·
+ * All day", or "Sat, Mar 13, 6:00 PM – Mon, Mar 15, 11:00 AM". The year shows only when it isn't
+ * `now`'s.
+ */
+export function exceptionWhen(
+  clock: Clock,
+  zone: string,
+  exception: Pick<AvailabilityException, "start" | "end">,
+  now: number,
+): string {
+  const start = Date.parse(exception.start);
+  const end = Date.parse(exception.end);
+  const midnight = (ms: number) => localTimeOf(ms, zone) === "00:00";
+  const allDay = midnight(start) && midnight(end);
+  const from = localDateOf(start, zone);
+  const to = localDateOf(allDay ? end - 1 : end, zone);
+  const year = localDateOf(now, zone).slice(0, 4);
+  const day = (date: string) =>
+    fmt(clock.locale, {
+      timeZone: "UTC",
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      ...(from.startsWith(year) && to.startsWith(year) ? {} : { year: "numeric" }),
+    }).format(noon(date));
+  if (allDay) return `${from === to ? day(from) : `${day(from)} – ${day(to)}`} · All day`;
+  if (from === to) return `${day(from)} · ${officeRange(clock, zone, start, end)}`;
+  return `${day(from)}, ${officeTime(clock, zone, start)} – ${day(to)}, ${officeTime(clock, zone, end)}`;
 }
 
 /** The client's name, or "Unnamed client". */
