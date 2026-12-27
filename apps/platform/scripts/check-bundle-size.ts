@@ -34,7 +34,10 @@
  * search-param parser) reaches the landing's or the workspace's first load; sizes are reported.
  * 1.10b (ADR-0020 U9, A14): the knowledge page and its document editor are lazy chunks, and no
  * knowledge code (bar the route tree's `?doc=` parser), the upload capsule or the text rules shared
- * with the catalog reach either first load; sizes are reported. 1.15 adds Lighthouse.
+ * with the catalog reach either first load; sizes are reported. 1.11a (ADR-0021 §25): the calendar
+ * page and its booking sheet are lazy chunks holding the lazy calendar spec module, and no calendar
+ * code (bar the route tree's search-param parser) reaches either first load; sizes are reported.
+ * 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
  *   tsx scripts/check-bundle-size.ts [--app <dir>] [--runs <n>] [--gzip-budget-kib <n>]
@@ -551,6 +554,16 @@ const KNOWLEDGE_ONLY = [
   /^packages\/ui\/src\/components\/upload-capsule\.tsx$/,
 ];
 
+/**
+ * Calendar code that must load with the calendar page only (1.11a; ADR-0021 §25): the calendar
+ * modules (but the search-param parser the route tree keeps), the booking sheet, and the lazy
+ * calendar spec module. 1.11b's hours editor and exception sheet live in `calendar/` too.
+ */
+const CALENDAR_ONLY = [
+  /^apps\/platform\/src\/client\/calendar\/(?!search\.ts$)/,
+  /virtual:orvix-calendar$/,
+];
+
 function landingReport() {
   const reportPath = path.join(appDir, "dist", "prerender.json");
   if (!existsSync(reportPath)) fail("dist/prerender.json is missing: the prerender didn't run");
@@ -575,6 +588,10 @@ function landingReport() {
       knowledge?: string[];
       knowledgeEditor?: string[];
       knowledgeModules?: string[];
+      calendar?: string[];
+      calendarSheet?: string[];
+      calendarModules?: string[];
+      calendarSpec?: { file: string; bytes: number } | null;
     };
   };
   if (!report.chunks) fail("dist/prerender.json has no landing chunk list");
@@ -625,6 +642,16 @@ function landingReport() {
   const rulesLazy = [...catalogModules, ...knowledgeModules].some((m) =>
     /^apps\/platform\/src\/client\/shell\/text-rules\.ts$/.test(m),
   );
+  // 1.11a (ADR-0021 §25): the calendar stays lazy, its spec module included.
+  const { calendar, calendarSheet, calendarModules, calendarSpec } = report.chunks;
+  if (!calendar || !calendarSheet || !calendarModules) {
+    fail("dist/prerender.json has no calendar chunk lists (1.11a prerender)");
+  }
+  const calendarInFirstLoad = [...new Set([...modules, ...workspaceModules])].filter((m) =>
+    CALENDAR_ONLY.some((p) => p.test(m)),
+  );
+  const calendarSpecLazy =
+    calendarSpec != null && [...calendar, ...calendarSheet].includes(calendarSpec.file);
   const html = readFileSync(path.join(clientDir, "index.html"), "utf8");
   const root = /<div id="root">([\s\S]*)<\/div>\s*<\/body>/.exec(html)?.[1] ?? "";
   const h1 = (root.match(/<h1\b/g) ?? []).length;
@@ -698,6 +725,13 @@ function landingReport() {
     knowledgeEditorFiles: knowledgeEditor,
     knowledgeEditorGzip: gzipOf(knowledgeEditor),
     knowledgeInFirstLoad,
+    calendarFiles: calendar,
+    calendarGzip: gzipOf(calendar),
+    calendarSheetFiles: calendarSheet,
+    calendarSheetGzip: gzipOf(calendarSheet),
+    calendarInFirstLoad,
+    calendarSpec: calendarSpec ?? null,
+    calendarSpecLazy,
     rulesLazy,
     landingModules: modules.length,
     htmlGzip: gzipSync(html).length,
@@ -883,6 +917,21 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "calendar off the first load (ADR-0021)",
+    value: landing.calendarInFirstLoad.length
+      ? landing.calendarInFirstLoad.slice(0, 3).join(", ")
+      : !landing.calendarSpecLazy
+        ? "calendar spec not in the calendar chunks"
+        : `${landing.calendarFiles.length + landing.calendarSheetFiles.length} lazy file(s)`,
+    limit: "lazy only",
+    ok:
+      landing.calendarInFirstLoad.length === 0 &&
+      landing.calendarSpecLazy &&
+      landing.calendarFiles.length > 0 &&
+      landing.calendarSheetFiles.length > 0,
+    kind: "own",
+  },
+  {
     name: "no chat composer on / (D4)",
     value: `${landing.composers}`,
     limit: "0 until 3.6",
@@ -980,6 +1029,9 @@ console.log(
 );
 console.log(
   `  knowledge (lazy, U9): the page adds ${landing.knowledgeFiles.length} file(s), gzip ${kib(landing.knowledgeGzip)} to the workspace; the document editor adds ${landing.knowledgeEditorFiles.length} file(s), gzip ${kib(landing.knowledgeEditorGzip)} on intent`,
+);
+console.log(
+  `  calendar (lazy, ADR-0021): the page adds ${landing.calendarFiles.length} file(s), gzip ${kib(landing.calendarGzip)} to the workspace; the booking sheet adds ${landing.calendarSheetFiles.length} file(s), gzip ${kib(landing.calendarSheetGzip)} on intent; the calendar spec module ${landing.calendarSpec ? `${landing.calendarSpec.bytes} B raw in ${landing.calendarSpec.file}` : "not found"}`,
 );
 console.log(`  largest JS chunks (gzip; the first load is the entry and its preloads):`);
 for (const c of chunks.slice(0, topN)) {

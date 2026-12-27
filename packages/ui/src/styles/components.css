@@ -850,3 +850,121 @@
     outline-color: Highlight;
   }
 }
+
+/*
+ * Calendar (1.11a; ADR-0021 §11, design-system §11 "Calendar"): the week grid's hour lines, closed
+ * hours, time off (diagonal hatching), extra hours (a dashed, brand-tinted band), a holiday's
+ * column, the current-time line and a showing's live tint. Each kind also carries a text label
+ * (never colour alone) and has a forced-colours fallback. Unlayered where it must beat the block's
+ * own utilities (the 1.9a tint lesson).
+ */
+.cal-hours {
+  background-image: linear-gradient(to bottom, var(--color-hairline) 1px, transparent 1px);
+  background-size: 100% var(--cal-hour, 72px);
+  background-position: 0 var(--cal-offset, 0px);
+}
+.cal-closed {
+  background: var(--color-neutral-3);
+}
+.cal-holiday {
+  background: var(--color-neutral-3);
+}
+.cal-timeoff {
+  background: repeating-linear-gradient(135deg, var(--color-neutral-5) 0 2px, transparent 2px 9px);
+  box-shadow: inset 0 0 0 1px var(--color-neutral-6);
+}
+.cal-extra {
+  background: var(--color-soft);
+  border-radius: 6px;
+}
+.cal-extra::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--color-link);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.cal-now {
+  height: 2px;
+  background: var(--color-danger);
+  translate: 0 var(--cal-now, 0px);
+}
+.cal-now::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: -4px;
+  inset-block-start: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-danger);
+}
+.cal-block[data-highlight] {
+  isolation: isolate;
+  border-color: var(--ring);
+}
+.cal-block[data-highlight]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--soft);
+  pointer-events: none;
+}
+.cal-block[data-highlight="live"] {
+  animation: orvix-board-live-ring 1600ms var(--ease-standard) both;
+}
+.cal-block[data-highlight="live"]::before {
+  animation: orvix-board-live-tint 1600ms var(--ease-standard) both;
+}
+.cal-rise {
+  animation: orvix-cal-rise var(--d3) var(--ease-out) backwards;
+}
+.cal-leave {
+  animation: orvix-cal-leave var(--d3) var(--ease-standard) forwards;
+}
+@keyframes orvix-cal-rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes orvix-cal-leave {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-block[data-highlight="live"],
+  .cal-block[data-highlight="live"]::before,
+  .cal-rise,
+  .cal-leave {
+    animation: none;
+  }
+}
+[data-motion="reduced"] .cal-block[data-highlight="live"],
+[data-motion="reduced"] .cal-block[data-highlight="live"]::before,
+[data-motion="reduced"] .cal-rise,
+[data-motion="reduced"] .cal-leave {
+  animation: none;
+}
+@media (forced-colors: active) {
+  .cal-closed,
+  .cal-holiday {
+    background: none;
+  }
+  .cal-timeoff {
+    background: none;
+    box-shadow: none;
+    border: 2px dashed CanvasText;
+  }
+  .cal-extra::after {
+    border: 2px dotted Highlight;
+  }
+  .cal-now,
+  .cal-now::before {
+    background: Highlight;
+  }
+}

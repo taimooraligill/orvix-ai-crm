@@ -111,13 +111,18 @@ export type BookingRescheduleRequest = z.infer<typeof BookingRescheduleRequest>;
 export const BookingCancelRequest = z.strictObject({ version: z.int().min(1) });
 export type BookingCancelRequest = z.infer<typeof BookingCancelRequest>;
 
-/** Query strings are strings: dates and keys only (ADR-0014). */
+/**
+ * Query strings are strings: dates, keys and IDs only (ADR-0014). `excludeBookingId` (1.11, U3):
+ * a reschedule asks for times as if that booking weren't there, so the times next to its own slot
+ * are offered; the server checks it names a booking of the session's tenant (else `NOT_FOUND`).
+ */
 export const AvailabilityQuery = z
   .strictObject({
     serviceKey: Slug,
     from: LocalDate,
     to: LocalDate,
     resourceKey: Slug.optional(),
+    excludeBookingId: Uuid.optional(),
   })
   .refine(
     (query) => {

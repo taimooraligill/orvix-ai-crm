@@ -43,6 +43,19 @@ export interface DeleteRequest {
   /** Refetch whatever lists show the row (awaited before the ID is released). */
   settle: () => Promise<unknown>;
   onUndo?: () => void;
+  /** The failure toast's description ("It's back in the list. Try again in a moment."). */
+  failedDescription?: string;
+  /**
+   * A failure this write words differently (1.11a, ADR-0021 D5: a cancel answered `STALE_VERSION`
+   * offers "Open showing", not Retry, which would only fail again). `undefined` keeps the default.
+   */
+  failure?: (error: unknown) => FailureToast | undefined;
+}
+
+export interface FailureToast {
+  title: string;
+  description: string;
+  action?: { label: string; run: () => void };
 }
 
 interface Entry {
@@ -143,17 +156,31 @@ export class DelayedDeletes {
       this.entries.delete(id);
       this.show(id);
       return true;
-    } catch {
+    } catch (error) {
       this.entries.delete(id);
       this.show(id);
       await request.settle().catch(() => undefined);
-      toasts.add({
-        title: request.failed,
-        description: "It's back in the list. Try again in a moment.",
-        type: "error",
-        timeout: UNDO_DELETE_MS,
-        actionProps: { children: "Retry", onClick: () => this.start(request, toasts) },
-      });
+      const custom = request.failure?.(error);
+      toasts.add(
+        custom
+          ? {
+              title: custom.title,
+              description: custom.description,
+              type: "error",
+              timeout: UNDO_DELETE_MS,
+              ...(custom.action
+                ? { actionProps: { children: custom.action.label, onClick: custom.action.run } }
+                : {}),
+            }
+          : {
+              title: request.failed,
+              description:
+                request.failedDescription ?? "It's back in the list. Try again in a moment.",
+              type: "error",
+              timeout: UNDO_DELETE_MS,
+              actionProps: { children: "Retry", onClick: () => this.start(request, toasts) },
+            },
+      );
       return false;
     }
   }

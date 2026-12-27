@@ -32,18 +32,20 @@ export interface RealtimeClientProps {
   brand: OrvixBrand;
   /** Opens a client's drawer from anywhere in the workspace. */
   openClient: (id: string) => void;
+  /** Opens a booking's sheet while the calendar page is open (1.11a, U7); `false` elsewhere. */
+  openBooking?: (id: string) => boolean;
   children: ReactNode;
 }
 
-export function RealtimeClient({ brand, openClient, children }: RealtimeClientProps) {
+export function RealtimeClient({ brand, openClient, openBooking, children }: RealtimeClientProps) {
   const client = useQueryClient();
   const env = usePipelineEnv();
   const toast = useToast();
   const [status, setStatus] = useState<RealtimeStatus>("connecting");
   const [live, setLive] = useState<ReadonlySet<string>>(NOTHING_LIVE);
   const [animating, setAnimating] = useState(false);
-  const latest = useRef({ brand, openClient, toast });
-  latest.current = { brand, openClient, toast };
+  const latest = useRef({ brand, openClient, openBooking, toast });
+  latest.current = { brand, openClient, openBooking, toast };
 
   useEffect(() => {
     const timers = new Map<string, number>();
@@ -80,8 +82,13 @@ export function RealtimeClient({ brand, openClient, children }: RealtimeClientPr
       }
     };
     const showToast = (remote: RemoteToast) => {
-      const { brand: current, openClient: open, toast: toasts } = latest.current;
-      toasts.add(remoteToastOptions(current, remote, open));
+      const {
+        brand: current,
+        openClient: open,
+        openBooking: booking,
+        toast: toasts,
+      } = latest.current;
+      toasts.add(remoteToastOptions(current, remote, open, booking));
     };
     const processor = new RealtimeProcessor({
       client,

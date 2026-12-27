@@ -5,6 +5,7 @@ import {
   localDateOf,
   localTimeOf,
   minutesOfDay,
+  wallMinutesOf,
   weekdayOf,
   zonedTimeToEpochMs,
 } from "@orvix-ai-crm/core";
@@ -14,6 +15,11 @@ import type { MockStore } from "./store";
  * A stand-in slot engine for the mocks: weekly hours, holidays, exceptions, lead time, horizon
  * and buffered bookings, like PLAN C2.2. The real engine (pure, in `core`) arrives in 2.4 and the
  * HMAC slot tokens in 2.5; these tokens are unsigned and start with `mock.`.
+ *
+ * Rules 2.4 inherits as tests (1.11, ADR-0015 "Revision 1.11"): a holiday closes the weekly hours
+ * but not an extra opening; an extra opening that overlaps the weekly hours is merged with them, so
+ * no slot is offered twice; slots start on the step grid of the local clock (an opening at 09:10
+ * offers 09:15 first); blackouts are checked again when a token books or moves a showing.
  */
 
 const MINUTE = 60_000;
@@ -71,7 +77,31 @@ function openWindows(store: MockStore, resource: Resource, date: string): [numbe
     if (localDateOf(Date.parse(exception.start), zone) !== date) continue;
     windows.push([Date.parse(exception.start), Date.parse(exception.end)]);
   }
-  return windows;
+  return mergeWindows(windows);
+}
+
+/** Overlapping or touching windows joined into one, earliest first. */
+export function mergeWindows(windows: readonly (readonly [number, number])[]): [number, number][] {
+  const merged: [number, number][] = [];
+  for (const [open, close] of [...windows].sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last !== undefined && open <= last[1]) last[1] = Math.max(last[1], close);
+    else merged.push([open, close]);
+  }
+  return merged;
+}
+
+/** The first start at or after `ms` that lies on the step grid of `zone`'s wall clock. */
+export function onStepGrid(ms: number, stepMin: number, zone: string): number {
+  const offGrid = Math.round(wallMinutesOf(ms, zone)) % stepMin;
+  return offGrid === 0 ? ms : ms + (stepMin - offGrid) * MINUTE;
+}
+
+/** Blackout ranges `[start, end)` of a resource. */
+function blackoutsOf(store: MockStore, resourceId: string): (readonly [number, number])[] {
+  return [...store.exceptions.values()]
+    .filter((e) => e.resourceId === resourceId && e.kind === "blackout")
+    .map((e) => [Date.parse(e.start), Date.parse(e.end)] as const);
 }
 
 export interface SlotQuery {
@@ -79,7 +109,7 @@ export interface SlotQuery {
   from: string;
   to: string;
   resourceKey?: string;
-  /** A booking to ignore when checking conflicts (a reschedule of itself). */
+  /** A booking to ignore when checking conflicts (a reschedule of itself; `excludeBookingId`). */
   ignoreBookingId?: string;
 }
 
@@ -117,11 +147,10 @@ export function freeSlots(
             b.id !== query.ignoreBookingId,
         )
         .map((b) => occupied(store, b));
-      const blackouts = [...store.exceptions.values()]
-        .filter((e) => e.resourceId === resource.id && e.kind === "blackout")
-        .map((e) => [Date.parse(e.start), Date.parse(e.end)] as const);
+      const blackouts = blackoutsOf(store, resource.id);
       for (const [open, close] of openWindows(store, resource, date)) {
-        for (let start = open; start + duration <= close; start += step) {
+        const first = onStepGrid(open, booking.slotStepMin, booking.timezone);
+        for (let start = first; start + duration <= close; start += step) {
           if (start < earliest || start > latest) continue;
           const end = start + duration;
           if (busy.some(([a, b]) => start < b && a < end + buffer)) continue;
@@ -187,13 +216,17 @@ export function slotForToken(store: MockStore, token: string): SlotOffer | undef
   };
 }
 
-/** Is the slot free for its resource now (buffers included), ignoring one booking if given? */
+/**
+ * Is the slot free for its resource now (buffers included), ignoring one booking if given? A
+ * blackout added after the token was issued makes it taken too (1.11, (g)).
+ */
 export function isFree(store: MockStore, slot: SlotOffer, ignoreBookingId?: string): boolean {
   if (store.taken.has(slot.slotToken)) return false;
   const buffer =
     (store.config.services.find((s) => s.key === slot.service.key)?.bufferMin ?? 0) * MINUTE;
   const start = Date.parse(slot.start);
   const end = Date.parse(slot.end);
+  if (blackoutsOf(store, slot.resource.id).some(([a, b]) => start < b && a < end)) return false;
   return ![...store.bookings.values()].some((b) => {
     if (
       b.status !== "confirmed" ||

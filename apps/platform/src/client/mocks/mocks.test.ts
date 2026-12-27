@@ -1,5 +1,7 @@
 import {
+  AvailabilityResponse,
   Booking,
+  CalendarResponse,
   ChatMessageMetadata,
   CitationsPart,
   ENDPOINTS,
@@ -12,11 +14,12 @@ import {
   Transcript,
 } from "@orvix-ai-crm/contracts";
 import { ERROR_STATUS, REALTIME_PING, REALTIME_PONG } from "@orvix-ai-crm/contracts/values";
-import { addDays, localDateOf } from "@orvix-ai-crm/core";
+import { addDays, localDateOf, weekdayOf, zonedTimeToEpochMs } from "@orvix-ai-crm/core";
 import { RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { encodeSlotToken, freeSlots } from "./availability";
+import { encodeSlotToken, freeSlots, slotForToken } from "./availability";
+import { bookElsewhere, CALENDAR_ARRIVAL, cancelElsewhere, moveElsewhere } from "./calendar-live";
 import { createHandlers } from "./handlers";
 import { MOCK_ROUTES } from "./routes";
 import { MockStore } from "./store";
@@ -704,5 +707,215 @@ describe("relative dates at awkward moments (U6)", () => {
         to: "2026-11-02",
       }) ?? [];
     expect(monday[0]?.start).toBe("2026-11-02T14:00:00.000Z"); // 09:00 EST
+  });
+});
+
+describe("calendar and slot-engine fixes (1.11a, ADR-0015 'Revision 1.11')", () => {
+  const resource = (key: string) => {
+    const found = [...store.resources.values()].find((r) => r.key === key);
+    if (!found) throw new Error(key);
+    return found;
+  };
+  const upcoming = (resourceKey: string) => {
+    const found = [...store.bookings.values()]
+      .filter(
+        (b) => b.status === "confirmed" && b.resource.key === resourceKey && b.start > store.iso(),
+      )
+      .sort((a, b) => a.start.localeCompare(b.start))[0];
+    if (!found) throw new Error(`no upcoming booking for ${resourceKey}`);
+    return found;
+  };
+
+  it("returns what overlaps the range, not only what starts in it (c)", async () => {
+    const maya = resource("maya-chen");
+    const start = zonedTimeToEpochMs(addDays(today(), 2), "18:00", ZONE);
+    store.exceptions.set("e0000000-0000-4000-8000-000000000001", {
+      id: "e0000000-0000-4000-8000-000000000001",
+      resourceId: maya.id,
+      kind: "blackout",
+      start: new Date(start).toISOString(),
+      end: new Date(start + 3 * 86_400_000).toISOString(),
+      note: "Away",
+    });
+    const res = await call("calendar.get", {
+      path: "/api/calendar",
+      query: { from: addDays(today(), 4), to: addDays(today(), 4) },
+    });
+    const body = CalendarResponse.parse(await res.json());
+    expect(body.exceptions.map((e) => e.id)).toContain("e0000000-0000-4000-8000-000000000001");
+  });
+
+  it("resolves holidays inside the range, recurring dates included (D3)", async () => {
+    const res = await call("calendar.get", {
+      path: "/api/calendar",
+      query: { from: "2026-12-20", to: "2027-01-02" },
+    });
+    const body = CalendarResponse.parse(await res.json());
+    expect(body.holidays).toEqual([
+      { date: "2026-12-25", name: "Christmas Day" },
+      { date: "2027-01-01", name: "New Year's Day" },
+    ]);
+    const none = CalendarResponse.parse(
+      await (
+        await call("calendar.get", {
+          path: "/api/calendar",
+          query: { from: "2027-02-01", to: "2027-02-07" },
+        })
+      ).json(),
+    );
+    expect(none.holidays).toEqual([]);
+  });
+
+  it("starts slots on the step grid when an opening starts off it (g)", async () => {
+    const daniel = resource("daniel-ortiz");
+    const day = addDays(today(), 7);
+    const weekday = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][
+      new Date(`${day}T12:00:00Z`).getUTCDay()
+    ] as keyof typeof daniel.weeklyHours;
+    store.resources.set(daniel.id, {
+      ...daniel,
+      weeklyHours: { ...daniel.weeklyHours, [weekday]: [["09:10", "11:00"]] },
+    });
+    const slots =
+      freeSlots(store, {
+        serviceKey: "virtual-showing",
+        resourceKey: "daniel-ortiz",
+        from: day,
+        to: day,
+      }) ?? [];
+    expect(slots[0]?.label).toMatch(/9:15/);
+    for (const slot of slots) {
+      const minute = new Date(slot.start).getUTCMinutes();
+      expect(minute % 15).toBe(0);
+      expect(slotForToken(store, slot.slotToken)).toBeDefined();
+    }
+  });
+
+  it("merges an extra opening with the weekly hours, so no slot is offered twice (g)", () => {
+    const maya = resource("maya-chen");
+    const day = addDays(today(), 7);
+    const weekday = weekdayOf(day);
+    if (maya.weeklyHours[weekday].length === 0) return;
+    store.exceptions.set("e0000000-0000-4000-8000-000000000002", {
+      id: "e0000000-0000-4000-8000-000000000002",
+      resourceId: maya.id,
+      kind: "extra",
+      start: new Date(zonedTimeToEpochMs(day, "08:00", ZONE)).toISOString(),
+      end: new Date(zonedTimeToEpochMs(day, "10:00", ZONE)).toISOString(),
+      note: null,
+    });
+    const slots =
+      freeSlots(store, {
+        serviceKey: "buyer-consultation",
+        resourceKey: "maya-chen",
+        from: day,
+        to: day,
+      }) ?? [];
+    const starts = slots.map((s) => s.start);
+    expect(new Set(starts).size).toBe(starts.length);
+    expect(slots[0]?.label).toMatch(/8:00/);
+  });
+
+  it("re-checks blackouts when a token books or moves a showing (g)", async () => {
+    const slot = firstFreeSlot("in-person-showing", "maya-chen");
+    store.exceptions.set("e0000000-0000-4000-8000-000000000003", {
+      id: "e0000000-0000-4000-8000-000000000003",
+      resourceId: slot.resource.id,
+      kind: "blackout",
+      start: slot.start,
+      end: slot.end,
+      note: null,
+    });
+    await expectProblem(
+      await call("bookings.create", {
+        path: "/api/bookings",
+        body: {
+          slotToken: slot.slotToken,
+          contact: { name: "Robin Vale", email: "robin.vale@example.com", phone: null },
+          catalogItemId: null,
+          idempotencyKey: crypto.randomUUID(),
+        },
+      }),
+      "SLOT_TAKEN",
+    );
+    const booking = upcoming("maya-chen");
+    if (booking.service.key !== slot.service.key) return;
+    await expectProblem(
+      await call("bookings.reschedule", {
+        path: `/api/bookings/${booking.id}`,
+        body: { slotToken: slot.slotToken, version: booking.version },
+      }),
+      "SLOT_TAKEN",
+    );
+  });
+
+  it("keeps a reschedule to the same agent and service, and refuses a cancelled booking (h)", async () => {
+    const booking = upcoming("maya-chen");
+    const other = firstFreeSlot(booking.service.key, "daniel-ortiz");
+    await expectProblem(
+      await call("bookings.reschedule", {
+        path: `/api/bookings/${booking.id}`,
+        body: { slotToken: other.slotToken, version: booking.version },
+      }),
+      "SLOT_TOKEN_INVALID",
+    );
+    const cancelled = [...store.bookings.values()].find((b) => b.status === "cancelled");
+    if (!cancelled) throw new Error("the seed has a cancelled booking");
+    const slot = firstFreeSlot(cancelled.service.key, cancelled.resource.key);
+    await expectProblem(
+      await call("bookings.reschedule", {
+        path: `/api/bookings/${cancelled.id}`,
+        body: { slotToken: slot.slotToken, version: cancelled.version },
+      }),
+      "STALE_VERSION",
+    );
+    expect(store.bookings.get(cancelled.id)?.status).toBe("cancelled");
+  });
+
+  it("offers the times next to a showing's own slot with excludeBookingId (U3)", async () => {
+    const booking = upcoming("maya-chen");
+    const day = localDateOf(Date.parse(booking.start), ZONE);
+    const query = { serviceKey: booking.service.key, resourceKey: "maya-chen", from: day, to: day };
+    const without = AvailabilityResponse.parse(
+      await (await call("availability.list", { path: "/api/availability", query })).json(),
+    );
+    const withIt = AvailabilityResponse.parse(
+      await (
+        await call("availability.list", {
+          path: "/api/availability",
+          query: { ...query, excludeBookingId: booking.id },
+        })
+      ).json(),
+    );
+    const starts = withIt.slots.map((s) => s.start);
+    expect(starts).toContain(booking.start);
+    expect(without.slots.map((s) => s.start)).not.toContain(booking.start);
+    expect(withIt.slots.length).toBeGreaterThan(without.slots.length);
+    await expectProblem(
+      await call("availability.list", {
+        path: "/api/availability",
+        query: { ...query, excludeBookingId: "f0000000-0000-4000-8000-000000000009" },
+      }),
+      "NOT_FOUND",
+    );
+  });
+
+  it("?live=calendar books, moves and cancels showings with their events (U5)", () => {
+    const events: string[] = [];
+    const stop = store.subscribe((e) => events.push(e.type));
+    const booked = bookElsewhere(store);
+    const moved = moveElsewhere(store);
+    const cancelled = cancelElsewhere(store, moved?.id);
+    stop();
+    expect(booked?.lead?.name).toBe(CALENDAR_ARRIVAL.name);
+    expect(moved?.version).toBeGreaterThan(1);
+    expect(cancelled?.status).toBe("cancelled");
+    expect(cancelled?.id).not.toBe(moved?.id);
+    expect(events).toEqual([
+      "booking.created",
+      "lead.upserted",
+      "booking.updated",
+      "booking.cancelled",
+    ]);
   });
 });

@@ -79,34 +79,6 @@ export function CatalogPreview() {
   );
 }
 
-export function CalendarPreview() {
-  return (
-    <>
-      <div className="card hidden grid-cols-7 gap-px overflow-hidden p-0 md:grid">
-        {range(7).map((d) => (
-          <div key={d} className="grid content-start gap-2 p-3">
-            <Skeleton className="h-3 w-10" />
-            {range(2 + (d % 3)).map((n) => (
-              <Skeleton key={n} className="h-14 w-full" />
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="grid gap-3 md:hidden">
-        {range(5).map((n) => (
-          <div key={n} className="card flex items-center gap-3 p-4">
-            <Skeleton className="h-10 w-12 shrink-0" />
-            <div className="grid flex-1 gap-2">
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
 export function InsightsPreview() {
   return (
     <div className="grid gap-4">

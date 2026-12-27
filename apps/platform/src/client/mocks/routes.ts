@@ -206,7 +206,11 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
   "realtime.connect": ({ request }) => problemResponse(request, "UPGRADE_REQUIRED"),
 
   "availability.list": ({ store, request, query, spec }) => {
-    const slots = freeSlots(store, query);
+    // `excludeBookingId` (1.11, U3): a booking of this tenant, or `NOT_FOUND` (ADR-0014).
+    if (query.excludeBookingId !== undefined && !store.bookings.has(query.excludeBookingId)) {
+      return problemResponse(request, "NOT_FOUND", { detail: "Unknown booking" });
+    }
+    const slots = freeSlots(store, { ...query, ignoreBookingId: query.excludeBookingId });
     if (slots === undefined)
       return problemResponse(request, "NOT_FOUND", { detail: "Unknown service or resource" });
     return reply(spec, { timeZone: store.config.booking.timezone, slots });
@@ -247,9 +251,19 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
   "bookings.reschedule": ({ store, request, params, body, spec }) => {
     const booking = findBooking(store, params.id);
     if (booking === undefined) return problemResponse(request, "NOT_FOUND");
-    if (booking.version !== body.version) return problemResponse(request, "STALE_VERSION");
+    // A cancelled booking can't move (C2.2's `UPDATE` matches only `status = 'confirmed'`, 1.11).
+    if (booking.status !== "confirmed" || booking.version !== body.version) {
+      return problemResponse(request, "STALE_VERSION");
+    }
     const slot = slotForToken(store, body.slotToken);
-    if (slot === undefined) return problemResponse(request, "SLOT_TOKEN_INVALID");
+    // A reschedule changes only the time: the token must be for the same agent and service (1.11).
+    if (
+      slot === undefined ||
+      slot.resource.id !== booking.resource.id ||
+      slot.service.key !== booking.service.key
+    ) {
+      return problemResponse(request, "SLOT_TOKEN_INVALID");
+    }
     if (Date.parse(slot.start) < store.now() + store.config.booking.leadTimeHours * HOUR) {
       return problemResponse(request, "SLOT_TOKEN_EXPIRED");
     }
@@ -261,12 +275,9 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
     store.touch();
     const updated: Booking = {
       ...booking,
-      status: "confirmed",
       start: slot.start,
       end: slot.end,
       label: slot.label,
-      service: slot.service,
-      resource: slot.resource,
       version: booking.version + 1,
       updatedAt: store.iso(),
     };
@@ -459,16 +470,27 @@ export const MOCK_ROUTES: { [K in EndpointId]: MockRoute<K> } = {
       (r) => query.resourceKey === undefined || r.key === query.resourceKey,
     );
     const ids = new Set(resources.map((r) => r.id));
-    const within = (start: string) => Date.parse(start) >= from && Date.parse(start) < to;
+    // What overlaps the range, not only what starts in it (1.11, (c)): a time-off block that began
+    // the week before still shows.
+    const overlaps = (start: string, end: string) =>
+      Date.parse(start) < to && Date.parse(end) > from;
+    const holidays: { date: string; name: string }[] = [];
+    for (let date = query.from; date <= query.to; date = addDays(date, 1)) {
+      const holiday = store.config.booking.holidays.find(
+        (h) => h.date === date || h.date === date.slice(5),
+      );
+      if (holiday !== undefined) holidays.push({ date, name: holiday.name });
+    }
     return reply(spec, {
       timeZone: zone,
       resources,
       bookings: [...store.bookings.values()]
-        .filter((b) => ids.has(b.resource.id) && within(b.start))
+        .filter((b) => ids.has(b.resource.id) && overlaps(b.start, b.end))
         .sort((a, b) => a.start.localeCompare(b.start)),
-      exceptions: [...store.exceptions.values()].filter(
-        (e) => ids.has(e.resourceId) && within(e.start),
-      ),
+      exceptions: [...store.exceptions.values()]
+        .filter((e) => ids.has(e.resourceId) && overlaps(e.start, e.end))
+        .sort((a, b) => a.start.localeCompare(b.start)),
+      holidays,
     });
   },
   "resources.setHours": ({ store, request, params, body, spec }) => {

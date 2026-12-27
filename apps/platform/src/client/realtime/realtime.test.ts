@@ -263,7 +263,8 @@ describe("events (thin, ADR-0011 §3)", () => {
     for (const type of ["booking.created", "booking.updated", "booking.cancelled"] as const) {
       expect(invalidationFor({ type, id })).toEqual({
         all: false,
-        keys: [K.leadLists, K.leadDetails, K.bookings, K.availability],
+        // The calendar's weeks too, since 1.11a (ADR-0011 "Revision 1.11", ADR-0021 D4).
+        keys: [K.leadLists, K.leadDetails, K.bookings, K.availability, K.calendar],
       });
     }
     expect(invalidationFor({ type: "catalog.changed", id })).toEqual({
@@ -574,7 +575,8 @@ describe("the realtime client against the mock hub", () => {
     const card = await firstStageClient();
     const booking = await bookElsewhere(card);
     await rt.handled();
-    expect(rt.marked).toEqual([[card.id]]);
+    // The lead's card and, since 1.11a, the showing itself (the calendar's tint, ADR-0021 §14).
+    expect(rt.marked).toEqual([[card.id, booking.id]]);
     expect(listIds(client, "new")).not.toContain(card.id);
     expect(listIds(client, "booked")[0]).toBe(card.id);
     expect(rt.toasts.map((t) => [t.kind, t.lead.id])).toEqual([["booking", card.id]]);

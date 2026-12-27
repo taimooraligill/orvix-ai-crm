@@ -184,6 +184,14 @@ export function orvixPrerender({
         knowledgeEditor: string[];
         /** Repo-relative modules with code in the knowledge page's and editor's chunks. */
         knowledgeModules: string[];
+        /** What the calendar page adds to the workspace (1.11a; ADR-0021 §25). */
+        calendar: string[];
+        /** What the booking sheet adds on intent, on top of the calendar page. */
+        calendarSheet: string[];
+        /** Repo-relative modules with code in the calendar page's and sheet's chunks. */
+        calendarModules: string[];
+        /** The lazy calendar spec module (§15): its file and rendered bytes. */
+        calendarSpec: { file: string; bytes: number } | null;
       }
     | undefined;
   return {
@@ -281,11 +289,28 @@ export function orvixPrerender({
       const knowledgeEditor = closure(documentEditor).filter(
         (file) => !workspace.includes(file) && !knowledge.includes(file),
       );
+      // The calendar page and its booking sheet (1.11a; ADR-0021 §25): lazy, on top of the workspace.
+      const calendarRoute = facade(/\/src\/client\/routes\/app\/calendar\.tsx\?/);
+      const bookingSheet = facade(/\/src\/client\/calendar\/booking-sheet\.tsx$/);
+      if (calendarRoute.length === 0 || bookingSheet.length === 0) {
+        this.error(
+          "orvix:prerender: the calendar page's or the booking sheet's chunk wasn't found",
+        );
+      }
+      const calendar = closure(calendarRoute).filter((file) => !workspace.includes(file));
+      const calendarSheet = closure(bookingSheet).filter(
+        (file) => !workspace.includes(file) && !calendar.includes(file),
+      );
       let catalogSpec: { file: string; bytes: number } | null = null;
+      let calendarSpec: { file: string; bytes: number } | null = null;
       for (const chunk of chunks) {
         const info = chunk.modules["\0virtual:orvix-catalog"];
         if (info && info.renderedLength > 0) {
           catalogSpec = { file: chunk.fileName, bytes: info.renderedLength };
+        }
+        const cal = chunk.modules["\0virtual:orvix-calendar"];
+        if (cal && cal.renderedLength > 0) {
+          calendarSpec = { file: chunk.fileName, bytes: cal.renderedLength };
         }
       }
       landingChunks = {
@@ -308,6 +333,10 @@ export function orvixPrerender({
         knowledge,
         knowledgeEditor,
         knowledgeModules: [...new Set(modulesOf([...knowledge, ...knowledgeEditor]))].sort(),
+        calendar,
+        calendarSheet,
+        calendarModules: [...new Set(modulesOf([...calendar, ...calendarSheet]))].sort(),
+        calendarSpec,
       };
     },
     async closeBundle() {

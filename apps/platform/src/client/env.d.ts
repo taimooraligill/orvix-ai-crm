@@ -33,6 +33,12 @@ declare module "virtual:orvix-catalog" {
   export default catalog;
 }
 
+declare module "virtual:orvix-calendar" {
+  /** Each vertical's calendar spec, by vertical key (ADR-0021 §15). Imported by the calendar page only. */
+  const calendar: Readonly<Record<string, import("./calendar/spec").CalendarSpec>>;
+  export default calendar;
+}
+
 declare module "virtual:orvix-landing" {
   /** Agency landing copy and the featured verticals' showcase (ADR-0017 "Revision 1.7"). */
   const landing: import("./landing/types").LandingData;

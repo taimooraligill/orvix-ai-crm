@@ -31,8 +31,9 @@ export function parseFrame(data: string): RealtimeFrame | null {
 }
 
 /**
- * Query-key prefixes by data kind. The pipeline's keys exist (1.9a); the calendar, catalog and
- * knowledge pages (1.10–1.11) put their queries under these prefixes so events reach them.
+ * Query-key prefixes by data kind. The pipeline's keys exist (1.9a); the catalog, knowledge and
+ * calendar pages (1.10–1.11) put their queries under these prefixes so events reach them. The
+ * calendar's weeks live under `["calendar"]` (1.11a, ADR-0011 "Revision 1.11").
  */
 export const REALTIME_KEYS = {
   leadLists: ["leads", "list"],
@@ -40,6 +41,7 @@ export const REALTIME_KEYS = {
   leadSearch: ["leads", "search"],
   bookings: ["bookings"],
   availability: ["availability"],
+  calendar: ["calendar"],
   catalog: ["catalog"],
   documents: ["documents"],
 } as const;
@@ -55,8 +57,11 @@ export function invalidationFor(frame: RealtimeFrame): Invalidation {
     case "booking.created":
     case "booking.updated":
     case "booking.cancelled":
-      // A booking changes its lead's next showing (cards) and showings (the drawer).
-      return { all: false, keys: [K.leadLists, K.leadDetails, K.bookings, K.availability] };
+      // A booking changes its lead's next showing (cards), showings (the drawer) and the calendar.
+      return {
+        all: false,
+        keys: [K.leadLists, K.leadDetails, K.bookings, K.availability, K.calendar],
+      };
     case "catalog.changed":
       return { all: false, keys: [K.catalog] };
     case "document.changed":

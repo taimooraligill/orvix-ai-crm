@@ -15,10 +15,14 @@ const TOAST_MAX_PX = 416;
 const TOAST_GAP_PX = 8;
 /** Less free width than this beside an editor sheet, and the toast sits above its footer instead. */
 const TOAST_MIN_PX = 280;
-const EDITOR_SLOTS = '[data-slot="listing-editor"], [data-slot="document-editor"]';
-/** An open editor sheet, unless a delete is closing it (its toast mustn't start beside it). */
-const EDITOR_SHEETS =
-  '[data-slot="listing-editor"][data-open]:not([data-closing]), [data-slot="document-editor"][data-open]:not([data-closing])';
+/**
+ * Sheets toasts must not cover carry `data-toast-avoid`, and the part toasts lift above (their
+ * footer, with Save) `data-toast-footer` (1.11a, ADR-0021 U4; the listing and document editors since
+ * 1.10b, the booking sheet since 1.11a). `data-open` and `data-closing` say when they count.
+ */
+const AVOID_SLOTS = "[data-toast-avoid]";
+/** An open sheet to avoid, unless a delete is closing it (its toast mustn't start beside it). */
+const AVOID_SHEETS = "[data-toast-avoid][data-open]:not([data-closing])";
 
 /**
  * Toasts stay at the bottom centre, but of the area that's free (design-system §11 "Toast"):
@@ -32,7 +36,7 @@ const EDITOR_SHEETS =
 export function measureToastArea(sidePanelOpen: boolean): CSSProperties | undefined {
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
-  const editor = document.querySelector<HTMLElement>(EDITOR_SHEETS);
+  const editor = document.querySelector<HTMLElement>(AVOID_SHEETS);
   if (editor) {
     const sheet = editor.getBoundingClientRect();
     const main = document.getElementById("main")?.getBoundingClientRect();
@@ -54,7 +58,7 @@ export function measureToastArea(sidePanelOpen: boolean): CSSProperties | undefi
         };
       }
     }
-    const footer = editor.querySelector('[data-slot="editor-save"]')?.parentElement;
+    const footer = editor.querySelector("[data-toast-footer]");
     const top = footer?.getBoundingClientRect().top ?? sheet.bottom;
     return {
       left: Math.round(sheet.left),
@@ -138,7 +142,7 @@ export function useToastArea(
         (record) =>
           record.type === "attributes" &&
           record.target instanceof Element &&
-          record.target.matches(EDITOR_SLOTS),
+          record.target.matches(AVOID_SLOTS),
       );
       if (!sheet) {
         schedule();
@@ -150,7 +154,7 @@ export function useToastArea(
     portals.observe(document.body, {
       childList: true,
       subtree: true,
-      attributeFilter: ["data-open", "data-closing"],
+      attributeFilter: ["data-open", "data-closing", "data-toast-avoid"],
     });
     schedule();
     return () => {

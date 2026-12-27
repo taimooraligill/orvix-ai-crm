@@ -43,11 +43,21 @@ export const CalendarQuery = z
   );
 export type CalendarQuery = z.infer<typeof CalendarQuery>;
 
+/**
+ * A holiday inside the requested range (1.11, ADR-0014 "Revision 1.11"): the server resolves the
+ * vertical's holidays, recurring `MM-DD` entries included, to the days of the range. A holiday
+ * closes the weekly hours; an extra opening on a holiday opens that time.
+ */
+export const CalendarHoliday = z.strictObject({ date: LocalDate, name: singleLine(48) });
+export type CalendarHoliday = z.infer<typeof CalendarHoliday>;
+
 export const CalendarResponse = z.strictObject({
   timeZone: TimeZone,
   resources: z.array(Resource).max(20),
   bookings: z.array(Booking).max(500),
   exceptions: z.array(AvailabilityException).max(200),
+  /** At most one per day of the range (43 days counting both ends). */
+  holidays: z.array(CalendarHoliday).max(LIMITS.calendarRangeDays + 1),
 });
 export type CalendarResponse = z.infer<typeof CalendarResponse>;
 

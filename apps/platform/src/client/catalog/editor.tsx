@@ -313,7 +313,9 @@ export default function ListingEditor(props: ListingEditorProps) {
           true
         }
         data-slot="listing-editor"
-        // A delete closes the sheet: toasts stop avoiding it at once (the toast area, 1.10b).
+        // Toasts avoid this sheet while it's open (the toast area, 1.10b; attributes since 1.11a,
+        // U4), and a delete closes it: toasts stop avoiding it at once.
+        data-toast-avoid=""
         data-closing={deleting ? "" : undefined}
         data-item-id={id}
         style={keyboard ? { bottom: keyboard.inset, maxHeight: keyboard.height } : undefined}
@@ -423,7 +425,10 @@ export default function ListingEditor(props: ListingEditorProps) {
           ) : null}
         </div>
         {draft && (isNew || item) ? (
-          <div className="flex flex-wrap items-center gap-2 border-hairline border-t bg-surface px-5 py-3">
+          <div
+            data-toast-footer=""
+            className="flex flex-wrap items-center gap-2 border-hairline border-t bg-surface px-5 py-3"
+          >
             <Button onClick={() => void save()} loading={saving} data-slot="editor-save">
               {inherited ? "Save as my copy" : isNew ? `Add ${one}` : "Save"}
             </Button>

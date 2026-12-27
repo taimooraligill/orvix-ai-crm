@@ -16,6 +16,8 @@ export function remoteToastOptions(
   brand: OrvixBrand,
   remote: RemoteToast,
   open: (id: string) => void,
+  /** On the calendar page (1.11a, U7): opens the booking sheet and returns `true`. */
+  openBooking?: (id: string) => boolean,
 ): Parameters<ReturnType<typeof useToast>["add"]>[0] {
   const text = remoteToastText(brand, remote);
   return {
@@ -29,7 +31,13 @@ export function remoteToastOptions(
       </>
     ),
     timeout: UNDO_MS,
-    actionProps: { children: "View", onClick: () => open(remote.lead.id) },
+    actionProps: {
+      children: "View",
+      onClick: () => {
+        if (remote.kind === "booking" && openBooking?.(remote.booking.id)) return;
+        open(remote.lead.id);
+      },
+    },
   };
 }
 

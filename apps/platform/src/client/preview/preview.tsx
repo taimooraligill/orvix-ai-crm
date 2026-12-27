@@ -2,6 +2,7 @@ import "@orvix-ai-crm/ui/styles/fonts-compare.css";
 import "./preview.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { CalendarPreview } from "./calendar/calendar-page";
 import { CatalogPreview } from "./catalog/catalog-page";
 import { ChatPreview } from "./chat/chat-page";
 import { KnowledgePreview } from "./knowledge/knowledge-page";
@@ -13,7 +14,8 @@ import { TokensPage } from "./tokens-page";
 /** `/__preview/*` (dev and `ORVIX_PREVIEW=1` builds only; ADR-0016 U6). 1.13 adds the gallery; the
  * chat states (1.8a) sit under `/__preview/chat/<state>`, the pipeline states (1.9a) under
  * `/__preview/pipeline/<state>`, the catalog states (1.10a) under `/__preview/catalog/<state>`, the
- * knowledge states (1.10b) under `/__preview/knowledge/<state>`. */
+ * knowledge states (1.10b) under `/__preview/knowledge/<state>`, the calendar states (1.11a) under
+ * `/__preview/calendar/<state>`. */
 const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = {
   "/__preview/tokens": { title: "Tokens, theming and type (1.5a)", render: () => <TokensPage /> },
   "/__preview/primitives": {
@@ -33,6 +35,10 @@ const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = 
   "/__preview/knowledge": {
     title: "Knowledge states (1.10b)",
     render: () => <KnowledgePreview id={null} />,
+  },
+  "/__preview/calendar": {
+    title: "Calendar states (1.11a)",
+    render: () => <CalendarPreview id={null} />,
   },
 };
 
@@ -81,6 +87,16 @@ export function renderPreview(root: HTMLElement): void {
     createRoot(root).render(
       <StrictMode>
         <CatalogPreview id={catalog[1] ?? null} />
+      </StrictMode>,
+    );
+    return;
+  }
+  // `/__preview/calendar/<state>`: one page per calendar state (1.11a; ADR-0021).
+  const calendar = /^\/__preview\/calendar\/([a-z-]+)$/.exec(path);
+  if (calendar) {
+    createRoot(root).render(
+      <StrictMode>
+        <CalendarPreview id={calendar[1] ?? null} />
       </StrictMode>,
     );
     return;

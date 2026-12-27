@@ -4,6 +4,8 @@ export const PACKAGE_NAME = "@orvix-ai-crm/core";
 export * from "./color/index";
 export {
   addDays,
+  dayBoundsMs,
+  dayLengthMinutes,
   formatTimeRangeLabel,
   localDateOf,
   localTimeOf,
@@ -13,8 +15,10 @@ export {
   type WallTime,
   WEEKDAY_KEYS,
   type WeekdayKey,
+  wallMinutesOf,
   wallTimeOf,
   weekdayOf,
+  weekStartOf,
   zonedTimeToEpochMs,
   zoneOffsetMs,
 } from "./time";

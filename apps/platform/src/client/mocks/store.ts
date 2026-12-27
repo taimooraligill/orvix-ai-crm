@@ -67,9 +67,10 @@ export type ChatScenario = (typeof CHAT_SCENARIOS)[number];
  * this tab, so these stand in for someone else. `demo` adds one incoming client, labelled Demo, a
  * few seconds after the realtime socket connects. `reconnect` drops the socket a few seconds after
  * it connects and refuses it for a while; meanwhile another client moves a stage, which the full
- * refetch after the reconnect brings in.
+ * refetch after the reconnect brings in. `calendar` (1.11a, ADR-0021 U5) books a showing, then moves
+ * another and cancels a third, a few seconds apart (`calendar-live.ts`).
  */
-export const LIVE_SCENARIOS = ["demo", "reconnect"] as const;
+export const LIVE_SCENARIOS = ["demo", "reconnect", "calendar"] as const;
 export type LiveScenario = (typeof LIVE_SCENARIOS)[number];
 
 /**

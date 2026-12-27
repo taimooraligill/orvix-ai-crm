@@ -163,7 +163,13 @@ export class RealtimeProcessor {
     const bookingIds = ofType("booking.created");
     // The board's own moves are already on screen, and their mutation refetches when it settles.
     const changed = ofType("lead.upserted").filter((id) => writes.kindOf(id) !== "board");
-    if (changed.length > 0) this.deps.markLive(changed);
+    // Showings booked, moved or cancelled by anyone but this tab (1.11a): the calendar's tint.
+    const showings = [
+      ...bookingIds,
+      ...ofType("booking.updated"),
+      ...ofType("booking.cancelled"),
+    ].filter((id) => writes.kindOf(id) === undefined);
+    if (changed.length > 0 || showings.length > 0) this.deps.markLive([...changed, ...showings]);
 
     const leads = await Promise.all(
       changed.map(async (id) => ({ id, detail: await this.fetchLead(id) })),

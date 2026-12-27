@@ -2,6 +2,7 @@ import { ENDPOINTS, type EndpointId, type ProblemIssue } from "@orvix-ai-crm/con
 import { REALTIME_PING, REALTIME_PONG } from "@orvix-ai-crm/contracts/values";
 import { http } from "msw/http";
 import { ws } from "msw/ws";
+import { bookElsewhere, cancelElsewhere, moveElsewhere } from "./calendar-live";
 import { problemResponse } from "./problem";
 import { MOCK_ROUTES, type RouteContext } from "./routes";
 import type { MockStore } from "./store";
@@ -24,6 +25,12 @@ export interface HandlerOptions {
   delayMs?: number;
   /** `?live=` timings (1.9b); tests shorten them. */
   live?: Partial<LiveTimings>;
+  /**
+   * `?latency=<ms>` (dev and preview builds, 1.11a): every API answer waits this long first, so
+   * the gate can measure layout shifts with real-looking latency (Playwright can't delay what a
+   * service worker answers).
+   */
+  latencyMs?: number;
 }
 
 /** When the `?live=` scenarios act, counted from the first realtime connection. */
@@ -36,6 +43,10 @@ export interface LiveTimings {
   downMs: number;
   /** …and this far into the outage another client changes stage. */
   changeMs: number;
+  /** `calendar` (1.11a): a showing booked elsewhere, then one moved, then one cancelled. */
+  calendarBookMs: number;
+  calendarMoveMs: number;
+  calendarCancelMs: number;
 }
 
 export const LIVE_TIMINGS: LiveTimings = {
@@ -43,6 +54,9 @@ export const LIVE_TIMINGS: LiveTimings = {
   dropMs: 5_000,
   downMs: 3_000,
   changeMs: 1_500,
+  calendarBookMs: 4_000,
+  calendarMoveMs: 8_000,
+  calendarCancelMs: 12_000,
 };
 
 export const REALTIME_URL = "*/api/realtime";
@@ -57,6 +71,13 @@ function runLiveScenario(store: MockStore, timings: LiveTimings, dropAll: () => 
       dropAll();
       setTimeout(() => store.changeElsewhere(), timings.changeMs);
     }, timings.dropMs);
+  } else if (store.live === "calendar") {
+    let moved: string | undefined;
+    setTimeout(() => bookElsewhere(store), timings.calendarBookMs);
+    setTimeout(() => {
+      moved = moveElsewhere(store)?.id;
+    }, timings.calendarMoveMs);
+    setTimeout(() => cancelElsewhere(store, moved), timings.calendarCancelMs);
   }
 }
 
@@ -92,6 +113,7 @@ export function createHandlers(store: MockStore, options: HandlerOptions = {}) {
     const spec = ENDPOINTS[id];
     const method = spec.method.toLowerCase() as "get" | "post" | "put" | "patch" | "delete";
     return http[method](`*${spec.path}`, async ({ request, params }) => {
+      if (options.latencyMs) await new Promise((r) => setTimeout(r, options.latencyMs));
       const forced = store.forcedError(id);
       if (forced !== undefined)
         return problemResponse(request, forced, { detail: "Forced by a mock scenario" });

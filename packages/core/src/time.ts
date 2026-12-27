@@ -158,6 +158,46 @@ export function minutesBetween(fromMs: number, toMs: number): number {
   return Math.round((toMs - fromMs) / MINUTE_MS);
 }
 
+/**
+ * The instants a calendar day spans in `zone`: `[start, end)` from its midnight to the next day's
+ * (1.11, ADR-0021). A day with a clock change is 23 or 25 hours long (Lord Howe: 23.5 or 24.5); a
+ * midnight skipped by a gap starts the day at the first instant after it.
+ */
+export function dayBoundsMs(date: string, zone: string): [number, number] {
+  return [
+    zonedTimeToEpochMs(date, "00:00", zone),
+    zonedTimeToEpochMs(addDays(date, 1), "00:00", zone),
+  ];
+}
+
+/** How many minutes the day really lasts in `zone` (1440 unless the clocks change that day). */
+export function dayLengthMinutes(date: string, zone: string): number {
+  const [start, end] = dayBoundsMs(date, zone);
+  return Math.round((end - start) / MINUTE_MS);
+}
+
+/**
+ * Where an instant sits on its day's wall clock in `zone`, in minutes since midnight (seconds as
+ * a fraction). Calendars place items by this, so a 9 AM showing sits at 9 AM on either side of a
+ * clock change; the two passes through a repeated hour share their places.
+ */
+export function wallMinutesOf(epochMs: number, zone: string): number {
+  const { hour, minute, second } = wallTimeOf(epochMs, zone);
+  return hour * 60 + minute + second / 60;
+}
+
+/**
+ * The first day of the week that contains `date`, for a week starting on `firstDay` (ISO numbering,
+ * as `Intl.Locale#getWeekInfo()` gives it: 1 = Monday … 7 = Sunday).
+ */
+export function weekStartOf(date: string, firstDay: number): string {
+  if (!Number.isInteger(firstDay) || firstDay < 1 || firstDay > 7) {
+    throw new Error(`${firstDay} is not an ISO weekday (1–7)`);
+  }
+  const iso = WEEKDAY_KEYS.indexOf(weekdayOf(date)) + 1;
+  return addDays(date, -((iso - firstDay + 7) % 7));
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }

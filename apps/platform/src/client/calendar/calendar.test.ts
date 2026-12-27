@@ -1,0 +1,456 @@
+import type { AvailabilityException, Booking, Resource } from "@orvix-ai-crm/contracts";
+import { zonedTimeToEpochMs } from "@orvix-ai-crm/core";
+import realEstate from "@orvix-ai-crm/vertical-real-estate";
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { invalidationFor, REALTIME_KEYS } from "../realtime/events";
+import { DelayedDeletes, type DeleteToasts } from "../shell/delayed-delete";
+import {
+  clockHour,
+  clockRange,
+  clockTime,
+  dayHeading,
+  hoursSummary,
+  viewerLine,
+  weekLabel,
+  zoneLine,
+} from "./format";
+import { parseCalendarSearch } from "./search";
+import { calendarSpecOf, firstDayOf, hourCycleOf } from "./spec";
+import {
+  agentDay,
+  anyoneOpen,
+  complementSpans,
+  hoursRange,
+  packDay,
+  spanOn,
+  subtractSpans,
+  unionSpans,
+  visibleBookings,
+  weekDays,
+} from "./week";
+
+/**
+ * The calendar's pure parts (ADR-0021 §11, §15, §22; design-system §11 "Calendar"): the search
+ * params, the spec built at build time, the week's geometry in office time across clock changes,
+ * the cropped hours (U2), the lanes and "+N", the words and times, the delayed cancel's failure
+ * toast (D5), and booking events reaching the calendar (D4).
+ */
+
+const NY = "America/New_York";
+const spec = calendarSpecOf(realEstate);
+const H = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
+function resource(key: string, hours?: Resource["weeklyHours"]): Resource {
+  const config = realEstate.booking.resources.find((r) => r.key === key);
+  if (!config) throw new Error(key);
+  return {
+    id: `00000000-0000-4000-8000-0000000000${key.length.toString().padStart(2, "0")}`,
+    key,
+    name: config.name,
+    kind: config.kind,
+    roleTitle: config.roleTitle ?? null,
+    avatarUrl: null,
+    origin: "inherited",
+    services: [...config.services],
+    weeklyHours: hours ?? config.weeklyHours ?? realEstate.booking.weeklyHours,
+  };
+}
+
+describe("search params (ADR-0021 §22)", () => {
+  it("keeps valid values and drops the rest", () => {
+    expect(
+      parseCalendarSearch({
+        view: "agenda",
+        week: "2026-12-20",
+        agent: "maya-chen",
+        booking: "74FA5569-2755-51EC-81D8-48E8E9C85A13",
+      }),
+    ).toEqual({
+      view: "agenda",
+      week: "2026-12-20",
+      agent: "maya-chen",
+      booking: "74fa5569-2755-51ec-81d8-48e8e9c85a13",
+    });
+    expect(
+      parseCalendarSearch({ view: "month", week: "2026-02-30", agent: "Maya Chen", booking: "x" }),
+    ).toEqual({});
+    expect(parseCalendarSearch({ week: 20261220, agent: ["maya-chen"] })).toEqual({});
+  });
+});
+
+describe("the calendar spec, built at build time (§15)", () => {
+  it("reads the locale's first day of the week and hour cycle", () => {
+    expect(firstDayOf("en-US")).toBe(7);
+    expect(firstDayOf("en-GB")).toBe(1);
+    expect(firstDayOf("de-DE")).toBe(1);
+    expect(hourCycleOf("en-US")).toBe("h12");
+    expect(hourCycleOf("en-GB")).toBe("h23");
+  });
+
+  it("takes the zone, step, lead time, horizon and opening range from config", () => {
+    expect(spec).toEqual({
+      timeZone: NY,
+      locale: "en-US",
+      firstDay: 7,
+      hourCycle: "h12",
+      slotStepMin: 15,
+      leadTimeHours: 2,
+      horizonDays: 21,
+      openMinutes: [H("09:00"), H("18:00")],
+    });
+  });
+});
+
+describe("the week in office time (§11)", () => {
+  it("starts on the locale's first day and marks today, the past, holidays and clock changes", () => {
+    const days = weekDays("2027-03-14", NY, "2027-03-16", [
+      { date: "2027-03-17", name: "St Patrick's Day" },
+    ]);
+    expect(days.map((d) => d.date)).toEqual([
+      "2027-03-14",
+      "2027-03-15",
+      "2027-03-16",
+      "2027-03-17",
+      "2027-03-18",
+      "2027-03-19",
+      "2027-03-20",
+    ]);
+    expect(days[0]?.clockShift).toBe(60);
+    expect(days[1]?.clockShift).toBe(0);
+    expect(days.map((d) => d.today)).toEqual([false, false, true, false, false, false, false]);
+    expect(days.filter((d) => d.past).map((d) => d.date)).toEqual(["2027-03-14", "2027-03-15"]);
+    expect(days[3]?.holiday).toBe("St Patrick's Day");
+    expect(weekDays("2027-11-07", NY, "2027-11-01")[0]?.clockShift).toBe(-60);
+  });
+
+  it("places a 9 AM showing at 9 AM before, on and after a clock change", () => {
+    for (const date of ["2027-03-13", "2027-03-14", "2027-03-15"]) {
+      const [day] = weekDays(date, NY, date);
+      if (!day) throw new Error("day");
+      const start = zonedTimeToEpochMs(date, "09:00", NY);
+      expect(spanOn(day, start, start + 30 * 60_000, NY)).toEqual({ from: 540, to: 570 });
+    }
+  });
+
+  it("cuts a multi-day block per day, keeping each day's own length", () => {
+    const days = weekDays("2027-03-13", NY, "2027-03-13");
+    const start = zonedTimeToEpochMs("2027-03-13", "18:00", NY);
+    const end = zonedTimeToEpochMs("2027-03-15", "11:00", NY);
+    const spans = days.slice(0, 3).map((day) => spanOn(day, start, end, NY));
+    expect(spans).toEqual([
+      { from: H("18:00"), to: 1440 },
+      { from: 0, to: 1440 },
+      { from: 0, to: H("11:00") },
+    ]);
+  });
+
+  it("keeps a block's length inside the repeated hour of a fall-back day", () => {
+    const [day] = weekDays("2027-11-07", NY, "2027-11-07");
+    if (!day) throw new Error("day");
+    const start = zonedTimeToEpochMs("2027-11-07", "01:30", NY); // 01:30 EDT
+    const span = spanOn(day, start, start + 30 * 60_000, NY); // ends 01:00 EST
+    expect(span?.from).toBe(90);
+    expect(span?.to).toBe(120);
+  });
+
+  it("spans join, subtract and complement without gaps or overlaps (property)", () => {
+    const span = fc
+      .tuple(fc.integer({ min: 0, max: 1439 }), fc.integer({ min: 1, max: 600 }))
+      .map(([from, len]) => ({ from, to: Math.min(1440, from + len) }));
+    const inside = (m: number, s: readonly { from: number; to: number }[]) =>
+      s.some((x) => m >= x.from && m < x.to);
+    fc.assert(
+      fc.property(fc.array(span, { maxLength: 8 }), fc.array(span, { maxLength: 6 }), (a, b) => {
+        const union = unionSpans(a);
+        const cut = subtractSpans(a, b);
+        const rest = complementSpans(a, { from: 0, to: 1440 });
+        // Every minute of the day with plain comparisons, and one assertion per run naming the first
+        // wrong minute, so a failure is a shrunk counterexample, never a slow run of expects.
+        let wrong: string | null = null;
+        for (let i = 1; i < union.length && wrong === null; i++) {
+          if ((union[i]?.from ?? 0) <= (union[i - 1]?.to ?? 0))
+            wrong = `joined spans ${i - 1} and ${i} touch`;
+        }
+        for (let m = 0; m < 1440 && wrong === null; m++) {
+          const inA = inside(m, a);
+          if (inside(m, union) !== inA) wrong = `minute ${m}: join ${!inA}, spans ${inA}`;
+          else if (inside(m, cut) !== (inA && !inside(m, b))) wrong = `minute ${m}: subtract`;
+          else if (inside(m, rest) !== !inA) wrong = `minute ${m}: complement`;
+        }
+        expect(wrong).toBeNull();
+      }),
+      { numRuns: 300 },
+    );
+  }, 30_000);
+
+  it("closes the weekly hours on a holiday, while an extra opening still opens (D3)", () => {
+    const maya = resource("maya-chen");
+    const [christmas] = weekDays("2026-12-25", NY, "2026-12-20", [
+      { date: "2026-12-25", name: "Christmas Day" },
+    ]);
+    if (!christmas) throw new Error("day");
+    const extra: AvailabilityException = {
+      id: "10000000-0000-4000-8000-000000000001",
+      resourceId: maya.id,
+      kind: "extra",
+      start: new Date(zonedTimeToEpochMs("2026-12-25", "12:00", NY)).toISOString(),
+      end: new Date(zonedTimeToEpochMs("2026-12-25", "14:00", NY)).toISOString(),
+      note: "Open house",
+    };
+    const day = agentDay(maya, christmas, [extra], NY);
+    expect(day.hours).toEqual([]);
+    expect(day.open).toEqual([{ from: H("12:00"), to: H("14:00") }]);
+  });
+
+  it("shades only the times when no agent is open and not on time off", () => {
+    const maya = resource("maya-chen");
+    const priya = resource("priya-raman");
+    const [tuesday] = weekDays("2026-12-15", NY, "2026-12-15");
+    if (!tuesday) throw new Error("day");
+    const off: AvailabilityException = {
+      id: "10000000-0000-4000-8000-000000000002",
+      resourceId: maya.id,
+      kind: "blackout",
+      start: new Date(zonedTimeToEpochMs("2026-12-15", "09:00", NY)).toISOString(),
+      end: new Date(zonedTimeToEpochMs("2026-12-15", "17:30", NY)).toISOString(),
+      note: null,
+    };
+    const open = anyoneOpen([
+      agentDay(maya, tuesday, [off], NY),
+      agentDay(priya, tuesday, [off], NY),
+    ]);
+    expect(open).toEqual([
+      { from: H("10:00"), to: H("13:00") },
+      { from: H("14:00"), to: H("18:00") },
+    ]);
+  });
+
+  it("crops the hours to an hour either side of the opening range, widened for outliers (U2)", () => {
+    const agents = realEstate.booking.resources.map((r) => resource(r.key));
+    expect(hoursRange(agents, [], spec.openMinutes)).toEqual({ from: H("08:00"), to: H("19:00") });
+    expect(hoursRange(agents, [{ from: H("19:30"), to: H("20:15") }], spec.openMinutes)).toEqual({
+      from: H("08:00"),
+      to: H("21:00"),
+    });
+    expect(hoursRange([], [], [H("09:00"), H("18:00")])).toEqual({ from: 480, to: 1140 });
+  });
+
+  it("hides cancelled showings and pending cancels (D10, D5)", () => {
+    const base = { status: "confirmed", resource: { id: "r1" } } as unknown as Booking;
+    const rows = [
+      { ...base, id: "a" },
+      { ...base, id: "b", status: "cancelled" },
+      { ...base, id: "c" },
+      { ...base, id: "d", resource: { id: "r2" } },
+    ] as Booking[];
+    expect(visibleBookings(rows, null, (id) => id === "c").map((b) => b.id)).toEqual(["a", "d"]);
+    expect(visibleBookings(rows, "r2", () => false).map((b) => b.id)).toEqual(["d"]);
+  });
+});
+
+describe("lanes for overlapping showings and “+N” (§11, note 2)", () => {
+  const block = fc
+    .tuple(fc.integer({ min: 0, max: 800 }), fc.integer({ min: 24, max: 120 }))
+    .map(([top, height]) => ({ top, height }));
+
+  it("never overlaps two blocks in one lane, and accounts for every block (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.array(block, { maxLength: 12 }),
+        fc.integer({ min: 1, max: 6 }),
+        (raw, maxLanes) => {
+          const blocks = raw.map((b, i) => ({ item: i, ...b }));
+          const { placed, overflow } = packDay(blocks, maxLanes);
+          const seen = [...placed.map((p) => p.item), ...overflow.flatMap((o) => o.hidden)];
+          expect(seen.sort((a, b) => a - b)).toEqual(blocks.map((b) => b.item));
+          for (const p of placed) {
+            expect(p.columns).toBeLessThanOrEqual(maxLanes);
+            expect(p.lane).toBeLessThan(p.columns);
+            for (const q of placed) {
+              if (p === q || p.lane !== q.lane) continue;
+              const overlap = p.top < q.top + q.height && q.top < p.top + p.height;
+              expect(overlap).toBe(false);
+            }
+          }
+          for (const o of overflow) expect(o.hidden.length).toBeGreaterThan(0);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it("shows maxLanes − 1 lanes and a “+N” column, or one button when only one lane fits", () => {
+    const three = [0, 1, 2].map((item) => ({ item, top: 100, height: 36 }));
+    const two = packDay(three, 2);
+    expect(two.placed.map((p) => [p.item, p.lane, p.columns])).toEqual([[0, 0, 2]]);
+    expect(two.overflow).toEqual([{ top: 100, height: 36, lane: 1, columns: 2, hidden: [1, 2] }]);
+    const one = packDay(three, 1);
+    expect(one.placed).toEqual([]);
+    expect(one.overflow[0]?.hidden).toEqual([0, 1, 2]);
+    expect(one.overflow[0]?.columns).toBe(1);
+    expect(packDay(three, 4).placed.map((p) => p.columns)).toEqual([3, 3, 3]);
+  });
+});
+
+describe("words and times (D8; design-system §12)", () => {
+  it("writes office times in the locale's clock", () => {
+    expect(clockTime(spec, H("09:00"))).toBe("9:00 AM");
+    expect(clockTime(spec, 1440)).toBe("12:00 AM");
+    expect(clockHour(spec, H("17:00"))).toBe("5 PM");
+    expect(clockRange(spec, H("14:00"), H("18:00"))).toMatch(/^2:00\s?–\s?6:00\sPM$/);
+    const gb = { locale: "en-GB", hourCycle: "h23" as const };
+    expect(clockTime(gb, H("17:30"))).toBe("17:30");
+    expect(clockHour(gb, H("09:00"))).toBe("09");
+  });
+
+  it("names days, weeks and the office's zone", () => {
+    expect(dayHeading("en-US", "2026-12-15")).toBe("Tuesday, December 15");
+    expect(weekLabel("en-US", "2026-12-20")).toMatch(/^Dec 20\s?–\s?26, 2026$/);
+    expect(weekLabel("en-US", "2026-12-27")).toMatch(/^Dec 27, 2026\s?–\s?Jan 2, 2027$/);
+    expect(zoneLine("en-US", NY, Date.UTC(2026, 11, 10))).toBe(
+      "Times in Eastern Time (ET), the office's time zone.",
+    );
+  });
+
+  it("adds the viewer's own time only when their zone differs at that moment", () => {
+    const at = zonedTimeToEpochMs("2026-12-11", "10:00", NY);
+    expect(viewerLine(spec, NY, NY, at)).toBeNull();
+    expect(viewerLine(spec, NY, "America/Detroit", at)).toBeNull();
+    expect(viewerLine(spec, NY, "Asia/Karachi", at)).toBe(
+      "Fri, Dec 11 · 8:00 PM your time (Pakistan Standard Time)",
+    );
+  });
+
+  it("sums up an agent's week from the locale's first day", () => {
+    expect(hoursSummary(spec, 7, realEstate.booking.weeklyHours)).toMatch(
+      /^Sun closed · Mon–Fri 9:00\s?AM\s?–\s?5:30\s?PM · Sat 10:00\s?AM\s?–\s?2:00\s?PM$/,
+    );
+    const priya = resource("priya-raman").weeklyHours;
+    expect(hoursSummary(spec, 7, priya)).toMatch(
+      /^Sun–Mon closed · Tue–Fri 10:00\sAM\s–\s1:00\sPM, 2:00\s–\s6:00\sPM · Sat/,
+    );
+    expect(hoursSummary({ locale: "en-GB", hourCycle: "h23" }, 1, priya)).toMatch(
+      /^Mon closed · Tue–Fri/,
+    );
+  });
+});
+
+describe("the delayed cancel's failure toast (D5)", () => {
+  function fakeToasts() {
+    const open = new Map<
+      string,
+      { title: string; onRemove?: () => void; action?: { children: string; onClick: () => void } }
+    >();
+    let n = 0;
+    const toasts: DeleteToasts = {
+      add: (o) => {
+        const id = `t${++n}`;
+        open.set(id, { title: o.title, onRemove: o.onRemove, action: o.actionProps });
+        return id;
+      },
+      close: (id) => {
+        const t = id ? open.get(id) : undefined;
+        if (!id || !t) return;
+        open.delete(id);
+        t.onRemove?.();
+      },
+    };
+    return { toasts, open };
+  }
+
+  it("a changed showing comes back with “Open showing”, not Retry", async () => {
+    const deletes = new DelayedDeletes();
+    const { toasts, open } = fakeToasts();
+    let opened = 0;
+    deletes.start(
+      {
+        id: "s1",
+        deleted: "Cancelled the showing for Nadia Brooks",
+        failed: "Couldn't cancel the showing for Nadia Brooks",
+        failedDescription: "It's back on the calendar. Try again in a moment.",
+        send: async () => {
+          throw Object.assign(new Error("stale"), { code: "STALE_VERSION" });
+        },
+        settle: async () => undefined,
+        failure: (error) =>
+          (error as { code?: string }).code === "STALE_VERSION"
+            ? {
+                title: "This showing changed since you opened it",
+                description: "It's back on the calendar.",
+                action: { label: "Open showing", run: () => (opened += 1) },
+              }
+            : undefined,
+      },
+      toasts,
+    );
+    await deletes.flush("s1");
+    expect(deletes.isHidden("s1")).toBe(false);
+    const toast = [...open.values()].find((t) => t.title.startsWith("This showing changed"));
+    expect(toast?.action?.children).toBe("Open showing");
+    toast?.action?.onClick();
+    expect(opened).toBe(1);
+    expect([...open.values()].some((t) => t.action?.children === "Retry")).toBe(false);
+  });
+
+  it("any other failure keeps the default toast, with its own description and Retry", async () => {
+    const deletes = new DelayedDeletes();
+    const { toasts, open } = fakeToasts();
+    deletes.start(
+      {
+        id: "s2",
+        deleted: "Cancelled",
+        failed: "Couldn't cancel the showing for Nadia Brooks",
+        send: async () => {
+          throw new Error("offline");
+        },
+        settle: async () => undefined,
+        failure: () => undefined,
+      },
+      toasts,
+    );
+    await deletes.flush("s2");
+    const toast = [...open.values()].find((t) => t.title.startsWith("Couldn't cancel"));
+    expect(toast?.action?.children).toBe("Retry");
+  });
+});
+
+describe("booking events reach the calendar (D4; ADR-0011 'Revision 1.11')", () => {
+  it("refreshes ['calendar'] on every booking event", () => {
+    for (const type of ["booking.created", "booking.updated", "booking.cancelled"] as const) {
+      const plan = invalidationFor({ type, id: "10000000-0000-4000-8000-000000000003" });
+      expect(plan.all).toBe(false);
+      if (!plan.all) expect(plan.keys).toContainEqual(REALTIME_KEYS.calendar);
+    }
+    const lead = invalidationFor({
+      type: "lead.upserted",
+      id: "10000000-0000-4000-8000-000000000003",
+    });
+    if (!lead.all) expect(lead.keys).not.toContainEqual(REALTIME_KEYS.calendar);
+  });
+});
+
+describe("the state registry (§24)", () => {
+  it("has 42 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
+    const { CALENDAR_STATES, previewCalendarApi, previewStore } = await import(
+      "../preview/calendar/states"
+    );
+    const { addDays, localDateOf, weekStartOf } = await import("@orvix-ai-crm/core");
+    expect(CALENDAR_STATES).toHaveLength(42);
+    const ids = CALENDAR_STATES.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const state of CALENDAR_STATES) {
+      expect(state.id).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
+      const view = state.build();
+      if (view.api?.week) continue;
+      const api = previewCalendarApi(previewStore(view), view);
+      const start = weekStartOf(view.search.week ?? localDateOf(view.now, NY), spec.firstDay);
+      const week = await api.week(start, addDays(start, 6));
+      expect(week.timeZone).toBe(NY);
+      if (view.search.booking && !view.api?.booking && state.id !== "booking-not-found") {
+        const booking = await api.booking(view.search.booking);
+        expect(booking.id).toBe(view.search.booking);
+      }
+    }
+  }, 30_000);
+});

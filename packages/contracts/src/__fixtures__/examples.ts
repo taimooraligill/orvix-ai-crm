@@ -455,9 +455,20 @@ export const EXAMPLES: Record<string, Examples> = {
         to: "2026-03-10",
         resourceKey: "maya-chen",
       },
+      {
+        serviceKey: "virtual-showing",
+        from: "2026-03-10",
+        to: "2026-03-10",
+        resourceKey: "maya-chen",
+        excludeBookingId: id(3),
+      },
     ],
     invalid: [
       { value: { serviceKey: "x", from: "2026-03-16", to: "2026-03-10" }, path: ["to"] },
+      {
+        value: { serviceKey: "x", from: "2026-03-10", to: "2026-03-10", excludeBookingId: "abc" },
+        path: ["excludeBookingId"],
+      },
       { value: { serviceKey: "x", from: "2026-03-01", to: "2026-05-01" }, path: ["to"] },
     ],
   },
@@ -841,9 +852,23 @@ export const EXAMPLES: Record<string, Examples> = {
         ],
         bookings: [booking()],
         exceptions: [exception()],
+        holidays: [{ date: "2026-12-25", name: "Christmas Day" }],
       },
     ],
-    invalid: [{ value: { timeZone: "UTC", resources: [], bookings: [] } }],
+    invalid: [
+      { value: { timeZone: "UTC", resources: [], bookings: [] } },
+      {
+        value: { timeZone: "UTC", resources: [], bookings: [], exceptions: [] },
+        path: ["holidays"],
+      },
+    ],
+  },
+  CalendarHoliday: {
+    valid: [{ date: "2027-01-01", name: "New Year's Day" }],
+    invalid: [
+      { value: { date: "01-01", name: "New Year's Day" }, path: ["date"] },
+      { value: { date: "2027-01-01", name: "New\u0000Year" }, path: ["name"] },
+    ],
   },
   ResourceHoursRequest: {
     valid: [{ weeklyHours: hours() }],

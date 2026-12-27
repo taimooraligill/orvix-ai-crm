@@ -86,6 +86,13 @@ export interface Workspace {
   openProperty: (id: string) => void;
   registerPropertyOpener: (open: (id: string) => void) => () => void;
   /**
+   * Opens a booking's sheet while the calendar page is open (1.11a, ADR-0017 "Revision 1.11" §3):
+   * `true` when it did. The realtime toast "<Showing> booked for …" uses it for View; elsewhere View
+   * opens the client's drawer as before.
+   */
+  openBooking: (id: string) => boolean;
+  registerBookingOpener: (open: (id: string) => void) => () => void;
+  /**
    * An editor with unsaved changes registers a guard while mounted (ADR-0020 D9): opening a panel
    * asks it first, because the one-panel rule would close the editor. The guard returns `true`
    * when it blocks; it calls `proceed` once the visitor discards their changes.
@@ -234,6 +241,20 @@ function WorkspaceFrame({
     [closePanels, navigate],
   );
 
+  const bookingOpener = useRef<((id: string) => void) | null>(null);
+  const registerBookingOpener = useCallback((open: (id: string) => void) => {
+    bookingOpener.current = open;
+    return () => {
+      if (bookingOpener.current === open) bookingOpener.current = null;
+    };
+  }, []);
+  const openBooking = useCallback((id: string) => {
+    const here = bookingOpener.current;
+    if (!here) return false;
+    here(id);
+    return true;
+  }, []);
+
   const [commandOpen, setCommandOpen] = useState(false);
   const [commandLoaded, setCommandLoaded] = useState(false);
   const openCommand = useCallback(() => {
@@ -284,6 +305,8 @@ function WorkspaceFrame({
     registerLeadOpener,
     openProperty,
     registerPropertyOpener,
+    openBooking,
+    registerBookingOpener,
     registerLeaveGuard,
   };
   // Toasts keep clear of an open panel or sheet's composer and the phone dock (1.9b audit).
@@ -305,7 +328,7 @@ function WorkspaceFrame({
         <AmbientLight aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />
         <TooltipProvider>
           <ToastProvider>
-            <Realtime brand={brand} openClient={openClient}>
+            <Realtime brand={brand} openClient={openClient} openBooking={openBooking}>
               <SkipLink />
               <div className="flex min-h-dvh p-3">
                 {hasRail ? <WorkspaceRail className={`${sticky} me-3`} /> : null}
@@ -379,14 +402,16 @@ function WorkspaceFrame({
 function Realtime({
   brand,
   openClient,
+  openBooking,
   children,
 }: {
   brand: OrvixBrand;
   openClient: (id: string) => void;
+  openBooking: (id: string) => boolean;
   children: ReactNode;
 }) {
   return __ORVIX_REALTIME__ ? (
-    <RealtimeClient brand={brand} openClient={openClient}>
+    <RealtimeClient brand={brand} openClient={openClient} openBooking={openBooking}>
       {children}
     </RealtimeClient>
   ) : (

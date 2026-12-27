@@ -1,6 +1,6 @@
 # ADR-0021: Calendar admin: an office-time week view and agenda, a search-param booking sheet with a delayed cancel and a same-agent reschedule, hours and exception editors, exceptions cloned with bookings, and a split delivery
 
-- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`).
+- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate").
 - **Date:** 2026-12-26
 - **Plan step:** 1.11a, 1.11b (later: 1.13 the gallery index, 1.14 baselines, 2.4 the slot engine, 2.5 slot tokens, 2.6 the booking service, 2.10 sandboxes, 2.11 the routes, 2.13 realtime)
 
@@ -60,16 +60,17 @@
 6. **D6: reschedule (1.11a)** happens inside the sheet.
    - "Change time" opens a 7-day strip (previous and next week). Days before the lead time, past the horizon, or closed for the agent are `aria-disabled` with the reason.
    - Picking a day loads **that day's slots only** (`availability.list` with the booking's own `serviceKey` and `resourceKey`, `from = to =` the day, and `excludeBookingId`, U3), shown with the chat's `SlotPicker`.
-   - A confirm step shows the server's label ("Move to Tue, Dec 15 · 2:00 – 2:30 PM EST?") with **Move showing** and Back. Then `PATCH` with the version, and a toast. **There is no Undo** (moving it again undoes it).
-   - Nothing retries on its own:
-     - `SLOT_TAKEN` shows the 3 alternatives from the problem;
-     - `SLOT_TOKEN_EXPIRED` reloads the day's times with a sentence;
-     - `STALE_VERSION` shows "This showing changed since you opened it" with Reload.
+   - A confirm step shows the server's label ("Move to Tue, Dec 15 · 2:00 – 2:30 PM EST?") with Back and **Move showing**, in that order, as the cancel's in-place confirm (Keep, then Cancel): the action comes last, so its spinner moves nothing (owner, 1.11a gate round 2). Then `PATCH` with the version, and a toast. **There is no Undo** (moving it again undoes it).
+   - Nothing retries on its own, and **an answer takes the confirm step's place**, so nothing in the sheet moves when it lands, however late (owner, 1.11a gate round 2; the step's notices first appeared above it and pushed it down):
+     - `SLOT_TAKEN` replaces the step with the 3 alternatives from the problem, or, when none came, "That time was just taken. Pick another time." over the day's other times;
+     - `SLOT_TOKEN_EXPIRED` (and `SLOT_TOKEN_INVALID`) replaces it with the day's times, reloaded, under a sentence (1.11b rewords the sentence to fit both of the server's causes: a time inside the lead time, and an offer left open too long);
+     - `STALE_VERSION` (and `NOT_FOUND`) replace it with "This showing changed since you opened it." ("This showing no longer exists.") and Reload;
+     - focus moves to the notice when the step goes; any other failure keeps the step, with the notice under its buttons, and **Move showing** is the retry.
 7. **D7: time off over booked showings warns, with links to them, and never blocks or cancels** (1.11b). The server stays permissive: the slot engine stops offering the time, and existing bookings stay (Acuity's behaviour).
-8. **D8: office time everywhere**, labelled from `Intl`: "Times in Eastern Time (ET), the office's time zone" (`longGeneric` / `shortGeneric`).
+8. **D8: office time everywhere**, labelled from `Intl`: "Times in Eastern Time (ET), the office's time zone." (`longGeneric` / `shortGeneric`).
    - "Today", the current-time line and every position use the office's date and wall clock.
-   - When the viewer's zone differs, the booking sheet adds their own time on a second line ("8:00 PM your time (Pakistan Standard Time)").
-9. **D9: an agent Select** in the page header, "All agents" by default, with `?agent=<key>`. It's a Select, not columns: three columns per day leave about 48 px each at 1440 px, and the contract allows 20 agents.
+   - When the viewer's zone differs, the booking sheet adds their own time on a second line ("Mon, Dec 28 · 8:00 PM your time (Pakistan Standard Time)").
+9. **D9: an agent Select** at the end of the week bar, labelled inline, "All agents" by default, each agent with their monogram, with `?agent=<key>`. (Moved from the page header by the owner at the 1.11a gate, round 2: there its stacked label stretched the title row, so the title sat 22 px under the breadcrumb against 8 px on Properties and Knowledge.) It's a Select, not columns: three columns per day leave about 48 px each at 1440 px, and the contract allows 20 agents.
 10. **D10: cancelled showings are hidden from the grid and the agenda.** The client drawer already lists them as "Cancelled". A cancelled showing opened by its URL shows "Cancelled" with no actions.
 11. **The week grid:**
     - **Days:** 7 columns from the brand locale's first day of the week (en-US: Sunday), with a time gutter at the inline start. The day header shows the weekday and date, a "Today" capsule, and on a clock-change day "Clocks go forward 1 hour" or "Clocks go back 1 hour".
@@ -78,7 +79,7 @@
     - **Positions by the office wall clock:** a day runs from `zonedTimeToEpochMs(date, "00:00")` to the next midnight. A 9 AM showing sits at 9 AM before and after a clock change. Items in the repeated hour share a row; their labels carry EDT or EST from the server. Exceptions over several days are cut per day.
     - **One agent chosen:** the agent's closed hours and lunch break are a flat muted fill; time off is diagonal hatching labelled "Time off" with its note; extra hours are a dashed, brand-tinted band labelled "Extra hours". A holiday mutes the whole column and its header reads "<name> · Closed". There are forced-colours fallbacks.
     - **All agents:**
-      - Bookings that overlap are packed side by side into lanes (at least 32 px wide on fine pointers, 44 px on coarse). A cluster needing more lanes than fit shows a "+N" button listing the rest in a popover of buttons.
+      - Bookings that overlap are packed side by side into lanes (at least 32 px wide on fine pointers, 48 px on coarse: a 44 px block with 2 px of gap each side, note 2; 43 px lanes at 768 px on touch were found at the gate). A cluster needing more lanes than fit shows a "+N" button listing the rest in a popover of buttons.
       - Each block shows the agent's monogram (visible initials, so never colour alone).
       - Closed shading covers only the times when no agent is open.
       - Exceptions appear as short lines under the day heading. **They are plain text in 1.11a and become buttons once 1.11b's sheet exists (note 1).**
@@ -95,13 +96,13 @@
 13. **The booking sheet** at `?booking=<id>`, with the client drawer's rules: about 480 px from the inline end, a 90 dvh bottom sheet on phones, the title focused when it opens, never beside a panel, and the same URL rules (ADR-0017 "Revision 1.9").
     - **Contents:** the service and status, the reference, the server's label with the office zone (plus the viewer's own time, D8), the agent, how it was booked, and "View client" / "View property" through the workspace's existing `openClient` / `openProperty`.
     - **Actions:** Change time, then a separate "Cancel showing" section at the end with hold-to-confirm. Its in-place confirm reads "Cancel the showing for <client>?" with **Keep showing** and **Cancel showing**.
-    - **(k):** past and started showings are read only ("This showing has passed"), as are cancelled ones.
+    - **(k):** past and started showings are read only ("This showing has passed."), as are cancelled ones.
 14. **Live (1.9b's rules):**
     - A booking arriving elsewhere rises into place with a tint that fades over 1.6 s, and its packed neighbours glide (FLIP on position; widths snap).
     - A showing moved elsewhere glides to its new place; a cancelled one fades out.
     - Only bookings made elsewhere toast ("Showing booked for …"). **U7:** on the calendar page, its View opens the booking sheet (a booking opener registered like the lead opener); elsewhere it opens the client drawer as before.
     - Under reduced motion only the tint shows, and neighbours jump (by design, as in 1.9b).
-    - **U5:** a dev and preview scenario, `?live=calendar`: about 4 s after the socket connects, the mock books a showing in the visible week, then moves another and cancels a third, each with its event.
+    - **U5:** a dev and preview scenario, `?live=calendar`, once per session, counted from the first realtime connection: at 4 s the mock books **the soonest free showing** (a synthetic Jordan Okafor; owner, 1.11a gate round 1: a showing "in the visible week" can't be booked on a Saturday afternoon, when the week has no time left), at 8 s it moves the soonest upcoming showing at least an hour later (same agent and service, within 3 days), and at 12 s it cancels the next upcoming one, each with its event.
 15. **U2's range and the locale come from a lazy build-time module, `virtual:orvix-calendar`**, beside `virtual:orvix-catalog` and imported only by the calendar page. Per vertical it holds:
     - the zone, used to work out "this week" before the first answer;
     - the locale's first day of the week and hour cycle, computed in Node at build time (`getWeekInfo()` when present, else `weekInfo`);
@@ -152,6 +153,63 @@
 ### Out of scope
 Dragging to reschedule; creating showings from the calendar; recurring exceptions; per-agent holidays; a month view; notifying clients; editing services; an "Open in calendar" link from the client drawer.
 
+### The 1.11a gate, round 1 (2026-12-26)
+- **Found and fixed before round 1's final runs:** label-in-name (WCAG 2.5.3) on showing blocks, agenda rows, "+N" and the day strip (names now start from the visible text); the reschedule picker offering the showing's own time (now left out); 43 px lanes at 768 px on touch (now 48 px with the gaps); the live move's layout shift (FLIP now animates the positioned element itself); English client names cut from the start in RTL (`dir="auto"` on data text); the phone week heading on its own line; the sheet's link size; the hours summary wrapping between ranges, and a regression at 390 px from that fix.
+- **Additions, approved by the owner:**
+  1. `?latency=<ms>` (dev and preview builds; ADR-0015 "Revision 1.11"): Playwright can't delay what MSW's service worker answers. It lives in the mocks, is capped at 2 s, and `check:bundle`'s "mock code in the build: none" keeps it out of production.
+  2. `?live=calendar` books the soonest free showing, not one in the current week (U5 above).
+  3. Part A reports the CLS of state pages that run a scripted action after load without failing them (the browser doesn't count a script's clicks as input). This holds only because Part B measures the same flows with real clicks (round 2, Fix 2).
+  4. Two 1.9b realtime tests updated: each change only adds what D4 and §14 approved (the `["calendar"]` key and the showings marked live).
+  5. `DelayedDeletes`' failure hook (D5): the default toast (its text and Retry) is unchanged for the catalog and knowledge.
+  6. Showings glide on any move within the same week, agent and view (this tab's move, a cancel that comes back, a live change), not only on live changes; `catalog/flip.ts` turns the glide off under reduced motion.
+  7. The agenda reuses `catalog/flip.ts`, which stays in `catalog/` for now: knowledge has imported it since 1.10b, and the catalog's first-load check guards it there (probe 13 showed this). 1.14 moves it to `shell/` with its own first-load guard.
+- **The owner's findings** (each checked against the code and the logs, all confirmed):
+  - The evidence's "last code edit 15:24:15" was probe p07's restore of `screen.tsx`, read from the file's mtime; the last edit was at 15:19:53.
+  - Part B had measured CLS only for the week change and the live arrival, not the sheet's flows.
+  - The audit's "failed cancel return, agenda 390: 0.0000" never checked that the showing came back. A replay on the round-1 build: it does come back, at CLS 0.0306 with motion and 0.0388 reduced.
+  - The span property test's slow run (8,567 ms) logged only "×", so a slow test couldn't be told from a counterexample.
+- **Fix round asked for:** (1) the header's spacing, with a state-against-live check of the header's vertical distances and a negative probe; (2) layout shifts in the sheet's flows measured with real clicks at 390 and 1440 px, with 400 and 900 ms of added latency: CLS 0 with motion, the reduced-motion numbers reported, and no notice or list inside the sheet shifting in either mode; (3) the span property test checking every minute with plain comparisons and one assertion per run, at least 200 runs, the 30 s timeout kept.
+
+### The 1.11a gate, round 2 (owner, 2026-12-26 to 27; decision 44; signed off)
+- **The new checks ran on the round-1 build first:**
+  - The header: 0 px under it on the live page (16 on the state page, 20 on Properties and Knowledge), and the title 22 px under the breadcrumb (8 on the other pages).
+  - Notices landing above the confirm step pushed it 52–78 px down: CLS 0.0201–0.0231 at 390 and 0.0023–0.0034 at 1440, at 900 ms.
+  - A moved block's name slid 8 px inside it, and a failed cancel's return at 390 moved the following day cards (CLS 0.0282).
+  - Back moved when Move showing's spinner appeared on a late failure (0.0003).
+- **Fix 1:** the screen owns its 20 px gap (a grid wrapper, as on Properties and Knowledge). The agent Select moved to the end of the week bar (D9; the owner's choice), so the header's actions hold only the view switch.
+  - On the review build the state page and the live page measure alike at 390, 1440 and 1920 px in both views: 8 px from the breadcrumb to the title, 8 from the title to the description, 20 to the week bar.
+  - There are 20 px under the header on the calendar, Properties and Knowledge.
+  - The week bar keeps its height from the longest week label to the shortest: 130/130 px at 390 touch, 96/96 at 640 touch, 44/44 at 768 touch, 40/40 at 1024 and 1440.
+- **Fix 2:**
+  - An answer replaces the confirm step (D6; the owner's choice), and focus moves to the notice that replaces it. The notice holds focus for a second against Base UI's fallback to the bare sheet (the 1.9b rule): the new focus check found that fallback before the guard.
+  - Back comes before Move showing (the owner's choice).
+  - A block's and an agenda row's content is keyed by its times, so a new time is new text instead of sliding.
+  - The agenda's day cards glide too, and `catalog/flip.ts` subtracts what a keyed ancestor's glide already carries (the catalog's and knowledge's lists are flat, so they're unchanged).
+  - State pages apply their answer before the first paint, so Part A holds the reschedule answer states to CLS 0.
+  - Part B's `cls-sheet-flows` ran 60 times (72 measured steps): taps at 390 and clicks at 1440, with 400 and 900 ms of latency, plus the reschedule flows at 390 under reduced motion. The flows were picking another day while its times load, and Move showing answered with success, a real conflict (with alternatives), `SLOT_TAKEN` without alternatives, `STALE_VERSION`, `NOT_FOUND`, `SLOT_TOKEN_EXPIRED` and `INTERNAL`. They also covered the stale and failed cancels until the showing is back, also in the agenda at 1440. Every step measured CLS 0.0000.
+- **Fix 3:** the span property test checks every minute (0–1439) with plain comparisons and asserts once per run: 300 runs, the 30 s timeout. It took 892 ms in the final-tree verify (71 ms alone), against 2,562 ms in round 1's final run and 8,567 ms in the slow run.
+- **Also adopted:**
+  - The agents' monograms in the Select's list (design-system §11; typeahead reads the name only, and the avatar is `aria-hidden`).
+  - Two new states, `booking-reschedule-taken-none` and `booking-reschedule-failed` (42 in all).
+  - An on-screen position check for FLIP flows (`agenda-return-steady`), because Chromium doesn't count a jump made by a transform: probe 32's rows jumped 84 px at CLS 0.
+  - Taps at 390: a mouse resting on a toast pauses it, and the delayed cancel waits for it.
+  - The RTL note (carried below).
+- **Accepted as measured:**
+  - The bundle (`PROGRESS.md` decision 44).
+  - Under reduced motion, a failed cancel's return in the agenda at 390 jumps (CLS 0.0375; by design, as at 1.10a).
+  - Part A reports CLS on the four scripted states (`booking-cancel-undo`, `booking-cancel-failed`, `booking-cancel-stale`, `booking-rescheduled`) without failing them. In the final run only the failed and stale cancels reported a value (0.0002–0.0027), all from inside the toast, whose entrance the script cuts short.
+  - Part B measures the same flows with real input at CLS 0. Its cancel flows run from the confirm click until the showing is back, so they include "Cancelled, with Undo"; "Moved" is its "Move showing → success" step.
+- **Carried:**
+  - **To 1.11b:**
+    - The expired sentence, "That time is too soon to book now. These are the times still free.", fits the mock, which answers `SLOT_TOKEN_EXPIRED` for a time inside the lead time. But the contract's message is "The time slot offer has expired", and the slot tokens expire (ADR-0003), so the server will send the same code for an offer left open too long, days away. Reword it to fit both causes, as the chat does ("That time is no longer available."). The places to change: the sheet and its two comments, design-system §11, and the state page's title "Change time: too soon now" and its description. `SLOT_TOKEN_INVALID` shows the same notice.
+    - Estimate each page the way `check:bundle` reports "the page adds", shared chunks included.
+  - **To 2.9**, beside the delete case: a move answered `FORBIDDEN` shows "Couldn't move the showing. Try again in a moment.", with Move showing as a retry that can't succeed.
+  - **To 1.14:**
+    - `catalog/flip.ts` moves to `shell/`, with a committed test for the nested case (p32) and its own first-load guard.
+    - The on-screen position check for every FLIP flow, the `?latency=` method and the 60 sheet-flow runs join the committed visual matrix.
+    - The hold-to-confirm browser test that failed once under load: wait for a state, not a duration.
+    - The RTL preview's English times and sentences out of order: try `dir="auto"` or `<bdi>` on times in the shared slot chips.
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
@@ -189,4 +247,13 @@ Dragging to reschedule; creating showings from the calendar; recurring exception
   - **2.10:** exceptions are cloned and re-anchored with the bookings; a first write aimed at a seed row's ID resolves to its clone.
 
 ## Verification
-To be recorded at the 1.11a and 1.11b gates.
+- **1.11a (2026-12-27; PASS).** Every final run started after the last code edit, at 23:21:39 on 2026-12-26 (`calendar/booking-sheet.tsx`, the notice's focus guard):
+  - **Negative probes:** 40. The full run (23:29:49–23:44:06) caught 39. Probe 32 (a nested FLIP without the ancestor's share) slipped past the CLS check; it was caught alone at 23:46:13 by the on-screen check, which was added to the evidence scripts, not the repo. That check's clean-tree control watched 13 cards and rows. Every planted file was restored byte for byte.
+  - **Verification runs:** `pnpm verify --force` 21/21 with 0 cached (23:46:52–23:48:45); `check:bundle` 22/22 (23:49:01–23:49:23); both `white-label:validate` runs, `fixtures:validate` and the route tree (by 23:49:40).
+  - **Checker:** part A, 208 loads across the 42 states, 0 problems (23:50:18–00:03:37); part B, 24/24 (00:04:18–00:26:11); the self-audit, 121 screenshots, 0 problems (00:26:30–00:36:02).
+  - **Final run on the production build** (2026-12-27, after the review server was stopped):
+    - `pnpm verify --force` 21/21 with 0 cached (09:59:02–10:00:32): platform 528, ui 329, contracts 761, config 276, core 56, real estate 20, agency 3, and ai, db and evals 1 each.
+    - `check:bundle` 22/22 (10:00:42–10:00:53): the calendar off the first load in 17 lazy files, with the sizes in `PROGRESS.md` decision 44.
+    - Both validators and `fixtures:validate` valid, and the route tree unchanged (by 10:01:07).
+  - Details: `PROGRESS.md` (the 1.11a row, decision 44); the evidence is in `~/orvix-archive/gates/step-1-11/1.11a/`.
+- **1.11b:** to be recorded at its gate.
