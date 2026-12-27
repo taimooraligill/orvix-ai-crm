@@ -943,8 +943,19 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
       - The gate checker: part A 208 state loads (42 states), part B 24/24 including 60 sheet-flow runs at CLS 0, and the self-audit (121 screenshots). 0 failures.
       - See `PROGRESS.md` (1.11a row).
 - [ ] **1.11b Hours and exceptions** (gate `127.0.0.1:4526`; starts after the 1.11a push and green CI, in a fresh session)
-  - **Includes:** the hours editor at `?hours=<agentKey>` (an Open switch per day, up to 4 ranges, "Copy to other days…", sorted on Save, messages from `dayHoursProblems`, "Save as my copy" with the inherited notice, the "From demo" chip, the unsaved-changes guard, "changed since you opened them"); the exception sheet at `?exception=new|<id>` (Time off / Extra hours, GOV.UK date fields in the locale's order, the USWDS-style 15-minute time picker, All day, the 80-character note, the warning with links over booked showings (D7), hold-to-confirm and the delayed delete with Undo); exceptions as buttons (note 1); `availability.changed` (D4); the mock's `exceptions.delete` calling `touch()`; hand-written checks mirroring the contracts exactly in a two-way fast-check test, with the stricter UI rules tested on their own (note 3); `/__preview/calendar/<state>` (about 27 more).
-  - **Verify:** as 1.11a, on `127.0.0.1:4526`, with the gate evidence in `~/orvix-archive/gates/step-1-11/1.11b/`.
+  - **Includes:**
+    - The hours editor at `?hours=<agentKey>`: an Open switch per day, up to 4 ranges, "Copy to other days…" (a popover with checkboxes), sorted on Save, messages from `dayHoursProblems`, "Save as my copy" with the inherited notice, the "From demo" chip, the unsaved-changes guard, "changed since you opened them" from a real comparison.
+    - The exception sheet: a form at `?exception=new` (Time off / Extra hours, GOV.UK date fields in the locale's order, the time picker, All day, the 80-character note, the warning over booked showings, D7) and a read-only view with Delete at `?exception=<id>` (hold-to-confirm, the delayed delete with Undo).
+    - **Edit hours**, **Add time off** and **Add extra hours** on the zone line, in both views and under "All agents" too.
+    - One exception button per day in the week view (note 1) and exception rows as buttons in the agenda; the day headers' reserved height, with nothing clipped.
+    - The held layout (the hour range and the agent's hours line).
+    - `TimePicker` in `packages/ui` on Base UI's `Combobox`, with the vertical's `slotStepMin`.
+    - `availability.changed` (D4); the mock's `exceptions.delete` calling `touch()`; `?live=availability` (five steps).
+    - The reworded expired sentence in the reschedule flow.
+    - Hand-written checks mirroring the contracts exactly in a two-way fast-check test, with the stricter UI rules tested on their own (note 3).
+    - `/__preview/calendar/<state>` (about 34 more, 42 → 76).
+  - **Decided before use (owner, 2026-12-27; decision 45; ADR-0021 "1.11b additions" B1–B12, ADR-0015 "Revision 1.11", design-system §11):** a saved exception is read only; the editors open from the zone line; one button per day with short labels, in a header sized for the worst case at the measured day width; the hours notice compares, never trusts the event; the warning covers now to the horizon and links only after Save; the held layout and its five moments; a stored time off the step grid is kept.
+  - **Verify:** as 1.11a, on `127.0.0.1:4526`, with the gate evidence in `~/orvix-archive/gates/step-1-11/1.11b/`, plus the extra checks in ADR-0021 B12 (clipping in every day header on the live page and the state pages, equal column widths for the header comparison, the assistant and the rail opening and closing, D7's warning at 390 px).
   - **Done when:** the owner signs off the gate.
 
 - [ ] **1.12 Insights**

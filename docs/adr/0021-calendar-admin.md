@@ -1,6 +1,6 @@
 # ADR-0021: Calendar admin: an office-time week view and agenda, a search-param booking sheet with a delayed cancel and a same-agent reschedule, hours and exception editors, exceptions cloned with bookings, and a split delivery
 
-- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate").
+- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate"). **1.11b's additions approved 2026-12-27** before it was built (owner, decision 45: B1–B12, with §15, §18–§20, §24 and §25 updated and the held-layout rule; see "1.11b additions").
 - **Date:** 2026-12-26
 - **Plan step:** 1.11a, 1.11b (later: 1.13 the gallery index, 1.14 baselines, 2.4 the slot engine, 2.5 slot tokens, 2.6 the booking service, 2.10 sandboxes, 2.11 the routes, 2.13 realtime)
 
@@ -107,26 +107,27 @@
     - the zone, used to work out "this week" before the first answer;
     - the locale's first day of the week and hour cycle, computed in Node at build time (`getWeekInfo()` when present, else `weekInfo`);
     - the slot step, the lead time and the horizon;
-    - the configured opening range.
+    - the configured opening range;
+    - from 1.11b, the holidays' names, and whether one can fall on a clock-change day (the day header's reserved height, B3).
 16. **U3: `excludeBookingId` on `AvailabilityQuery`** (ADR-0014 "Revision 1.11"), so "Change time" can offer the times next to the showing's own slot. The mock honours it.
 17. **U4: toast attributes.** The toast area avoids any open sheet marked `data-toast-avoid`, and lifts above the element marked `data-toast-footer`. These attributes replace its two hard-coded editor lists.
     - The listing and document editors move to the attributes, and their tests pass unchanged.
     - The booking sheet (1.11a), the hours editor and the exception sheet (1.11b) carry them.
     - The observer's `attributeFilter` follows the attributes that change (note 6).
 18. **The hours editor (1.11b)** is a sheet at `?hours=<agentKey>`, with the unsaved-changes guard on every exit.
-    - Each day has an "Open" switch, up to 4 time ranges (add, remove), and "Copy to other days…" (a checkbox menu of days, then Apply). Ranges are sorted before Save.
+    - Each day has an "Open" switch, up to 4 time ranges (add, remove), and "Copy to other days…" (a popover with a checkbox per day, then Copy; B8). Ranges are sorted before Save.
     - Messages are written for people from `dayHoursProblems`: "End time must be after 9:00 AM"; "Leave a break between 12:00 PM and 1:00 PM, or join them into one".
     - **(e):** an inherited agent's hours show "These hours come from the shared demo. Saving creates your own copy; other visitors keep seeing the original.", and the button reads **Save as my copy**. A dashed "From demo" chip sits beside the agent's hours summary until they're saved.
-    - "These hours changed since you opened them" with Reload follows `availability.changed`; the editor's own save is in `LocalWrites`.
-19. **The exception sheet (1.11b)** at `?exception=new` or `?exception=<id>`.
-    - Fields: kind (Time off / Extra hours), agent, start date and time, end date and time, an "All day" option (multi-day time off), and the note (80 characters with a counter and the shared text rules).
+    - "These hours changed since you opened them." with Reload shows when the agent's hours really differ from the ones the editor opened with, never because an event arrived (B4); the editor's own save is in `LocalWrites`.
+19. **The exception sheet (1.11b)**: a form at `?exception=new`, and a read-only view with Delete at `?exception=<id>` (B1; reworded 2026-12-27: the contract has no update).
+    - The form's fields: kind (Time off / Extra hours), agent, start date and time, end date and time, an "All day" option (multi-day time off), and the note (80 characters with a counter and the shared text rules).
     - **Dates** use GOV.UK's three-field date input, in the locale's field order (month, day, year for en-US), `inputmode="numeric"`, no auto-tab, never `type="number"`, prefilled with the day you started from.
-    - **Times** use the USWDS time-picker pattern: a combobox of times every 15 minutes (`slotStepMin`) in the locale's hour cycle; typing filters.
+    - **Times** use the USWDS time-picker pattern: a combobox of times every `slotStepMin` minutes (5 to 60 by vertical, 15 for real estate) in the locale's hour cycle; typing filters (B8).
     - Deletes use hold-to-confirm and the delayed delete with Undo.
 20. **Checks (note 3).** The hand-written checks mirror `ResourceHoursRequest` and `AvailabilityExceptionCreateRequest` **exactly**, proved by a two-way fast-check test with hostile input (the ADR-0020 U3 approach). Rules stricter than the contract sit outside that test, each with its own test:
     - a start date "today or in the future";
-    - times picked on the 15-minute grid;
-    - exceptions that have already ended are read only.
+    - times picked on the vertical's step grid (a stored time off the grid stays as it is until it's changed, B8);
+    - exceptions that have already ended can't be deleted (every saved exception is read only, B1).
 21. **Mock fixes** (ADR-0015 "Revision 1.11"):
     - **1.11a:** (c) bookings and exceptions overlapping the range; D3's holidays; (g) slot starts on the step grid, merged windows, and a blackout check in `isFree`; (h) a token for another agent or service is `SLOT_TOKEN_INVALID`, and a cancelled booking is `STALE_VERSION`; U3; U5.
     - **1.11b:** `availability.changed`; `exceptions.delete` calls `touch()`.
@@ -142,8 +143,9 @@
     - the 1.9a instant (Thu 10 Dec 2026 10:00 in Atlanta), whose following weeks hold both seed exceptions and Christmas;
     - Thu 11 Mar 2027 10:00 EST viewing the week of Sun 14 Mar (clocks go forward), with a time-off block across the switch;
     - Thu 4 Nov 2027 10:00 EDT viewing the week of Sun 7 Nov (clocks go back).
-    - 1.11a has about 39 states (week, agenda, booking sheet); 1.11b about 27.
-25. **Bundle checks:** a 22nd `check:bundle` check fails if calendar code reaches the first load or the landing: `calendar/` apart from its search parser, the booking sheet, `virtual:orvix-calendar` and, from 1.11b, the editors. It reports each chunk. The first load and the landing stay within 0.5 KiB of 120.90 KiB and 149.36 KiB, or the gate explains why not.
+    - 1.11a has 42 states (week, agenda, booking sheet). 1.11b adds about 34 (42 → 76): the page 8, the hours editor 11, a new exception 7 and the exception view 8 (decision 45; the estimate was 27).
+25. **Bundle checks:** a 22nd `check:bundle` check fails if calendar code reaches the first load or the landing: `calendar/` apart from its search parser, the booking sheet, `virtual:orvix-calendar` and, from 1.11b, the editors. It reports each chunk. The first load and the landing stay within 0.5 KiB of 120.90 KiB and 149.36 KiB (121.40 and 149.86), or the gate explains why not.
+    - **1.11b:** the check also covers the hours editor, the exception sheet and `packages/ui`'s time picker with Base UI's combobox, and it fails when either editor has no chunk of its own. The report says what each editor adds, shared chunks included (B11).
 26. **No new dependency.**
     - `Intl` plus `core`'s time code (DST-tested since 1.4a) cover the zone, week and DST arithmetic. The new pure helpers (a day's bounds, wall-clock minutes, a clock change on a date, a week's first day) join `core/time.ts` with fast-check tests in 9 zones.
     - Temporal is Baseline only since December 2026, without iOS Safari, so it would need a polyfill.
@@ -210,6 +212,66 @@ Dragging to reschedule; creating showings from the calendar; recurring exception
     - The hold-to-confirm browser test that failed once under load: wait for a state, not a duration.
     - The RTL preview's English times and sentences out of order: try `dir="auto"` or `<bdi>` on times in the shared slot chips.
 
+### 1.11b additions (owner, 2026-12-27; decision 45)
+Settled before building, from the owner's gap check and two rounds on the day header.
+
+- **B1: a saved exception is read only.** `?exception=<id>` shows the kind, the agent, the time in office time and the note, with **Delete** (hold-to-confirm, then the delayed delete with Undo). The contract has no update, and delete-then-create is two writes that can half-fail.
+  - "To change it, delete it and add a new one." An exception that has ended can't be deleted; one in progress can.
+  - There's no endpoint for one exception, so the sheet finds it in the shown week's `calendar.get`. Opening one writes that week into `?week=`, so a copied link resolves later.
+- **B2: where the editors open from.** Three quiet buttons at the end of the zone line, in both views and at every width, with no glow: **Edit hours**, **Add time off** and **Add extra hours**. The header's actions stay the view switch alone.
+  - With one agent chosen, Edit hours opens that agent's hours. Under "All agents" (the default) it lists the agents first.
+  - `?exception=new` starts with the kind of the button, the chosen agent (none under "All agents": GOV.UK advises against preselecting) and the later of today and the shown week's first day. The times start empty.
+- **B3: one exception button per day in the week view**, out of the `aria-hidden` notes, in both agent modes.
+  - **Labels:** the agent's monogram with "Time off" or "Extra hours" under "All agents", the kind alone with one agent, "2 changes" for several. One exception opens its sheet; several open a popover of 44 px buttons. The accessible name starts with the visible words, then the agent, the time and the note. The agenda keeps the full line, as a 44 px row button.
+  - **Holiday and clock-change notes stay visible**, and hidden from screen readers only (the day's summary has them).
+  - **The header's height is reserved for the worst case**: the heading with Today, the taller of the longest holiday line and the clock-change notes (their sum only when one of the vertical's holidays can fall on a clock-change day), and the button. It follows the measured day column, the pointer and the vertical, never a viewport breakpoint and never the week's content. An invisible worst-case header in the same grid row sizes it in CSS, so the skeleton holds the same height and the first answer moves nothing.
+  - **Long words:** a note gives up its side padding first (8 px down to half a pixel), then breaks at a soft hyphen placed by a small rule. Nothing is clipped or overlaps. No browser dictionary is involved: `hyphens: auto` did nothing in Chromium's headless shell on Linux.
+  - The hour gutter narrows from 56 to 42 px on grids under about 850 px. That lets "Independence" stay whole at 768 px.
+  - **Measured on the live page (2026-12-27, a prototype of these rules, fonts loaded; the gate measures the build):**
+
+    | Case | Day column | Header, fine / touch | Hyphenated |
+    |---|---|---|---|
+    | 768, default rail | 84 px | 144 / 150 | none |
+    | 1024, default rail | 116 px | 114 / 134 | none |
+    | 1280, default rail | 124 px | 114 / 134 | none |
+    | 1440, default rail | 147 px | 95 / 115 | none |
+    | 1920, default rail | 216 px | 79 / 99 | none |
+    | 1440, assistant open | 92 px | 144 / 150 | none |
+    | 1024, rail expanded | 89 px | 144 / 150 | none |
+    | 1680, both panels | 76 px | 160 / 166 | Indepen-dence, Thanks-giving |
+    | 1280, assistant open | 70 px | 177 / 183 | Indepen-dence, Thanks-giving |
+    | 768, rail expanded | 56 px | 194 / 194 | those two and Christ-mas |
+
+  - 1.11a's 76 px header cut words off on the live page ("Thanksgivir", "Independ", "Clocks go forward 1…"); its gate never checked for clipping.
+  - **When a side panel or the rail opens or closes**, its width runs on a 465 ms spring. The header is laid out at the column's *settled* width: the grid reads where the running width transitions will end, before anything paints. Narrowing uses that width from the first frame; widening uses it once the column reaches it. So the header changes once. A showing glides only when its own day, time or lane changed, never because the page around it moved.
+- **B4: "These hours changed since you opened them."** compares the agent's weekly hours and origin with what the editor opened with, after any refetch. An exception added elsewhere compares equal. A clean form never updates by itself (its rows would move without input): Reload does it.
+  - An open exception sheet whose exception is deleted elsewhere says "This time off no longer exists." or "These extra hours no longer exist." in place of its body.
+- **B5: D7's warning** counts the agent's confirmed showings that overlap the time off, haven't started and aren't waiting to be cancelled.
+  - Only the stretch from now to the horizon can hold any, so it asks `calendar.get` for that part of the range, in pieces of 43 days or less (config allows a horizon of 60 days).
+  - It appears 300 ms after the range is valid, at the end of the form, politely, and never blocks Save. Beside Save, the footer's message line sums it up ("2 showings are booked in this time."), so it's in view at 390 px too.
+  - Before Save the showings are text (leaving the unsaved form would only raise the guard). Save follows the new ID, and the saved view links to them.
+- **B6: `?live=availability`** (ADR-0015 "Revision 1.11") changes hours and exceptions as someone else would.
+- **B7: the expired sentence** is "The times shown were out of date. These are the times free now." It fits both of the server's causes (§6). The day strip's "Too soon" stays.
+- **B8: new controls.**
+  - **`TimePicker`** in `packages/ui`, on Base UI's `Combobox` (no new dependency; about 15 KiB, only when an editor opens). Its step is the vertical's `slotStepMin`. The contract and config allow any `HH:MM`, so a stored time off the grid is its own selected option: opening and closing an agent's hours sends nothing, and a save keeps that time unless it was changed. Times keep their order in RTL (`<bdi>`, `dir="auto"`).
+  - **"Copy to other days…"** is a popover with a `fieldset` of checkboxes, **Copy** and **Cancel**. A menu of checkbox items would close on Enter before Apply.
+- **B9: the held layout.** Two things around the calendar's content decide where everything below them sits: the grid's hour range and the agent's hours line. They change only at these moments:
+  1. the first answer for the shown week, after a load or a week change, so a week that needs a wider range never stays clipped;
+  2. a change of view or agent;
+  3. a calendar sheet closing by the person's action (its buttons, Esc, the backdrop, Back, a cancel or a delete);
+  4. Undo or Retry in a calendar toast, and Reload;
+  5. at once, when a confirmed showing would fall outside the range: the range widens (never narrows) and the shift is reported. **A showing is never hidden or misplaced.**
+
+  Anything else that arrives on its own (a save's late answer, a change made elsewhere) redraws inside the held layout.
+  - **When a failed delete or cancel comes back by itself:** a showing outside the range widens it at once; an exception waits for the next of these moments, its band cut at the grid's edge. Its button and its agenda row are back at once.
+  - The hours editor stays open after Save, so its own change to the layout lands when it closes.
+  - The tradeoff: after a change made elsewhere, the agent's hours line can lag the grid's shading. A state page shows it.
+- **B10: messages inside the editors move nothing.** Each footer reserves a message line as tall as its longest message (a failed save, B4's notice, B5's summary). The inherited notice swaps its text inside a box sized for the longer one. The agenda's exception rows join its glide keys.
+- **B11: bundle estimates** ("the page adds", shared chunks included): the first load and the landing +0.05 to 0.10 KiB (the search parser), the calendar page 39–40 KiB, the hours editor 24–28 KiB, the exception sheet 27–31 KiB.
+- **B12: extra gate checks.** Clipping in every day header on the live page and the state pages (768, 1024, 1280, 1440 and 1920, fine and touch, and the squeezed cases above); both worst-case headers at the live column widths; header heights compared at equal column widths; CLS and on-screen movement when the assistant or the rail opens and closes; D7's warning at 390 px.
+- **Carried:** to 1.14, the 1.10 editors' own notices (a save failure on a new footer line, "changed since you opened it" at the top of the body), never measured with latency; to 3.6, the chat's "That time is no longer available. Choose another time above.", which has B7's flaw.
+- **Sources (2026-12-27, search results rather than full pages):** [MDN `menuitemcheckbox`](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Roles/menuitemcheckbox_role) (Enter toggles the item and closes the menu); [USWDS time picker](https://designsystem.digital.gov/components/time-picker) (typing filters over the whole option text); [GOV.UK radios](https://design-system.service.gov.uk/components/radios/) (don't preselect). Base UI's `Combobox` was measured with esbuild 0.28.2: +14.8 KiB gzip over the calendar page's own parts, 13.1 of them shared with the command menu's `Autocomplete`.
+
 ## Alternatives considered
 | Option | Why not |
 |---|---|
@@ -224,6 +286,11 @@ Dragging to reschedule; creating showings from the calendar; recurring exception
 | Drag to reschedule | WCAG 2.5.7 needs a single-pointer path anyway; "Change time" is that path |
 | `<input type="time">` / `type="date"` | Browser-dependent display and 12/24-hour format (not the brand locale's); GOV.UK's three fields and the USWDS combobox are tested patterns |
 | Temporal or a date library | Temporal isn't on iOS Safari yet (December 2026); `core`'s time code already handles DST |
+| Editing an exception (1.11b): `exceptions.update`, or delete then create | A 32nd endpoint and a contract change for a dated row; or two writes that can half-fail, with a new ID mid-sheet |
+| A header height by viewport breakpoint (1.11b) | The rail, two side panels and the text size change a day column's width at the same viewport |
+| Days with a minimum width, the week scrolling sideways below it (1.11b; Claude's pitch, not taken) | A nested scroller for a few words a year; giving up padding first and hyphenating keeps every word readable |
+| The browser's own hyphenation (1.11b) | Depends on dictionaries that some browsers download later or don't have |
+| A menu of checkbox items for "Copy to other days…" (1.11b) | Enter toggles an item and closes the menu, so the choices are lost before Apply |
 | `getWeekInfo()` at runtime | Baseline only since July 2026, and missing from Node 22; the build-time value is the same in every browser |
 
 ## Consequences

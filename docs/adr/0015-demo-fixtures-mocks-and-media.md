@@ -1,6 +1,6 @@
 # ADR-0015: Demo fixtures and API mocks: slug keys with UUIDv5 IDs, relative time, honesty labels, MSW 3 against the registry, and the media plan
 
-- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips). **Revised 2026-12-22 for 1.10** (owner, ADR-0020 U4: mocks that follow PLAN C2.3), **extended 2026-12-25 for 1.10b** (the chunker's full scope and `?docs=indexing`, decision 41) and **at the 1.10b gate, 2026-12-26** (`?docs=elsewhere`, decision 42); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): the calendar and slot-engine fixes and `?live=calendar`, **and at the 1.11a gate, 2026-12-27** (`?latency=` and `?live=calendar`'s soonest free showing, decision 44); see "Revision 1.11".
+- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips). **Revised 2026-12-22 for 1.10** (owner, ADR-0020 U4: mocks that follow PLAN C2.3), **extended 2026-12-25 for 1.10b** (the chunker's full scope and `?docs=indexing`, decision 41) and **at the 1.10b gate, 2026-12-26** (`?docs=elsewhere`, decision 42); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): the calendar and slot-engine fixes and `?live=calendar`, **and at the 1.11a gate, 2026-12-27** (`?latency=` and `?live=calendar`'s soonest free showing, decision 44), **and before 1.11b, 2026-12-27** (`?live=availability`, decision 45); see "Revision 1.11".
 - **Date:** 2026-12-08
 - **Plan step:** 1.4a (built), 1.4b (media), 1.6 (MSW boots in dev and preview), 2.2 (seed script), 2.4 (slot engine), 2.10 (sandbox clone)
 
@@ -55,6 +55,13 @@ The calendar admin exercises the calendar, availability and booking mocks, and s
 - **1.11b:**
   - **`availability.changed`:** emitted by `resources.setHours`, `exceptions.create` and `exceptions.delete`.
   - **`exceptions.delete` calls `touch()`**, like every other write (the first write creates the sandbox, C2.3). Exceptions are cloned with the bookings on the first write (ADR-0021 D2), so the mock's per-session copy already behaves like the clone.
+  - **`?live=availability` (owner, decision 45; ADR-0021 B6):** with MSW every change happens in this tab, so this scenario changes an agent's hours and exceptions as someone else would. It's a fourth `?live=` value (`?hours=` is the editor's own param), dev and preview builds only, kept in `mocks/calendar-live.ts`, once per session, counted from the first realtime connection. Every step but the last sends `availability.changed`:
+    1. at 6 s, an hour of time off for Priya Raman on her next working day (an open hours editor must not show its notice);
+    2. at 12 s, Priya's Tuesday opens at 7:00 AM (the editor shows the notice; the held range and the agent's hours line wait for the next input);
+    3. at 18 s, the seed's "Closing appointment" is deleted (an open sheet on it says it no longer exists);
+    4. at 24 s, early extra hours for Maya Chen, before the grid's first hour (the band is cut at the edge while the range is held);
+    5. at 30 s, a showing booked inside them (`booking.created` and `lead.upserted`), so the range widens at once: a showing is never hidden.
+  - Its synthetic client's name joins the markers of `check:bundle`'s "mock code in the build", so a leak into production is named.
 
 ## Alternatives considered
 | Option | Why not |
