@@ -63,6 +63,32 @@ export function officeTime(clock: Clock, zone: string, ms: number): string {
   return fmt(clock.locale, timeOptions(clock, zone)).format(ms);
 }
 
+/** A time as a showing writes it (1.11c): AM/PM apart, so it can give way in a narrow column. */
+export interface TimeParts {
+  /** "10:00", "1:00", "10 h 00": never broken over two lines. */
+  clock: string;
+  /** "AM", or `null` in a 24-hour locale. */
+  period: string | null;
+  /** The other half of the day's ("PM"), so both can keep the wider one's room. */
+  otherPeriod: string | null;
+  /** The locale writes AM/PM first (Korean, Traditional Chinese). */
+  periodFirst: boolean;
+}
+
+export function officeTimeParts(clock: Clock, zone: string, ms: number): TimeParts {
+  const partsAt = (when: number) => fmt(clock.locale, timeOptions(clock, zone)).formatToParts(when);
+  const parts = partsAt(ms);
+  const at = parts.findIndex((part) => part.type === "dayPeriod");
+  const later = at < 0 ? undefined : partsAt(ms + 12 * 3_600_000)[at];
+  const text = parts.filter((_, i) => i !== at).map((part) => part.value);
+  return {
+    clock: text.join("").trim(),
+    period: parts[at]?.value ?? null,
+    otherPeriod: later?.value ?? null,
+    periodFirst: at >= 0 && at < parts.findIndex((part) => part.type === "hour"),
+  };
+}
+
 /** "10:00 – 10:30 AM" in the office's zone. */
 export function officeRange(clock: Clock, zone: string, start: number, end: number): string {
   return fmt(clock.locale, timeOptions(clock, zone)).formatRange(start, end);

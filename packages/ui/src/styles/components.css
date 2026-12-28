@@ -930,6 +930,132 @@
 .cal-today::after {
   content: "";
 }
+/*
+ * A showing's text (1.11c; ADR-0021 C1-C5): a line for the time, then one for the client, in the room
+ * its lane has once everything has stopped moving (`--cal-w`, less 2 px of gap, 1 px of border and
+ * 3 px of padding a side). What doesn't fit wraps onto a line nobody sees, so nothing is cut: AM/PM
+ * first, then the video icon, then the initials. While a panel moves, a line's end stays at the edge.
+ */
+.cal-block {
+  --cal-room: calc(var(--cal-w, 100vw) / var(--cal-lanes, 1) - 12px);
+}
+.cal-line {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  inline-size: max(100%, var(--cal-room));
+  block-size: 16px;
+  line-height: 16px;
+  overflow: hidden;
+}
+.cal-line ~ .cal-line {
+  block-size: 15px;
+  line-height: 15px;
+}
+.cal-tail {
+  flex: none;
+  margin-inline-start: max(0px, 100% - var(--cal-room));
+}
+.cal-time {
+  flex: 1 1 0;
+  min-inline-size: min-content;
+  max-inline-size: var(--cal-room);
+  block-size: 16px;
+  overflow: hidden;
+}
+/*
+ * A one-digit hour keeps a second digit's room, and AM and PM the wider one's: they and the initials
+ * stay or go for the whole week.
+ */
+.cal-time::before {
+  content: "00:00";
+  display: block;
+  block-size: 0;
+  visibility: hidden;
+}
+.cal-time[data-short] {
+  padding-inline-end: 1ch;
+}
+.cal-time[data-short]::before {
+  content: "0:00";
+}
+.cal-period {
+  display: inline-grid;
+}
+.cal-period::after {
+  content: attr(data-other);
+  block-size: 0;
+  visibility: hidden;
+}
+/* Where AM/PM comes first, the last line is the one to keep. */
+.cal-time[data-period-first] > bdi {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  column-gap: 0.25em;
+  block-size: 16px;
+}
+/* The icon goes before a first name is cut short. */
+.cal-name {
+  flex: 1 1 0;
+  min-inline-size: min(var(--cal-room), 3rem);
+  max-inline-size: var(--cal-room);
+}
+/* What these hold is decided at the settled width too, however wide the block is on the way there. */
+.cal-line-only,
+.cal-count {
+  padding-inline-end: max(0px, 100% - var(--cal-room));
+}
+/*
+ * A block with no room to grow has one line (C4). When the time and the start of the name (with the
+ * initials) don't fit side by side, the names take a second line, and the last line is the one seen.
+ */
+.cal-line-only {
+  align-content: flex-end;
+}
+.cal-line-only > .cal-time {
+  flex: none;
+  inline-size: min-content;
+}
+.cal-who {
+  --cal-start: 2.1875rem;
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  min-inline-size: min(100%, var(--cal-start));
+  block-size: 16px;
+  overflow: hidden;
+}
+.cal-who:has(> .cal-tail) {
+  min-inline-size: min(100%, var(--cal-start) + 1.25rem);
+}
+.cal-who > .cal-name {
+  min-inline-size: min(100%, var(--cal-start));
+}
+/*
+ * "3 showings", or "3" and a chevron. The first line is never empty (`::before`), so a word too wide for
+ * it takes the second one, and brings the number that sits one line above it into view.
+ */
+.cal-count {
+  column-gap: 0;
+}
+.cal-count::before {
+  content: "";
+  block-size: 16px;
+}
+.cal-count-full {
+  position: relative;
+  white-space: nowrap;
+}
+.cal-count-short {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  position: absolute;
+  inset-block-start: -16px;
+  inset-inline-start: 0;
+}
 .cal-closed {
   background: var(--color-neutral-3);
 }

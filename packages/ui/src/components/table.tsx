@@ -25,7 +25,7 @@ export function Table({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontally scrolling region must take keyboard focus to be scrolled (WCAG 2.1.1).
       tabIndex={0}
       data-slot="table-scroller"
-      className="card min-w-0 overflow-x-auto p-0"
+      className="card min-w-0 overflow-x-auto overflow-y-hidden p-0"
     >
       <table
         data-slot="table"

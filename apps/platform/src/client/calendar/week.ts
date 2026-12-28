@@ -251,10 +251,15 @@ export interface Overflow<T> {
  * Lanes for a day's blocks, by their drawn extents (`top` to `top + height`, px): overlapping
  * blocks sit side by side. A group needing more lanes than `maxLanes` shows `maxLanes − 1` lanes and
  * a "+N" column listing the rest; with room for a single lane, the whole group is one button.
+ *
+ * With `grow`, whatever is shorter than `wanted` (a "+N" too) reaches down to it, only where that's
+ * free: never over the next one in its lane or a later group, and never past `floor` (1.11c, C3). It
+ * changes no lane: what overlaps is decided by the extents given.
  */
 export function packDay<T>(
   blocks: readonly { item: T; top: number; height: number }[],
   maxLanes: number,
+  grow?: { wanted: number; floor: number },
 ): { placed: Placed<T>[]; overflow: Overflow<T>[] } {
   const sorted = [...blocks].sort((a, b) => a.top - b.top || b.height - a.height);
   const groups: { blocks: (typeof sorted)[number][]; end: number }[] = [];
@@ -268,7 +273,8 @@ export function packDay<T>(
   const placed: Placed<T>[] = [];
   const overflow: Overflow<T>[] = [];
   const limit = Math.max(1, Math.floor(maxLanes));
-  for (const group of groups) {
+  for (const [g, group] of groups.entries()) {
+    const [firstPlaced, firstOverflow] = [placed.length, overflow.length];
     const ends: number[] = [];
     const lanes = group.blocks.map((block) => {
       let lane = ends.findIndex((end) => end <= block.top);
@@ -293,6 +299,13 @@ export function packDay<T>(
         else hidden.push(block.item);
       });
       overflow.push({ top, height, lane: shown, columns: limit, hidden });
+    }
+    if (grow === undefined) continue;
+    const mine = [...placed.slice(firstPlaced), ...overflow.slice(firstOverflow)];
+    const end = Math.min(grow.floor, groups[g + 1]?.blocks[0]?.top ?? grow.floor);
+    for (const one of mine) {
+      const below = mine.filter((o) => o.lane === one.lane && o.top > one.top).map((o) => o.top);
+      one.height = Math.max(one.height, Math.min(grow.wanted, Math.min(end, ...below) - one.top));
     }
   }
   return { placed, overflow };

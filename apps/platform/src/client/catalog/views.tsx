@@ -110,6 +110,8 @@ export interface TableProps extends ViewProps {
   onSort: (sort: CatalogSort | undefined) => void;
   phone: boolean;
   caption: string;
+  /** What the rows answer: the filters, the search and the sort they came with (`useFlip`). */
+  question: string;
 }
 
 function fieldValue(field: CatalogFieldSpec, card: CatalogCard, locale: string): string {
@@ -123,10 +125,17 @@ function fieldValue(field: CatalogFieldSpec, card: CatalogCard, locale: string):
   return String(value);
 }
 
+/**
+ * Each row's line belongs to its cells, so it moves with the row: collapsed borders are the table's
+ * own, and stay where they are while a row glides (1.11c, C8).
+ */
+const ownLines =
+  "border-separate border-spacing-0 [&_tr]:border-b-0 [&_tr>*]:border-hairline [&_tr>*]:border-b [&_thead]:border-b-0 [&_thead_tr>*]:border-border [&_tbody>tr:last-child>*]:border-b-0";
+
 export function TableView(props: TableProps) {
   const { brand, spec, items, sort, priceSortable, onSort, phone } = props;
   const body = useRef<HTMLTableSectionElement>(null);
-  useFlip(body, phone ? [] : (items?.map((card) => card.id) ?? []));
+  useFlip(body, phone ? [] : (items?.map((card) => card.id) ?? []), props.question);
   if (phone) {
     if (items === undefined) return <GridSkeleton />;
     return <GridView {...props} />;
@@ -140,7 +149,7 @@ export function TableView(props: TableProps) {
   });
   return (
     <div className="grid gap-3">
-      <Table caption={props.caption}>
+      <Table caption={props.caption} className={ownLines}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="min-w-64">{term(brand, "catalogItem", 1)}</TableHead>
@@ -161,11 +170,12 @@ export function TableView(props: TableProps) {
             <TableHead>Status</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody ref={body}>
           {items.map((card) => (
             <TableRow
               key={card.id}
               data-row={card.id}
+              data-flip-key={card.id}
               onPointerEnter={() => props.onIntent(card.id)}
             >
               <TableCell className="min-w-64">

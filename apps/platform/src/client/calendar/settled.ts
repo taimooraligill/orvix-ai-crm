@@ -11,9 +11,10 @@ import { flushSync } from "react-dom";
  * - wider: as soon as the column is that wide.
  */
 
-const SIZE = /^(?:inline-size|width|flex-basis)$/;
+/** A side panel moves its margin along with its width (`.side-panel`, 1.11c). */
+const SIZE = /^(?:inline-size|width|flex-basis|margin(?:-\w+)*)$/;
 
-/** The CSS transitions changing an element's size anywhere on the page. */
+/** The CSS transitions changing an element's size, or the space beside it, anywhere on the page. */
 function sizing(): CSSTransition[] {
   if (typeof document.getAnimations !== "function") return [];
   return document

@@ -37,6 +37,8 @@ export interface MockStoreOptions {
   vertical?: string;
   /** The clock (tests pass fixed instants; the browser uses `Date.now`). */
   now?: () => number;
+  /** A seed prepared earlier for the same instant (`prepareSeed`): the state pages share one. */
+  seed?: MaterializedSeed;
 }
 
 export type LeadRow = Omit<LeadDetail, "bookings">;
@@ -106,6 +108,26 @@ export interface ChatMemory {
   handles: number;
 }
 
+/** Freezes a value all the way down: a route that changed a row in place would throw. */
+function freeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const inner of Object.values(value)) freeze(inner);
+  }
+  return value;
+}
+
+/** The vertical's seed at an instant (most of what a new store costs). */
+export function prepareSeed(config: VerticalConfig, now: number): MaterializedSeed {
+  const source = seeds[config.key];
+  if (source === undefined) throw new Error(`No seed files bundled for ${config.key}`);
+  const result = materializeSeed(config, source, now);
+  if (!result.ok) {
+    throw new Error(`Seed fixtures for ${config.key} are invalid:\n${result.errors.join("\n")}`);
+  }
+  return freeze(result.seed);
+}
+
 export class MockStore {
   readonly config: VerticalConfig;
   readonly now: () => number;
@@ -154,20 +176,15 @@ export class MockStore {
     }
     this.config = config;
     this.now = options.now ?? Date.now;
-    this.reset();
+    this.load(options.seed ?? prepareSeed(config, this.now()));
   }
 
   /** Back to the seed tenant at the current time (`POST /api/sandbox/reset`). */
   reset(): void {
-    const source = seeds[this.config.key];
-    if (source === undefined) throw new Error(`No seed files bundled for ${this.config.key}`);
-    const result = materializeSeed(this.config, source, this.now());
-    if (!result.ok) {
-      throw new Error(
-        `Seed fixtures for ${this.config.key} are invalid:\n${result.errors.join("\n")}`,
-      );
-    }
-    const seed = result.seed;
+    this.load(prepareSeed(this.config, this.now()));
+  }
+
+  private load(seed: MaterializedSeed): void {
     this.seed = seed;
     this.catalog = new Map(seed.catalog.map((row) => [row.id, row]));
     this.leads = new Map(seed.leads.map(({ bookings: _, ...row }) => [row.id, row]));

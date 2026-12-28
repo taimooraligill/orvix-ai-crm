@@ -1,6 +1,6 @@
 # ADR-0021: Calendar admin: an office-time week view and agenda, a search-param booking sheet with a delayed cancel and a same-agent reschedule, hours and exception editors, exceptions cloned with bookings, and a split delivery
 
-- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate"). **1.11b's additions approved 2026-12-27** before it was built (owner, decision 45: B1–B12, with §15, §18–§20, §24 and §25 updated and the held-layout rule; see "1.11b additions"). **1.11b implemented and signed off 2026-12-28** (owner, decision 46; see "The 1.11b gate"), which added **1.11c** (`127.0.0.1:4527`).
+- **Status:** Accepted (owner, 2026-12-26, decision 43: D1–D10, the gaps (c), (e) and (g)–(k), U1–U5 and U7, and notes 1–6). 1.11a is built first (gate `127.0.0.1:4525`), then 1.11b (`127.0.0.1:4526`). **1.11a implemented and signed off 2026-12-27** after two gate rounds (owner, decision 44; D6 and D9 revised in round 2; see "The 1.11a gate"). **1.11b's additions approved 2026-12-27** before it was built (owner, decision 45: B1–B12, with §15, §18–§20, §24 and §25 updated and the held-layout rule; see "1.11b additions"). **1.11b implemented and signed off 2026-12-28** (owner, decision 46; see "The 1.11b gate"), which added **1.11c** (`127.0.0.1:4527`). **1.11c's additions approved 2026-12-28** with four changes (owner, decision 47: C1–C10; see "1.11c additions"), **and implemented and signed off the same day** (owner, decision 48; see "The 1.11c gate").
 - **Date:** 2026-12-26
 - **Plan step:** 1.11a, 1.11b, 1.11c (later: 1.13 the gallery index, 1.14 baselines, 2.4 the slot engine, 2.5 slot tokens, 2.6 the booking service, 2.10 sandboxes, 2.11 the routes, 2.13 realtime)
 
@@ -329,34 +329,52 @@ The plan came with a measured trial build; the owner approved it with four chang
 
   The time and the start of the client's name stay in every layout. The name ends in "…" where it's longer than its line. The accessible name starts with the visible text and always has the times with AM/PM, the client, the service, the agent and the property.
 
-  | Layout (mouse, "All agents") | Room | One showing | Two at once | Three at once |
-  |---|---|---|---|---|
-  | 768, rail open | 41 px | "10:00", "Nadi…" | "2", "Nadia,…" | "3", "Nadia,…" |
-  | 1280, assistant open | 56 px | + initials | "2", "Nadia,…" | "3", "Nadia,…" |
-  | 1680, both panels | 62 px | + initials | "2", "Nadia,…" | "3", "Nadia,…" |
-  | 768 | 69 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" |
-  | 1024, rail open | 74 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" |
-  | 1440, assistant open | 77 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" |
-  | 1024 | 102 px | + AM/PM | both, "10:00", "Nadia…", no initials | one, and "+2", "Ruth,…" |
-  | 1280 | 110 px | + AM/PM | both, "10:00", "Nadia…", no initials | one, and "+2", "Ruth,…" |
-  | 1440 | 133 px | + AM/PM, in full | both, with initials | three, "10:00", "Nadi…", no initials |
-  | 1920 | 202 px | + AM/PM, in full | both, in full | three, with initials |
+  | Layout (mouse, "All agents") | Room | One showing | Two at once | Three at once | One line (no room to grow, C4) |
+  |---|---|---|---|---|---|
+  | 768, rail open | 41 px | "10:00", "Nadi…" | "2 ⌄", "Nadi…" | "3 ⌄", "Nadi…" | "Nadi…" |
+  | 1280, assistant open | 56 px | + initials | "2 ⌄", "Nadia,…" | "3 ⌄", "Nadia,…" | "Nadi…", initials |
+  | 1680, both panels | 62 px | + initials | "2 ⌄", "Nadia, R…" | "3 ⌄", "Nadia, R…" | "Nadia…", initials |
+  | 768 | 69 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" | "Nadia…", initials |
+  | 1024, rail open | 74 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Ruth…" | "Nadia B…", initials |
+  | 1440, assistant open | 77 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Ruth…" | "Nadia B…", initials |
+  | 1024 | 102 px | + AM/PM | both, "10:00", "Nadia…", no initials | one, and "+2", "Ruth,…" | "9:00 Nadia…", initials |
+  | 1280 | 110 px | + AM/PM | both, "10:00", "Nadia…", no initials | one, and "+2", "Ruth, B…" | "9:00 Nadia…", initials |
+  | 1440 | 133 px | + AM/PM, in full | both, with initials | three, "10:00", "Nadi…", no initials | "9:00 Nadia Broo…", initials |
+  | 1920 | 202 px | + AM/PM, in full | both, in full | three, with initials | "9:00 Nadia Brooks", initials |
+
+  - **Corrected while building (2026-12-28):** seven cells of the plan's version of this table were copied wrongly from its own log. At 768 px with the rail open, the names under "2" and "3" start "Nadi…", not "Nadia,…". The other five show a little more than the plan said: two and three at once at 1680 with both panels, and three at once at 1024 with the rail open, at 1440 with the assistant open and at 1280. In these cells the trial build and the final build measure the same.
 
 - **C2: a lane is at least 48 px wide with a mouse too** (it was 32): that leaves 36 px for the text, a whole time and three or four letters. Narrower than that, showings at the same time become one button: "3 showings", or "+2" beside the ones that fit, with the clients' first names under it.
+  - **Where "3 showings" doesn't fit, the button says "3" with a small chevron** (tried while building, as the owner asked). A number alone doesn't say what it counts; the chevron says that it opens a list, and fits in every layout. "11:00 +1" over "Ruth, Ben" was the other idea: it reads as a third client, repeats a time that the place on the grid already shows, needs 54 px, so it's cut at 768 px with the rail open, and its "+1" isn't in the button's name.
 - **C3: a block shorter than two lines grows to them (36 px with a mouse) where the time below is free.** It never covers another showing, another group of showings or the grid's end. A 20-minute showing is 24 px tall at 72 px an hour, one line. **Why it's honest here:** the agent has a 10-minute buffer after a 20-minute showing, so nobody can book them then anyway.
   - It isn't Google Calendar's default: since July 2020 short events there keep their real length, and "Display shorter events the same size as 30 minute events" is a setting (on by default only for accounts in Arabic, Chinese, Japanese and Korean, so that the text stays legible).
   - **Owner's change:** the "3 showings" and "+2" buttons grow the same way. In the trial build only single showings did, so 20-minute showings at the same time squeezed the button's two lines.
-- **C4 (owner's change): a block with no room to grow has one line.** In the demo it never happens, but with back-to-back 20-minute appointments about half can't grow. When the time and the client don't both fit on that line (about 75 px), **the client stays**: the block's place on the grid already shows the time.
+- **C4 (owner's change): a block with no room to grow has one line.** In the demo it never happens, but with back-to-back 20-minute appointments about half can't grow. When the time and the client don't both fit on that line, **the client stays**: the block's place on the grid already shows the time.
+  - **What gives way on one line, in order (measured while building):** the time (it needs 94 px of room under "All agents", 74 with one agent), then the initials (55 px, as with two lines); the client stays at every width. The line never has AM/PM or the video icon; the accessible name has both. The last column of the table above shows it under "All agents"; with one agent the time stays from 1024 px with the rail open, because there are no initials beside it.
+  - **"3 showings" with no room to grow** is one line too: the word, or the number and its chevron, without the names.
 - **C5: new times, lanes or a new settled width make new text**, drawn at its place instead of sliding there. Nothing moves inside a block when a second or third showing arrives, or when a panel opens or closes (CLS 0 in the trial build).
+  - **While a panel moves, everything in a block is laid out at the settled width:** what a line shows, on one line and in the buttons too, and the width of each name and of the property. The gate's rehearsal found names and the property's "…" following the block's moving edge, letter by letter: 18 widths on the way at 1280, now only the old one and the new one.
+  - **The settled width counts a panel's margin too** (`calendar/settled.ts`, from 1.11b). A side panel moves 12 px of margin along with its width, so the settled width started up to 1.7 px too wide and followed the panel for a quarter of a second. The day headers use the same width.
 - **C6: right-to-left.** The hour labels, a showing's time, the "+N" button and its list keep their times in order (`<bdi>`).
 - **C7: malformed links.** Properties, Knowledge and Pipeline read their search params through their own parser again, as the calendar does since 1.11b: the router hands a page its parent's raw ones too. Properties does it once per change, because its request is built from them.
 - **C8: the Properties table glides only for a delete, its Undo and a failed delete coming back.** Each row draws its own line, because a collapsed border belongs to the table and stays behind; the table's card never shows a vertical scrollbar while rows glide. The grid's cards are unchanged.
   - Sorting never glides: the rows are see-through, and they'd cross each other.
-  - **Owner's change:** a filter or a search shows its results at once. In the trial build four of five results started out of sight, and the last was in after 0.48 s. To measure: the search box waits 0.3 s before it asks, so results can land more than 0.5 s after the last key, when Chrome counts a jump as a layout shift.
+  - **Owner's change:** a filter or a search shows its results at once. In the trial build four of five results started out of sight, and the last was in after 0.48 s.
+  - **The rule as built** (`catalog/flip.ts`, `nextList`): rows glide when the list still answers the same question (filters, search and sort), every row in it has been on screen for that question, and the rows that stay keep their order. So the answer to a new question is there at once, and so is a new property, a row that moves because its price changed, or the next page. The question changes when its answer arrives, not when it's asked: until then the old rows are still on screen.
+  - **Results that land late (measured; not changed in this step):** Chrome doesn't count a jump within 0.5 s of a key or a click. The search box waits 0.3 s before it asks, so up to about 0.2 s of server time costs nothing. Later than that, "condo" (24 rows → 4) counts as 0.15 with a visible scrollbar and 0.12 without, the same as on 1.11b's build. The grid and Pipeline's table stay at 0. The owner left it for 2.11, when the real API's delays are known ("The 1.11c gate").
 - **C9: the state pages share one prepared seed per instant, frozen all the way down.** Preparing it was 97% of the 76-state test (2.9 of 3.0 s: 72 stores, 70 of them at one instant). A route that changed a stored row in place would throw. Only the chat's routes do that, and a chat always starts its own conversation (checked by the owner).
 - **C10 (owner's change): the page check fails any line cut by more than 1 px**, and also runs at widths from 768 to 1920 in small steps, with and without the assistant: lanes and AM/PM switch between the ten layouts above. Each layout is also compared with the tables, because a fault can look tidy (a lane that doesn't know it's a lane passed at 1920).
-- **To try, and report:** a small chevron after a bare "3" or "2", or "10:00 +2" where it fits (a number alone doesn't say what it counts); Chrome's "Large" font size at 1440 and 768 (the text is sized in rem, its lines in px).
+  - **The small steps found one fault that the ten layouts don't show:** at 1664 px, morning showings had lost "AM" while afternoon ones kept "PM", because "AM" is a little wider. AM/PM now keeps the wider one's room, and a one-digit hour a second digit's, so a part stays or goes for the whole week.
+  - **With one exception, found at the sign-off:** where letters keep their real widths, as on a Mac, a one-digit hour asks for 0.14 px more room than a two-digit one, because `1ch` is the font's ordinary zero and not the fixed-width one the times use. So at about one window width in each layout AM/PM shows on some showings and not on others (1 of 49 widths, at 1292 px with the assistant open and one agent). The gate's Chrome rounds each letter to whole pixels and couldn't see it. Nothing is cut. **Decided for 1.14 (owner, 2026-12-28; decision 49):** a one-digit hour gets the room of a real second digit instead of `1ch`. Its check uses real letter widths and steps under 0.14 px, and fails on today's rule.
+- **Tried, as the owner asked:**
+  - **A bare "3":** the chevron, built in (C2).
+  - **Chrome's "Large" font size (20 px), measured and not changed in this step:** the text is sized in rem, its lines in px, so letters lose their bottoms. Under "All agents" and with one agent, the page check finds 83 problems at 1440 and 75 at 768, 749 in the ten layouts: the time shows 16 of its 19 px, the client and the names 15 or 16 of 19, and the initials lose 4 of 20 px. **This step introduced that cut:** 1.11b's lines grew with the text (19 of 19 px at "Large"), and the new ones have a fixed height. 1.11b lost the client instead, in 7 of the 8 showings checked at 768 and 1440. The way out, planned for 1.14: line heights in rem, and the grid's own sizes multiplied by the page's font size ÷ 16. In a trial build that leaves 19 problems, all at 768 with the rail open, and changes nothing at the normal size.
 - **Known limits, accepted:** "10 h 30" (fr-CA) is cut at 768 px with the rail open; with the text spacing of WCAG 1.4.12, three showings at once at 1440 lose the time's last digit.
+- **The app's own Text size (Appearance: S 15 px, M 16, L 17), checked at the sign-off** in the ten layouts, mouse and touch, all agents and one, with letters as three screens draw them (Linux, a Mac, a dense Linux screen):
+  - **S and M:** nothing is cut.
+  - **L:** nothing is cut by more than 1 px in the ten layouts. The initials lose 1 of their 17 px at the bottom. On a dense screen a name's line loses 0.5 of 15.5 px, and a time in a third of a 146 px column 0.8 of 37.5.
+  - **L between the ten layouts:** in lanes barely over 48 px (36 px of room), a dense screen draws "10:00" 37.5 px wide, and its last digit loses up to 1.4 px. That's at 6 of the 146 widths checked with a mouse (every 16 px from 768 to 1920, with and without the assistant), and at 6 on touch.
+  - At L, three showings at once at 1440 become one and "+2": the wider rail leaves a column 143.95 px wide, and three lanes need 144.
 - **Size limits (stop and ask above them):** the calendar page 43.7 KiB, the Properties page 41.9, CSS 22.1, first-load JS 121.5, the landing's JS 150.1.
 - **How it's left out whole:** each line wraps, and what doesn't fit lands on a second line that isn't shown. There are no width thresholds in JS, so any language or font decides for itself. There's no container query either: in Chromium, pressing a button inside a size container scrolls its scroller (found at 1.8a, ADR-0018).
 - **Sources (2026-12-28; the first four read as full pages, the rest as search results):**
@@ -366,6 +384,26 @@ The plan came with a measured trial build; the owner approved it with four chang
   - react-big-calendar gives the time and the title a block each: https://github.com/jquense/react-big-calendar/blob/master/src/TimeGridEvent.js
   - Collapsed borders belong to the table and stay behind when a row or cell moves: https://bugzilla.mozilla.org/show_bug.cgi?id=1450584 , https://bugzilla.mozilla.org/show_bug.cgi?id=688556 , https://developer.chrome.com/blog/tablesng
   - The space before AM/PM: ICU 72 writes a narrow no-break one (U+202F), and browsers put a normal space back: https://bugzilla.mozilla.org/show_bug.cgi?id=1806042 , https://bugs.webkit.org/show_bug.cgi?id=252147
+
+### The 1.11c gate (owner, 2026-12-28; decision 48; signed off)
+- **The owner's first change, confirmed:** on the trial build, three 20-minute showings at once made a button 24 px tall, with 9.3 and 8.7 px left of its two 15 px lines. Groups now grow as single showings do, and have one line where they can't.
+- **Decided while building, inside what was approved:**
+  1. A showing on one line gives up its time first, then its initials (C4).
+  2. The bare "3" got a chevron (C2).
+  3. AM and PM keep the wider one's room, and a one-digit hour a second digit's (C10).
+  4. The table's rule compares questions, not lists (C8).
+  5. While a panel moves, all of a block's text is held at the settled width, which now counts the panel's margin (C5).
+  6. The state pages are 80, was 76: two showings at once, the list open, 20-minute ones at once, and back-to-back ones. A state page can now have a width of its own, so that the list's page has narrow columns on any screen.
+- **`packages/ui`'s `Table` never scrolls up and down inside its card.** Pipeline's table uses it too. A table taller than its card doesn't exist there: the card grows with it.
+- **The owner also approved** the chevron, the same room for AM and PM, the panel's margin in the settled width, the corrected table and the 80 state pages.
+- **Three choices, measured in trial builds; none built in this step (the owner's answers):**
+  1. **Results that land late on the Properties table (C8): not now.** New rows change Chrome's number, not what people see: the rows swap at the same moment either way, and each row's photo would become a new lazy image that can flash. Measured again in 2.11, with the real API's delays. The trial (`scripts/variants/rekey.py` in the evidence folder): make new rows for each new question, so that Chrome has nothing that jumped. 0.15 becomes 0.003 with a visible scrollbar, and 0.12 becomes 0.0012 without: what's left is the header cells following the new column widths, and the scrollbar going. With fixed column widths it's 0.0000 without a scrollbar, but those need a design for narrow screens.
+  2. **Larger text: yes, for every page, in 1.14.** The calendar part starts from the trial `scripts/variants/large.py` (lines and hours that grow with the text, above). 1.14 decides what gives way at 768 px with the rail open.
+  3. **A new property on the table: left as it is.** Only a delete, its Undo and a failed delete glide. Its neighbours jump 54 px behind the open sheet, as they always did. When the save takes longer than about half a second, Chrome counts it: 0.02 at 0.7 s. Gliding them, as the cards do, would make it 0.
+- **Found on the way, not new and not changed** (1.11b's signed-off build does the same):
+  - **A toast takes its new middle at once when a sheet closes:** 8 or 112 px sideways. On a slow machine Chrome counts it, up to 0.005. 1.14 fixes it.
+  - **The page's scrollbar comes with the data:** what sits at the end of a line moves 15 px. That's 0.0005 at most on Properties, Pipeline and the agenda at 1440, and 0.01 to 0.02 in right-to-left. It's 0 without a scrollbar. Also 1.14.
+  - **The Properties table is wider than its card up to about 1500 px:** 1,132 px in 1,081 at 1440, so "From demo" is cut off at the card's edge until the table is scrolled sideways. Also 1.14.
 
 ## Alternatives considered
 | Option | Why not |
@@ -431,3 +469,25 @@ The plan came with a measured trial build; the owner approved it with four chang
     - `check:bundle` 22/22 (01:04:13–01:04:28), with the same sizes; the calendar is off the first load in 30 lazy files.
     - Both validators and `fixtures:validate` valid, and the route tree unchanged (by 01:04:35).
   - Details: `PROGRESS.md` (the 1.11b row, decision 46); the evidence is in `~/orvix-archive/gates/step-1-11/1.11b/`.
+- **1.11c (2026-12-28; PASS).** Every final run started after the last code edit (`calendar/settled.ts`, the panel's margin), on one and the same code (its hash was checked before and after the probes):
+  - **Verification runs:** `pnpm verify --force` 21/21 with 0 cached (15:34:13–15:37:02): platform 576 (was 562), ui 354 (was 348; the 6 new ones run in Chromium), contracts 762, core 59, config 276, real estate 20, agency 3, and ai, db and evals 1 each. `check:bundle` 22/22, both validators, `fixtures:validate`, and the route tree unchanged (by 15:37:33).
+    - A first try at 15:31 failed: a property test in `packages/contracts`, which this step doesn't touch, took 5.2 s against its limit of 5, while another project's jobs filled the processor.
+  - **Negative probes:** 48, all caught (unit 17, Chromium 10, live 21), every planted file restored byte for byte (15:37–15:51).
+  - **Bundle** (1.11b's in brackets): first load 121.33 KiB (121.28), landing 150.03 (149.84), CSS 21.96 (21.39), the calendar page 43.39 (42.45), Properties 41.60 (41.33). The Worker is unchanged at 9.01 KiB.
+  - **Checker:** the page check, 484 showings in the ten layouts and 15,744 in the small steps, 0 problems; the table 6/6; inside the blocks, right-to-left and 16 malformed links, 0 problems; this step's self-audit, 129 screenshots, 0 problems. All of 1.11b's gate: Part A, 422 views of the 80 states, 0 problems; headers and panels 11/11, alone on the machine 2/2; the editors 24/24; 1.11a's checks 31/31; the self-audit, 258 screenshots, 0 problems.
+  - **Not all of it passed the first time.** Five parts of the first run had 6 failed checks or pictures, and the second try of those parts had 5. One was a check's own fault and one the toast above; both checks were edited (next point). The rest came from the busy machine: frames drawn more than half a second late, a page that took over 25 s to load. With the two checks edited and two pages at a time, every part is clean.
+  - **Two checks were edited after they had failed:**
+    - `listing-editor-toast` looked once, 1.3 s after the click, and caught the toast on its way up over Save. It now waits until the toast stops.
+    - **`live-calendar` now leaves out the toast's own movement.** It had failed because the toast takes its new middle when the sheet closes (up to 0.005, the same on 1.11b's build in 7 of 15 runs). It still prints that shift, and judges everything else. The exception goes when 1.14 fixes the toast.
+  - **What the checks got wrong, fixed in the checks:** 1.11b's live-availability check looks for a time off on a fixed date, while the demo's data moves with today, so on December 28 it failed on 1.11b's signed-off build too. Each group of checks now runs on its own day. Some checks waited a fixed time instead of a state or a number of frames. The panel's glide is now also taken from start to end in 40 steps, so the machine's load doesn't matter.
+  - **What this gate couldn't see:** its Chrome rounds each letter's width to whole pixels (Linux, normal density), so "10:00" is 35 px at both M and L. With real widths it's 34.3 and 36.4. The page check ran again with them at the sign-off (`GATE_LETTERS`): at the normal size nothing is cut, and it found the AM/PM exception (C10).
+  - **What the new Chromium test couldn't see, found before the push:** `calendar-lines.browser.test.tsx` didn't load the app's font, so it measured in a system font.
+    - On this machine that's Noto Sans, and it passed. With only GitHub's fonts (Liberation and DejaVu, set through fontconfig here) Chromium drew with DejaVu Sans: a bold "10:30" was 38.20 px wide in 36 px of room, and 4 of the 6 tests failed. The likely reason is that the app's font list has `system-ui` before `sans-serif`; that wasn't tested.
+    - The test now loads Inter from the app's own file and fails if the page doesn't ask for it first or the file doesn't load. "10:30" is 35.00 px with every set of fonts, and all 6 pass with this machine's fonts, GitHub's, and DejaVu alone.
+    - It still catches the 10 Chromium probes, and all 354 `ui` tests pass with GitHub's fonts. Only the test changed, so the page didn't. `pnpm verify` ran again after it: 21/21 (17 cached), the same counts.
+    - It can't see C10's 0.14 px: it goes 1 px at a time, and passes with real letter widths too.
+  - **Final run on the production build** (2026-12-28, after the review server was stopped; no code changed since the gate):
+    - `pnpm verify --force` 21/21 with 0 cached (21:10:54–21:13:18), with the same counts as above.
+    - `check:bundle` 22/22 (by 21:13:40), with the same sizes; the calendar is off the first load in 31 lazy files.
+    - Both validators and `fixtures:validate` valid, and the route tree unchanged (by 21:13:48).
+  - Details: `PROGRESS.md` (the 1.11c row, decision 48); the evidence is in `~/orvix-archive/gates/step-1-11/1.11c/`.

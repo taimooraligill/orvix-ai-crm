@@ -978,7 +978,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
       - The gate checker: 394 views of 76 states, the live checks and 1.11a's own, and 258 audit screenshots. 0 failures.
       - See `PROGRESS.md` (1.11b row).
 
-- [ ] **1.11c Calendar fixes** (gate `127.0.0.1:4527`; plan approved with changes 2026-12-28, decision 47; ADR-0021 "1.11c additions" C1–C10)
+- [x] **1.11c Calendar fixes** (done 2026-12-28; gate `127.0.0.1:4527` signed off, decision 48; plan approved with changes, decision 47; ADR-0021 "1.11c additions" C1–C10)
   - **Why (owner, 2026-12-28, 1.11b's gate; decision 46):** faults found at 1.11b's gate and left out of its commit. The first two came with 1.11a; the others with 1.9a, 1.10a and 1.10b.
   - **Includes:**
     - **Showings in narrow columns (the main item):** the time and the client readable in every layout of the table below, and the name less cut at 1440 px (today "Nadia…", "Ja…"). Dropping AM/PM alone isn't enough: in the narrow columns the client's name is missing altogether. Keep the agent's initials under "All agents": they show whose showing it is. **Exception (owner, 2026-12-28):** they may go in lanes under 67 px, and at 768 px with the rail open.
@@ -1011,15 +1011,35 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - The page check fails any line cut by more than 1 px, a missing name included, and also runs from 768 to 1920 px in small steps, with and without the assistant.
     - To try and report: a chevron after a bare "3", or "10:00 +2"; Chrome's "Large" font size at 1440 and 768; filter results that land more than 0.5 s after the last key.
     - Size limits (stop and ask above them): the calendar page 43.7 KiB, the Properties page 41.9, CSS 22.1, first-load JS 121.5, the landing's JS 150.1.
-  - **Verify:** as 1.11b, on `127.0.0.1:4527`, all of it, with mouse runs under a visible scrollbar; plus the page check above, the new state pages (76 → about 80), a negative probe for each fix and each of the owner's changes, delete, Undo and a failed delete on the Properties table, and the pipeline's table unchanged. Gate evidence in `~/orvix-archive/gates/step-1-11/1.11c/`.
+  - **Decided while building** (details and the measured table: ADR-0021 C1–C10 and "The 1.11c gate"):
+    - On one line the time gives way first, then the initials; the client stays.
+    - Where "3 showings" doesn't fit, the button says "3" with a chevron.
+    - AM and PM keep the same room, so the whole week shows them or none of it does (one 0.14 px exception with real letter widths: ADR-0021 C10).
+    - While a panel moves, every text in a block is laid out at the settled width, and that width counts the panel's margin too.
+    - The Properties table glides only while the list still answers the same question; the answer to a new one is there at once.
+    - The 80 state pages share one frozen seed: the state test takes 5.6 to 6.8 s on a busy laptop (it was 15.7 and 20.4 s).
+  - **Verify:** as 1.11b, on `127.0.0.1:4527`, all of it, with mouse runs under a visible scrollbar; plus the page check above, the new state pages (76 → 80), a negative probe for each fix and each of the owner's changes, delete, Undo and a failed delete on the Properties table, and the pipeline's table unchanged. Gate evidence in `~/orvix-archive/gates/step-1-11/1.11c/`.
+  - **Result (2026-12-28):** `pnpm verify --force` 21/21 (platform 576, ui 354), `check:bundle` 22/22 with every size under its limit, 48 negative probes caught, and this step's and all of 1.11b's gate clean on the final build (ADR-0021 "Verification").
+  - **Owner decisions at the gate (2026-12-28; decision 48):**
+    - Results that land late on the Properties table: not now, measured again in 2.11. A new property's neighbours: left as they are.
+    - Larger text on every page: 1.14.
+    - The app's Text size S and L, checked at the sign-off: at L the time's last digit loses up to 1.4 px in the narrowest lanes on a dense screen, recorded with the known limits (ADR-0021).
   - **Done when:** the owner signs off the gate.
 
 - [ ] **1.12 Insights**
   - **Includes:** p50/p95 latency, TTFT, tokens per conversation, provider mix, tool success, eval pass-rate trend; empty and loading states.
+  - **From 1.11c's gate (owner, 2026-12-28):**
+    - Its gate also runs at Text size S and L (`data-text` on `<html>`, from the Appearance sheet).
+    - `packages/contracts`: give the test "any well-formed vertical filter spec compiles to a portable input" (`src/tools.test.ts`) the 30-second limit of the other heavy tests. It timed out once at 1.11c's gate (5.2 s against 5). Its other runs there took 1.1 to 4.4 s.
+  - **In 1.12 and 1.13, until 1.14 is done (owner, 2026-12-28; decision 49):**
+    - The gate's page check also runs with real letter widths (`GATE_LETTERS=real`).
+    - A new Chromium test that measures text loads the app's font, as `calendar-lines.browser.test.tsx` does.
+    - Before each push, all `ui` tests also run with GitHub's fonts (the command is in the README of `~/orvix-archive/gates/step-1-11/1.11c/`).
   - **Done when:** it follows the dataviz rules in `docs/design-system.md`.
 
 - [ ] **1.13 Preview gallery**
   - **Goal:** `/__preview` lists every route × state with deep links. Used by Playwright.
+  - **Letters and fonts (owner, 2026-12-28; decision 49):** 1.12's three rules hold here too.
   - **Done when:** the gallery index is complete (a test asserts the count matches the state registry).
 
 - [ ] **1.14 Visual test matrix (lean)**
@@ -1032,6 +1052,16 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** baselines are committed and the run is stable twice in a row.
   - **Note (1.4b, owner-approved):** route `https://images.unsplash.com/**` to a local, git-ignored cache in Playwright (`page.route`, filled once per variant URL), so baselines don't depend on the CDN, its encoders or the network. Clips show their posters (no autoplay) in screenshots.
   - **Motion checks (owner, 2026-12-27 and 2026-12-28):** bring in 1.11a's and 1.11b's, which exist only in their evidence folders (`~/orvix-archive/gates/step-1-11/`); the list is in `PROGRESS.md` §4. This step's plan decides which ones may fail CI. They depend on timing, so each must first pass several CI runs in a row.
+  - **From 1.11c's gate (owner, 2026-12-28; details in `PROGRESS.md` §4):**
+    - **Larger text on every page:** Text size S and L, and Chrome's "Large" font size, with the calendar's fix (lines and hours that grow with the text). Decide what gives way at 768 px with the rail open.
+    - The toast that jumps 8 or 112 px sideways when a sheet closes; then `live-calendar`'s exception for it goes.
+    - The 15 px shift when the page's scrollbar arrives with the data.
+    - The Properties table at 1440 px: "From demo" is cut off at the card's edge.
+  - **Letters and fonts (owner, 2026-12-28; decision 49):**
+    - The other nine Chromium test files that measure load the app's font too (the list is in `PROGRESS.md` §4). The check names the font, because "Inter Fallback" also counts as loaded.
+    - A one-digit hour gets the room of a real second digit instead of `1ch` (ADR-0021 C10). Its check uses real letter widths and steps under 0.14 px, and fails on today's rule.
+    - Its plan decides how the committed checks use real letter widths.
+  - **This step carries a lot by now: its plan proposes a split.**
 
 - [ ] **1.15 Performance budget**
   - **Targets:** landing Lighthouse mobile ≥95 (Performance, Accessibility, Best Practices, SEO); landing JS under 250 KB gzipped.

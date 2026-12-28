@@ -98,6 +98,10 @@ export function CatalogScreen({
     placeholderData: keepPreviousData,
   });
   const items = list.data ? cardsOf(list.data) : undefined;
+  // What the rows on screen answer: while new results load, the last ones stay (1.11c, C8).
+  const asked = JSON.stringify(request);
+  const [question, setQuestion] = useState(asked);
+  if (!list.isPlaceholderData && question !== asked) setQuestion(asked);
   const more = list.hasNextPage === true;
   const count = items ? countText(brand, items.length, more) : "";
   const filtered = isFiltered(search);
@@ -192,6 +196,7 @@ export function CatalogScreen({
           onSort={(next) => onSearch({ sort: next === "newest" ? undefined : next })}
           phone={phone}
           caption={caption}
+          question={question}
         />
       ) : (
         <GridView {...viewProps} />

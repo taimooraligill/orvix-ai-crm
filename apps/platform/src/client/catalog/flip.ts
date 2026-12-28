@@ -23,6 +23,45 @@ const holderIn = (moved: Map<Element, Point>, el: Element): Point => {
   return (holder && moved.get(holder)) || STILL;
 };
 
+/** What a list shows, and whether what stayed in it glides to its new place. */
+export interface Listed {
+  ids: readonly string[];
+  /** What a table's rows answer: its filters, search and sort. */
+  question: string | undefined;
+  /** Every row that question has shown so far. */
+  shown: ReadonlySet<string>;
+  glides: boolean;
+}
+
+export const listOf = (ids: readonly string[], question?: string): Listed => ({
+  ids,
+  question,
+  shown: new Set(ids),
+  glides: false,
+});
+
+/**
+ * The list after `was`. Cards glide on any change. A table's rows glide only when some left or came
+ * back and the rest kept their order (a delete, its Undo, a failed delete; 1.11c, ADR-0021 C8): the
+ * answer to a new question and a row it hasn't shown yet are there at once.
+ */
+export function nextList(was: Listed, ids: readonly string[], question?: string): Listed {
+  const now = listOf(ids, question);
+  const changed = ids.join() !== was.ids.join();
+  if (question === undefined) return { ...now, glides: changed };
+  if (question !== was.question) return now;
+  const before = new Set(was.ids);
+  const kept = was.ids.filter((id) => now.shown.has(id));
+  return {
+    ...now,
+    shown: new Set([...was.shown, ...ids]),
+    glides:
+      changed &&
+      ids.every((id) => was.shown.has(id)) &&
+      kept.join() === ids.filter((id) => before.has(id)).join(),
+  };
+}
+
 /**
  * Glides the catalog's cards and rows to their new places when the set of listings changes (a
  * delete, Undo, a failed delete coming back, new results): FLIP, measured at sub-pixel precision
@@ -37,11 +76,16 @@ const holderIn = (moved: Map<Element, Point>, el: Element): Point => {
  *
  * A change that lands while things still glide takes them from where they are on screen (1.11b, the
  * week view's rule): places are kept without the glides, so nothing jumps.
+ *
+ * A table passes the question its rows answer: see `nextList` for when it glides.
  */
-export function useFlip(container: RefObject<HTMLElement | null>, ids: readonly string[]): void {
+export function useFlip(
+  container: RefObject<HTMLElement | null>,
+  ids: readonly string[],
+  question?: string,
+): void {
   const places = useRef(new Map<string, Point>());
-  const key = ids.join(",");
-  const last = useRef(key);
+  const last = useRef(listOf(ids, question));
   /** Each element's place without any glide, and what the running ones move it by. */
   const measure = () => {
     const now = new Map<string, Point>();
@@ -62,9 +106,8 @@ export function useFlip(container: RefObject<HTMLElement | null>, ids: readonly 
   // No dependency list: it runs after every commit, on purpose (places must stay current).
   useLayoutEffect(() => {
     const { now, gliding } = measure();
-    const changed = key !== last.current;
-    last.current = key;
-    if (changed && !prefersReducedMotion()) {
+    last.current = nextList(last.current, ids, question);
+    if (last.current.glides && !prefersReducedMotion()) {
       const easing = springEasing("spring-soft", container.current ?? undefined);
       // What each element is moved by at the start, its keyed ancestors' glides included.
       const carried = new Map<Element, Point>();

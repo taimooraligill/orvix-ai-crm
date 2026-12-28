@@ -28,7 +28,9 @@ type Search = ReturnType<typeof parsePipelineSearch> & WorkspaceSearch;
 
 function PipelinePage() {
   const { brand, panels, closePanels, setPanel, registerLeadOpener } = useWorkspace();
-  const search = Route.useSearch();
+  // The router hands a page its parent's raw params as well, so one this page's parser dropped would
+  // still be here: read them through the parser.
+  const search = parsePipelineSearch({ ...Route.useSearch() });
   const navigate = useNavigate();
   const router = useRouter();
   /** The drawer was opened by a click on this page (so Back returns to where it was). */

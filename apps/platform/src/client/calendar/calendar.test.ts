@@ -2,7 +2,7 @@ import type { AvailabilityException, Booking, Resource } from "@orvix-ai-crm/con
 import { zonedTimeToEpochMs } from "@orvix-ai-crm/core";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { invalidationFor, REALTIME_KEYS } from "../realtime/events";
 import { DelayedDeletes, type DeleteToasts } from "../shell/delayed-delete";
 import {
@@ -11,11 +11,14 @@ import {
   clockTime,
   dayHeading,
   hoursSummary,
+  officeTime,
+  officeTimeParts,
   viewerLine,
   weekLabel,
   zoneLine,
 } from "./format";
 import { parseCalendarSearch } from "./search";
+import { settledWidthOf } from "./settled";
 import { calendarSpecOf, firstDayOf, hourCycleOf } from "./spec";
 import {
   agentDay,
@@ -368,6 +371,80 @@ describe("lanes for overlapping showings and “+N” (§11, note 2)", () => {
     expect(one.overflow[0]?.columns).toBe(1);
     expect(packDay(three, 4).placed.map((p) => p.columns)).toEqual([3, 3, 3]);
   });
+
+  it("grows short showings, and the “+N” beside them, down to the next one (1.11c, C3)", () => {
+    const short = (item: string, top: number) => ({ item, top, height: 24 });
+    const grow = { wanted: 36, floor: 400 };
+    const heights = (blocks: ReturnType<typeof short>[], lanes: number) => {
+      const { placed, overflow } = packDay(blocks, lanes, grow);
+      return [placed.map((p) => p.height), overflow.map((o) => o.height)];
+    };
+    const three = [short("a", 100), short("b", 100), short("c", 100)];
+    // Free below: 36 px, one button for the group and “+2” included.
+    expect(heights(three, 1)).toEqual([[], [36]]);
+    expect(heights(three, 2)).toEqual([[36], [36]]);
+    expect(heights(three, 3)).toEqual([[36, 36, 36], []]);
+    // The next one right after (24 px on), or 6 px later; the last one has the room.
+    expect(heights([...three, short("d", 124)], 1)).toEqual([[36], [24]]);
+    expect(heights([short("a", 100), short("b", 130)], 1)).toEqual([[30, 36], []]);
+    // In a group, only its own lane counts; nothing passes the end of the grid.
+    expect(heights([short("a", 100), short("b", 112), short("c", 124)], 2)).toEqual([
+      [24, 36, 36],
+      [],
+    ]);
+    expect(heights([short("a", 370)], 1)).toEqual([[30], []]);
+  });
+
+  it("growing changes no lane and hides no one, and nothing it draws overlaps (property)", () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            top: fc.integer({ min: 0, max: 90 }).map((n) => n * 6),
+            height: fc.integer({ min: 24, max: 90 }),
+          }),
+          { minLength: 1, maxLength: 14 },
+        ),
+        fc.integer({ min: 1, max: 4 }),
+        fc.integer({ min: 0, max: 60 }),
+        (raw, lanes, below) => {
+          const blocks = raw.map((b, item) => ({ item, ...b }));
+          const floor = Math.max(...blocks.map((b) => b.top + b.height)) + below;
+          const was = packDay(blocks, lanes);
+          const now = packDay(blocks, lanes, { wanted: 36, floor });
+          const still = <P extends { height: number }>(list: P[]) =>
+            JSON.stringify(list.map((p) => ({ ...p, height: 0 })));
+          const drawn = [...now.placed, ...now.overflow];
+          const before = [...was.placed, ...was.overflow];
+          const problems = [
+            still(now.placed) !== still(was.placed) || still(now.overflow) !== still(was.overflow),
+            drawn.some((p, i) => {
+              const old = before[i]?.height ?? 0;
+              return p.height < old || p.height > Math.max(old, 36) || p.top + p.height > floor;
+            }),
+            // Side by side is fine: only the same strip of the column at the same height isn't.
+            drawn.some((p, i) =>
+              drawn.some((q, j) => {
+                if (i >= j || p.top >= q.top + q.height || q.top >= p.top + p.height) return false;
+                return (
+                  p.lane / p.columns < (q.lane + 1) / q.columns - 1e-9 &&
+                  q.lane / q.columns < (p.lane + 1) / p.columns - 1e-9
+                );
+              }),
+            ),
+            // One that stayed short has something right under it.
+            drawn.some((p) => {
+              if (p.height >= 36) return false;
+              const end = p.top + p.height;
+              return end !== floor && !drawn.some((q) => q !== p && q.top === end);
+            }),
+          ];
+          expect(problems).toEqual([false, false, false, false]);
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
 });
 
 describe("words and times (D8; design-system §12)", () => {
@@ -379,6 +456,35 @@ describe("words and times (D8; design-system §12)", () => {
     const gb = { locale: "en-GB", hourCycle: "h23" as const };
     expect(clockTime(gb, H("17:30"))).toBe("17:30");
     expect(clockHour(gb, H("09:00"))).toBe("09");
+  });
+
+  it("takes a time apart, so AM and PM can give way (1.11c, C1)", () => {
+    const at = zonedTimeToEpochMs("2026-12-30", "10:30", NY);
+    const parts = (locale: string, hourCycle: "h12" | "h23") =>
+      officeTimeParts({ locale, hourCycle }, NY, at);
+    expect(parts("en-US", "h12")).toEqual({
+      clock: "10:30",
+      period: "AM",
+      otherPeriod: "PM",
+      periodFirst: false,
+    });
+    expect(parts("es-MX", "h12")).toMatchObject({ clock: "10:30", periodFirst: false });
+    // Korean and Traditional Chinese write it first; a 24-hour clock has none.
+    expect(parts("ko-KR", "h12")).toEqual({
+      clock: "10:30",
+      period: "오전",
+      otherPeriod: "오후",
+      periodFirst: true,
+    });
+    expect(parts("zh-TW", "h12")).toMatchObject({ clock: "10:30", periodFirst: true });
+    expect(parts("en-GB", "h23")).toEqual({
+      clock: "10:30",
+      period: null,
+      otherPeriod: null,
+      periodFirst: false,
+    });
+    expect(parts("fr-CA", "h23")).toMatchObject({ period: null });
+    expect(parts("fr-CA", "h23").clock).toMatch(/^10\sh\s30$/);
   });
 
   it("names days, weeks and the office's zone", () => {
@@ -588,35 +694,113 @@ describe("an offer that expired (1.11b, B7)", () => {
   });
 });
 
+describe("the settled width (1.11b, B3)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is the one at the end of everything that moves, a panel's margin included (1.11c)", () => {
+    class Transition {
+      playState = "running";
+      currentTime = 100;
+      effect = { getComputedTiming: () => ({ endTime: 465 }) };
+      constructor(
+        readonly transitionProperty: string,
+        readonly size: number,
+      ) {}
+      /** How much of its size it takes from the page by now. */
+      get taken() {
+        return (this.size * this.currentTime) / 465;
+      }
+    }
+    const width = new Transition("width", 384);
+    const margin = new Transition("margin-left", 12);
+    const fade = new Transition("opacity", 0);
+    vi.stubGlobal("CSSTransition", Transition);
+    vi.stubGlobal("document", { getAnimations: () => [width, margin, fade] });
+    const read: number[] = [];
+    const page = {
+      getBoundingClientRect: () => {
+        read.push(fade.currentTime);
+        return { width: 1000 - width.taken - margin.taken };
+      },
+    } as unknown as HTMLElement;
+    expect(settledWidthOf(page)).toBeCloseTo(1000 - 384 - 12, 1);
+    // The clocks are back before anything paints, and what changes no size was left alone.
+    expect([width.currentTime, margin.currentTime, fade.currentTime]).toEqual([100, 100, 100]);
+    expect(read).toEqual([100]);
+  });
+});
+
 describe("the state registry (§24)", () => {
-  it("has 76 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
+  it("has 80 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
     const { CALENDAR_STATES, previewCalendarApi, previewStore } = await import(
       "../preview/calendar/states"
     );
     const { addDays, localDateOf, weekStartOf } = await import("@orvix-ai-crm/core");
-    expect(CALENDAR_STATES).toHaveLength(76);
+    expect(CALENDAR_STATES).toHaveLength(80);
     const ids = CALENDAR_STATES.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const state of CALENDAR_STATES) {
-      expect(state.id).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
+      expect(state.id, state.id).toMatch(/^[a-z]+(?:-[a-z]+)*$/);
       const view = state.build();
       if (view.api?.week) continue;
       const api = previewCalendarApi(previewStore(view), view);
       const start = weekStartOf(view.search.week ?? localDateOf(view.now, NY), spec.firstDay);
       const week = await api.week(start, addDays(start, 6));
-      expect(week.timeZone).toBe(NY);
+      expect(week.timeZone, state.id).toBe(NY);
       if (view.search.booking && !view.api?.booking && state.id !== "booking-not-found") {
         const booking = await api.booking(view.search.booking);
-        expect(booking.id).toBe(view.search.booking);
+        expect(booking.id, state.id).toBe(view.search.booking);
       }
       // An exception's sheet finds it in the week its page shows (B1).
       const wanted = view.search.exception;
       if (wanted !== undefined && wanted !== "new" && state.id !== "exception-not-found") {
-        expect(week.exceptions.map((e) => e.id)).toContain(wanted);
+        expect(
+          week.exceptions.map((e) => e.id),
+          state.id,
+        ).toContain(wanted);
       }
       if (view.search.hours !== undefined) {
-        expect(week.resources.map((r) => r.key)).toContain(view.search.hours);
+        expect(
+          week.resources.map((r) => r.key),
+          state.id,
+        ).toContain(view.search.hours);
       }
     }
   }, 30_000);
+
+  it("the states with showings at once really have them (1.11c)", async () => {
+    const { calendarState, previewCalendarApi, previewStore } = await import(
+      "../preview/calendar/states"
+    );
+    const friday = async (id: string) => {
+      const view = calendarState(id)?.build();
+      if (!view) return id;
+      const { bookings } = await previewCalendarApi(previewStore(view), view).week(
+        "2026-12-06",
+        "2026-12-12",
+      );
+      return bookings
+        .filter((b) => b.start.startsWith("2026-12-11"))
+        .map((b) => officeTime(spec, NY, Date.parse(b.start)))
+        .sort();
+    };
+    const [one, twenty, three, late] = ["1:00 PM", "1:20 PM", "3:00 PM", "3:20 PM"];
+    expect(await friday("week-overlap")).toEqual(["10:00 AM", "10:00 AM", "10:15 AM"]);
+    expect(await friday("week-overlap-list")).toEqual(await friday("week-overlap"));
+    expect(await friday("week-overlap-two")).toEqual(["10:00 AM", "10:00 AM"]);
+    expect(await friday("week-overlap-short")).toEqual(
+      ["10:00 AM", one, one, one, three, three, three, late, late, late].sort(),
+    );
+    expect(await friday("week-back-to-back")).toEqual(["10:00 AM", one, twenty, "1:40 PM"].sort());
+  });
+
+  it("prepares one seed per instant: that was 97% of the test above (1.11c, C9)", async () => {
+    const { CALENDAR_STATES, previewStore } = await import("../preview/calendar/states");
+    const seeds = new Map<number, Set<object>>();
+    for (const state of CALENDAR_STATES) {
+      const view = state.build();
+      seeds.set(view.now, (seeds.get(view.now) ?? new Set()).add(previewStore(view).seed));
+    }
+    expect([...seeds.values()].map((s) => s.size)).toEqual([...seeds].map(() => 1));
+  });
 });

@@ -9,12 +9,21 @@ import {
   prefersReducedMotion,
   springEasing,
 } from "@orvix-ai-crm/ui";
+import ChevronDown from "lucide-react/icons/chevron-down";
 import Video from "lucide-react/icons/video";
 import { type CSSProperties, Fragment, type Ref, useEffect, useLayoutEffect, useRef } from "react";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
 import { DayHeader, HeaderRuler } from "./day-header";
-import { clientName, clockHour, clockRange, officeRange, officeTime, spanText } from "./format";
+import {
+  clientName,
+  clockHour,
+  clockRange,
+  officeRange,
+  officeTime,
+  officeTimeParts,
+  spanText,
+} from "./format";
 import { useSettledWidth } from "./settled";
 import type { CalendarSpec } from "./spec";
 import {
@@ -38,15 +47,21 @@ import {
  * path). The shading, bands and the current-time line are decorative (`aria-hidden`); their facts
  * are in each day's summary, and one button in each header opens the day's time off and extra hours
  * (1.11b, `day-header.tsx`). Under "All agents" overlapping showings share lanes, with "+N" past the
- * lanes that fit (44 px wide on touch, note 2).
+ * lanes that fit (44 px wide on touch, note 2). What a showing writes in the room it has is C1–C5 of
+ * ADR-0021's "1.11c additions".
  */
 
 /** Pixels per hour: 72 on fine pointers, 132 on coarse ones (a 20-minute showing is 44 px). */
 export const HOUR_PX = { fine: 72, coarse: 132 } as const;
-/** A block is never shorter than this (and a lane never narrower). */
+/** A block is never shorter than this. */
 export const MIN_BLOCK_PX = { fine: 24, coarse: 44 } as const;
-/** A lane's width: its block plus 2 px of gap each side (a 44 px target on touch, note 2). */
-export const MIN_LANE_PX = { fine: 32, coarse: 48 } as const;
+/** Where the time below is free, a shorter block grows to this: two lines of text (1.11c, C3). */
+export const BLOCK_PX = { fine: 36, coarse: 44 } as const;
+/**
+ * The narrowest lane (1.11c, C2): its block plus 2 px of gap each side, a 44 px target on touch
+ * (note 2), and room for a time and the first letters of a name.
+ */
+export const MIN_LANE_PX = 48;
 /** The columns' settled width before anything has been measured (state pages at 1280 px). */
 const FIRST_WIDTH = 140;
 
@@ -106,10 +121,7 @@ export function WeekView({
   // The headers and the lanes follow the columns' settled width (measured before paint), so they
   // change once when a side panel or the rail opens or closes (B3).
   const [settled, measured] = useSettledWidth();
-  const maxLanes = Math.max(
-    1,
-    Math.floor((settled ?? FIRST_WIDTH) / (coarse ? MIN_LANE_PX.coarse : MIN_LANE_PX.fine)),
-  );
+  const maxLanes = Math.max(1, Math.floor((settled ?? FIRST_WIDTH) / MIN_LANE_PX));
 
   useGlide(grid, { layoutKey, from: range.from, perMin });
 
@@ -144,7 +156,7 @@ export function WeekView({
               className="absolute start-0 end-1 -translate-y-1/2 whitespace-nowrap text-end text-caption text-muted-foreground tabular-nums"
               style={{ top: (m - range.from) * perMin }}
             >
-              {m === range.from ? "" : clockHour(spec, m)}
+              {m === range.from ? "" : <bdi>{clockHour(spec, m)}</bdi>}
             </span>
           ))}
         </div>
@@ -174,6 +186,7 @@ export function WeekView({
             height={height}
             coarse={coarse}
             maxLanes={maxLanes}
+            settled={settled}
             nowMinutes={day.today ? nowMinutes : null}
             highlightOf={highlightOf}
             clientNoun={clientNoun}
@@ -207,6 +220,7 @@ function DayColumn({
   height,
   coarse,
   maxLanes,
+  settled,
   nowMinutes,
   highlightOf,
   clientNoun,
@@ -231,6 +245,8 @@ function DayColumn({
   height: number;
   coarse: boolean;
   maxLanes: number;
+  /** The columns' settled width: with the lanes, the room each showing's text has. */
+  settled: number | null;
   nowMinutes: number | null;
   highlightOf: (id: string) => "live" | "static" | undefined;
   clientNoun: string;
@@ -261,6 +277,7 @@ function DayColumn({
         ),
       })),
     agent ? 1 : maxLanes,
+    { wanted: coarse ? BLOCK_PX.coarse : BLOCK_PX.fine, floor: height },
   );
   const summary = daySummary(spec, day, agent, agentDays, mine, blocks.length, brand);
   // One button in the header for all of them (B3).
@@ -366,6 +383,8 @@ function DayColumn({
                   zone={zone}
                   booking={block.booking}
                   height={place.height}
+                  textKey={textKey(settled, place.columns)}
+                  lanes={place.columns}
                   showAgent={agent === null}
                   highlight={highlightOf(block.booking.id)}
                   clientNoun={clientNoun}
@@ -391,7 +410,7 @@ function DayColumn({
                 className="absolute px-0.5"
                 style={{
                   top: group.top,
-                  height: Math.max(group.height, minPx),
+                  height: group.height,
                   insetInlineStart: `${group.lane * width}%`,
                   inlineSize: `${width}%`,
                 }}
@@ -400,7 +419,9 @@ function DayColumn({
                   spec={spec}
                   zone={zone}
                   blocks={group.hidden}
-                  whole={group.columns === 1}
+                  height={group.height}
+                  textKey={textKey(settled, group.columns)}
+                  lanes={group.columns}
                   clientNoun={clientNoun}
                   showingNoun={term(brand, "booking", 1)}
                   showingsNoun={term(brand, "booking")}
@@ -450,11 +471,50 @@ function Band({
   );
 }
 
+/** A caption line's height, to count a block's lines (`.cal-line`; the border takes 2 px). */
+const LINE_PX = 15;
+const linesIn = (height: number): number => Math.floor((height - 4) / LINE_PX);
+
+/** Text drawn for a room of its own: another width or number of lanes makes it new (C5). */
+const textKey = (settled: number | null, lanes: number): string =>
+  `${Math.round(settled ?? 0)}/${lanes}`;
+
+/** A time for a block: AM or PM is on a line nobody sees where there's no room for it (C1). */
+function BlockTime({ spec, zone, ms }: { spec: CalendarSpec; zone: string; ms: number }) {
+  const { clock, period, otherPeriod, periodFirst } = officeTimeParts(spec, zone, ms);
+  const half = (
+    <span className="cal-period" data-other={otherPeriod}>
+      {period}
+    </span>
+  );
+  return (
+    <span
+      className="cal-time font-[600] tabular-nums"
+      data-short={period !== null && /^\p{Nd}\P{Nd}/u.test(clock) ? "" : undefined}
+      data-period-first={periodFirst ? "" : undefined}
+    >
+      <bdi>
+        {periodFirst ? <>{half} </> : null}
+        <span className="whitespace-nowrap">{clock}</span>
+        {period !== null && !periodFirst ? <> {half}</> : null}
+      </bdi>
+    </span>
+  );
+}
+
+/**
+ * A showing: the time, then the client, a line each, then the property where there's a third
+ * (1.11c, C1). What doesn't fit is left out whole, never cut (`.cal-line`): AM/PM first, then the
+ * video icon, then the initials. With no room to grow it has one line, and there the time is the
+ * first to go: the block's place already shows it (C4). Its name has the visible text and the rest.
+ */
 function ShowingBlock({
   spec,
   zone,
   booking,
   height,
+  textKey,
+  lanes,
   showAgent,
   highlight,
   clientNoun,
@@ -465,14 +525,34 @@ function ShowingBlock({
   zone: string;
   booking: Booking;
   height: number;
+  textKey: string;
+  lanes: number;
   showAgent: boolean;
   highlight: "live" | "static" | undefined;
   clientNoun: string;
   locale: string;
   onOpen: (id: string) => void;
 }) {
-  const virtual = booking.service.key.includes("virtual");
-  const roomy = height >= 44;
+  const lines = linesIn(height);
+  const title = booking.catalogItem?.title;
+  const time = <BlockTime spec={spec} zone={zone} ms={Date.parse(booking.start)} />;
+  const until = (
+    <span className="sr-only"> to {officeTime(spec, zone, Date.parse(booking.end))}, </span>
+  );
+  // Data text takes its own direction (an English name keeps its start in RTL, 1.9b note).
+  const client = (
+    <span dir="auto" data-client="" className="cal-name truncate align-with-page">
+      {clientName(booking, clientNoun, locale)}
+    </span>
+  );
+  const initials = showAgent ? (
+    <Avatar
+      name={booking.resource.name}
+      locale={locale}
+      size="sm"
+      className="cal-tail size-4 text-[0.5rem]"
+    />
+  ) : null;
   return (
     <button
       type="button"
@@ -480,44 +560,56 @@ function ShowingBlock({
       data-highlight={highlight}
       onClick={() => onOpen(booking.id)}
       className={cn(
-        "cal-block relative flex size-full min-w-0 flex-col items-start overflow-hidden rounded-[8px] border border-border bg-surface px-1.5 text-start hover:border-neutral-8",
+        "cal-block relative flex size-full min-w-0 flex-col items-start overflow-hidden rounded-[8px] border border-border bg-surface px-[3px] text-start text-caption hover:border-neutral-8",
         highlight === "live" && "cal-rise",
-        roomy ? "justify-start py-1" : "justify-center",
+        height >= 44 ? "justify-start py-1" : "justify-center",
       )}
+      style={{ "--cal-lanes": lanes } as CSSProperties}
     >
-      {/* A new time is new text: keyed by the times, it replaces the old in place instead of moving
-          (a shorter time would slide the name inside a block that glides, a layout shift). */}
-      <Fragment key={`${booking.start}|${booking.end}`}>
-        <span className="flex w-full min-w-0 items-center gap-1 text-caption leading-tight">
-          {showAgent ? (
-            <Avatar
-              name={booking.resource.name}
-              locale={locale}
-              size="sm"
-              className="size-4 text-[0.5rem]"
-            />
-          ) : null}
-          {/* The name is the visible text plus hidden details (WCAG 2.5.3: the label is in the name). */}
-          <span className="shrink-0 font-[600] tabular-nums">
-            {officeTime(spec, zone, Date.parse(booking.start))}
+      {/* New times or a new width make new text: it's drawn at its place, never slid there (C5). */}
+      <Fragment key={`${booking.start}|${booking.end}|${textKey}|${showAgent}`}>
+        {lines < 2 ? (
+          <span className="cal-line cal-line-only">
+            {time}
+            <span className="cal-who">
+              {until}
+              {client}
+              {initials}
+            </span>
           </span>
-          <span className="sr-only"> to {officeTime(spec, zone, Date.parse(booking.end))}, </span>
-          {/* Data text takes its own direction (an English name keeps its start in RTL, 1.9b note). */}
-          <span dir="auto" className="min-w-0 truncate">
-            {clientName(booking, clientNoun, locale)}
-          </span>
-          <span className="sr-only">
-            , {booking.service.name}, {booking.resource.name}
-            {!roomy && booking.catalogItem ? `, ${booking.catalogItem.title}` : ""}
-          </span>
-          {virtual ? (
-            <Video aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-          ) : null}
+        ) : (
+          <>
+            <span className="cal-line">
+              {time}
+              {initials}
+            </span>
+            {until}
+            <span className="cal-line">
+              {client}
+              {booking.service.key.includes("virtual") ? (
+                <Video
+                  aria-hidden="true"
+                  className="cal-tail size-3 self-center text-muted-foreground"
+                />
+              ) : null}
+            </span>
+          </>
+        )}
+        <span className="sr-only">
+          , {booking.service.name}, {booking.resource.name}
+          {title ? ", " : ""}
         </span>
-        {roomy && booking.catalogItem ? (
-          <span className="w-full truncate text-caption text-muted-foreground leading-tight">
-            <span className="sr-only">, </span>
-            {booking.catalogItem.title}
+        {title ? (
+          <span
+            dir="auto"
+            data-property={lines < 3 ? undefined : ""}
+            className={
+              lines < 3
+                ? "sr-only"
+                : "w-(--cal-room) truncate align-with-page text-muted-foreground"
+            }
+          >
+            {title}
           </span>
         ) : null}
       </Fragment>
@@ -525,11 +617,18 @@ function ShowingBlock({
   );
 }
 
+/**
+ * The showings a lane has no room for: "+2", or "3 showings" when none has a lane of its own, with
+ * their clients' first names under it (1.11c, C2). Where the word doesn't fit, the number has a
+ * chevron: it opens a list.
+ */
 function MoreShowings({
   spec,
   zone,
   blocks,
-  whole,
+  height,
+  textKey,
+  lanes,
   clientNoun,
   showingNoun,
   showingsNoun,
@@ -539,7 +638,9 @@ function MoreShowings({
   spec: CalendarSpec;
   zone: string;
   blocks: Block[];
-  whole: boolean;
+  height: number;
+  textKey: string;
+  lanes: number;
   clientNoun: string;
   showingNoun: string;
   showingsNoun: string;
@@ -547,25 +648,54 @@ function MoreShowings({
   onOpen: (id: string) => void;
 }) {
   const n = blocks.length;
+  const whole = lanes === 1;
   const first = blocks[0];
-  const label = whole
-    ? `${n} ${(n === 1 ? showingNoun : showingsNoun).toLocaleLowerCase(locale)}`
-    : `+${n}`;
+  const noun = (n === 1 ? showingNoun : showingsNoun).toLocaleLowerCase(locale);
+  const label = whole ? `${n} ${noun}` : `+${n}`;
   // The name starts with the visible label (WCAG 2.5.3).
-  const from = first ? ` from ${officeTime(spec, zone, Date.parse(first.booking.start))}` : "";
-  const name = whole
-    ? `${label}${from}`
-    : `${label} more ${(n === 1 ? showingNoun : showingsNoun).toLocaleLowerCase(locale)}${from}`;
+  const rest = `${whole ? "" : ` more ${noun}`}${
+    first ? ` from ${officeTime(spec, zone, Date.parse(first.booking.start))}` : ""
+  }`;
+  const clients = blocks
+    .map((b) => clientName(b.booking, clientNoun, locale).split(" ")[0])
+    .join(", ");
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={name}
-        className="flex size-full min-h-6 items-start justify-center rounded-[8px] border border-border border-dashed bg-surface-2 px-1 py-1 font-[600] text-caption hover:border-neutral-8 pointer-coarse:min-h-11"
+        data-more=""
+        className={cn(
+          "cal-block flex size-full min-w-0 flex-col items-start overflow-hidden rounded-[8px] border border-border border-dashed bg-surface-2 px-[3px] text-start text-caption hover:border-neutral-8",
+          height >= 44 ? "justify-start py-1" : "justify-center",
+        )}
+        style={{ "--cal-lanes": lanes } as CSSProperties}
       >
-        {label}
+        <Fragment key={textKey}>
+          <span className="cal-line cal-count font-[600]">
+            <span className="cal-count-full">
+              <bdi>{label}</bdi>
+              {whole ? (
+                <span aria-hidden="true" className="cal-count-short">
+                  {n}
+                  <ChevronDown className="size-3" />
+                </span>
+              ) : null}
+            </span>
+          </span>
+          <span className="sr-only">{rest}: </span>
+          <span className={linesIn(height) < 2 ? "sr-only" : "cal-line"}>
+            <span dir="auto" data-clients="" className="cal-name truncate align-with-page">
+              {clients}
+            </span>
+          </span>
+        </Fragment>
       </PopoverTrigger>
       <PopoverContent className="grid w-72 gap-2">
-        <PopoverTitle className="m-0 font-[600] text-small">{name}</PopoverTitle>
+        <PopoverTitle className="m-0 font-[600] text-small">
+          <bdi>
+            {label}
+            {rest}
+          </bdi>
+        </PopoverTitle>
         <ul className="m-0 grid list-none gap-1 p-0">
           {blocks.map((b) => (
             <li key={b.booking.id}>
@@ -576,14 +706,14 @@ function MoreShowings({
                 className="grid min-h-11 w-full content-center rounded-[8px] px-2 text-start hover:bg-neutral-3"
               >
                 <span className="text-small">
-                  <span className="font-[600] tabular-nums">
+                  <bdi className="font-[600] tabular-nums">
                     {officeRange(
                       spec,
                       zone,
                       Date.parse(b.booking.start),
                       Date.parse(b.booking.end),
                     )}
-                  </span>{" "}
+                  </bdi>{" "}
                   <span dir="auto">{clientName(b.booking, clientNoun, locale)}</span>
                 </span>
                 <span className="text-caption text-muted-foreground">

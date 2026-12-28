@@ -66,6 +66,27 @@ describe("routes and the nav registry", () => {
     expect(pages.sort()).toEqual(NAV.map((n) => n.to).sort());
   });
 
+  it("a page reads its params through its own parser: the router adds its parent's raw ones (1.11c, C7)", () => {
+    const pages = import.meta.glob<string>("../routes/app/*.tsx", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    });
+    const read = Object.entries(pages)
+      .filter(([, source]) => source.includes("validateSearch:"))
+      .map(([file, source]) => [
+        file.slice(file.lastIndexOf("/") + 1),
+        source.match(/Route\.useSearch\(\)/g)?.length,
+        /parse\w+Search\(\{ \.\.\.Route\.useSearch\(\) \}\)/.test(source) ||
+          /const raw = Route\.useSearch\(\);\s+const search = useMemo\(\(\) => parse\w+Search\(\{ \.\.\.raw \}\), \[raw\]\);/.test(
+            source,
+          ),
+      ]);
+    expect(read).toEqual(
+      ["calendar.tsx", "catalog.tsx", "knowledge.tsx", "pipeline.tsx"].map((f) => [f, 1, true]),
+    );
+  });
+
   it("has no /__preview route (preview pages stay outside the router, ADR-0016 U6)", () => {
     expect(paths.some((p) => p.includes("__preview"))).toBe(false);
   });

@@ -97,6 +97,11 @@ async function run(
     for (const at of action.tick) boxes?.[at]?.click();
     return;
   }
+  if (action.kind === "more") {
+    // The lanes follow the columns' measured width, so the button comes a moment after the week.
+    (await waitFor("[data-more]"))?.click();
+    return;
+  }
   if (action.kind === "elsewhere") {
     // Once the page has shown the data before it (and the sheet it's about, if one is open).
     await waitFor(
@@ -162,6 +167,7 @@ function StatePage({ state, dir }: { state: CalendarState; dir: "rtl" | undefine
         preset={VERTICAL}
         dir={dir}
         className="relative isolate mx-auto w-full max-w-[90rem] px-3 pt-4 pb-28 sm:px-6"
+        style={view.width === undefined ? undefined : { maxWidth: view.width }}
       >
         <AmbientLight aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10" />
         <QueryClientProvider client={client}>

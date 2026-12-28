@@ -1,6 +1,6 @@
 import catalogSpecs from "virtual:orvix-catalog";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { CatalogScreen } from "../../catalog/screen";
 import {
   type CatalogPatch,
@@ -31,7 +31,10 @@ type Search = CatalogSearch & WorkspaceSearch;
 function CatalogPage() {
   const { brand, panels, closePanels, registerPropertyOpener } = useWorkspace();
   const spec = catalogSpecs[brand.key];
-  const search = Route.useSearch();
+  // The router hands a page its parent's raw params as well, so one this page's parser dropped would
+  // still be here: read them through the parser, once per change (the screen builds its request from it).
+  const raw = Route.useSearch();
+  const search = useMemo(() => parseCatalogSearch({ ...raw }), [raw]);
   const navigate = useNavigate();
   const router = useRouter();
   const openedHere = useRef(false);

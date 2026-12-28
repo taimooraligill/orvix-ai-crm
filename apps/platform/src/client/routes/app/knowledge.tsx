@@ -25,7 +25,9 @@ type Patch = { doc?: string | undefined; panel?: "ai" | "appearance" | undefined
 
 function KnowledgePage() {
   const { brand, panels, closePanels } = useWorkspace();
-  const search = Route.useSearch();
+  // The router hands a page its parent's raw params as well, so one this page's parser dropped would
+  // still be here: read them through the parser.
+  const search = parseKnowledgeSearch({ ...Route.useSearch() });
   const navigate = useNavigate();
   const router = useRouter();
   const openedHere = useRef(false);

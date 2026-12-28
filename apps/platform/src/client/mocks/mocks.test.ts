@@ -22,6 +22,7 @@ import {
   weekdayOf,
   zonedTimeToEpochMs,
 } from "@orvix-ai-crm/core";
+import realEstate from "@orvix-ai-crm/vertical-real-estate";
 import { RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -41,7 +42,7 @@ import {
 } from "./calendar-live";
 import { createHandlers } from "./handlers";
 import { MOCK_ROUTES } from "./routes";
-import { MockStore } from "./store";
+import { MockStore, prepareSeed } from "./store";
 
 const ORIGIN = "http://localhost";
 const T0 = Date.parse("2026-12-08T15:00:00Z"); // Tuesday 10:00 EST
@@ -1021,5 +1022,36 @@ describe("hours and exceptions tell everyone, and create the sandbox (1.11b, D2,
     expect(store.sandbox).toBeNull();
     await call("exceptions.delete", { path: `/api/availability/exceptions/${seeded}` });
     expect(store.sandbox).not.toBeNull();
+  });
+});
+
+describe("a prepared seed can be shared (1.11c, ADR-0021 C9)", () => {
+  it("is frozen all the way down, so a route that changed a row in place would throw", () => {
+    const open: string[] = [];
+    const walk = (value: unknown, path: string) => {
+      if (typeof value !== "object" || value === null) return;
+      if (!Object.isFrozen(value)) open.push(path);
+      for (const [key, inner] of Object.entries(value)) walk(inner, `${path}.${key}`);
+    };
+    walk(prepareSeed(realEstate, T0), "seed");
+    walk(store.seed, "store.seed");
+    expect(open).toEqual([]);
+  });
+
+  it("two stores on one seed don't see each other's changes, and a reset prepares a new one", () => {
+    const seed = prepareSeed(realEstate, T0);
+    let now = T0;
+    const [mine, other] = [
+      new MockStore({ now: () => now, seed }),
+      new MockStore({ now: () => T0, seed }),
+    ];
+    const before = structuredClone([...other.bookings.values()]);
+    expect(cancelElsewhere(mine)).toBeDefined();
+    expect([...mine.bookings.values()]).not.toEqual(before);
+    expect([...other.bookings.values()]).toEqual(before);
+    now = T0 + 7 * 86_400_000;
+    mine.reset();
+    expect(mine.seed).not.toBe(seed);
+    expect(other.seed).toBe(seed);
   });
 });

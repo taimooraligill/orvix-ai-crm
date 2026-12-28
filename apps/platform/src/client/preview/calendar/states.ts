@@ -1,4 +1,4 @@
-import { fixtureId } from "@orvix-ai-crm/config";
+import { fixtureId, type MaterializedSeed } from "@orvix-ai-crm/config";
 import {
   type AvailabilityException,
   type Booking,
@@ -17,11 +17,11 @@ import { emptyRange } from "../../calendar/hours";
 import type { HoursPreview } from "../../calendar/hours-editor";
 import type { CalendarSearch } from "../../calendar/search";
 import { MOCK_ROUTES, type RouteContext } from "../../mocks/routes";
-import { MockStore } from "../../mocks/store";
+import { MockStore, prepareSeed } from "../../mocks/store";
 import { PREVIEW_NOW } from "../chat/fixtures";
 
 /**
- * The calendar state registry (1.11a, 1.11b; ADR-0021 §24; design-system §15): one entry per week,
+ * The calendar state registry (1.11a to 1.11c; ADR-0021 §24; design-system §15): one entry per week,
  * agenda, booking-sheet, hours-editor and exception state, each at `/__preview/calendar/<id>`. The data comes from the
  * real-estate seed through the mock store's own routes at fixed instants, so every page renders the
  * same on every run (1.13 gallery, 1.14 baselines):
@@ -50,8 +50,6 @@ export const MARCUS = id("booking", "marcus-consultation");
 export const OMAR = id("booking", "omar-ranch-showing");
 export const GRACE = id("booking", "grace-cancelled-showing");
 const ARRIVAL = "9b1d3c5e-7f2a-4b6c-8d0e-1f2a3b4c5d6e";
-const OVERLAP_1 = "a1c2e3f4-5b6c-4d7e-8f9a-0b1c2d3e4f5a";
-const OVERLAP_2 = "b2d3f4a5-6c7d-4e8f-9a0b-1c2d3e4f5a6b";
 const MISSING = "c3e4a5b6-7d8e-4f9a-8b1c-2d3e4f5a6b7c";
 /** The seed's exceptions: Priya Raman's closing appointment and Maya Chen's open house. */
 export const PRIYA_OFF = id("exception", "priya-closing");
@@ -70,7 +68,9 @@ export type StateAction =
   /** "Copy to other days…" opened on a day, with these boxes ticked (by place in the list). */
   | { kind: "copy"; day: WeekdayKey; tick: readonly number[] }
   /** Someone else's change, after the page has shown the data before it. */
-  | { kind: "elsewhere"; change: (store: MockStore) => void };
+  | { kind: "elsewhere"; change: (store: MockStore) => void }
+  /** The list behind "3 showings" or "+2" opened. */
+  | { kind: "more" };
 
 export interface CalendarStateView {
   now: number;
@@ -88,6 +88,8 @@ export interface CalendarStateView {
   openDay?: string;
   openAgents?: boolean;
   highlight?: readonly string[];
+  /** The page's width at most, in px: the narrow columns an open side panel leaves. */
+  width?: number;
   after?: StateAction;
 }
 
@@ -138,6 +140,31 @@ function addShowing(
   };
   store.bookings.set(booking.id, booking);
 }
+
+type Row = [time: string, resource: string, service: string, client: string];
+const IN_PERSON = "in-person-showing";
+const VIRTUAL = "virtual-showing";
+
+/** Several synthetic showings on one day. */
+function addShowings(store: MockStore, date: string, rows: readonly Row[]): void {
+  for (const [n, [time, resource, service, client]] of rows.entries()) {
+    const bookingId = `00000000-0000-4000-8000-${date.replaceAll("-", "")}${String(n).padStart(4, "0")}`;
+    addShowing(store, bookingId, { resource, service, date, time, client });
+  }
+}
+
+/** Nadia Brooks's showing on Friday at 10:00 with one or two beside it, by other agents. */
+const besideNadia = (rows: number) => (store: MockStore) =>
+  addShowings(
+    store,
+    "2026-12-11",
+    (
+      [
+        ["10:00", "daniel-ortiz", IN_PERSON, "Ruth Calloway"],
+        ["10:15", "priya-raman", VIRTUAL, "Ben Okonkwo"],
+      ] satisfies Row[]
+    ).slice(0, rows),
+  );
 
 /** Time off or extra hours, as the store holds them (office time, `YYYY-MM-DD HH:MM`). */
 function addException(
@@ -274,29 +301,64 @@ export const CALENDAR_STATES: readonly CalendarState[] = [
   },
   {
     id: "week-overlap",
-    title: "Overlapping showings",
+    title: "Three showings at once",
     description:
-      "Three agents' showings at the same time on Friday share lanes; at narrow widths the extra ones collapse into “+N” (44 px wide on touch).",
+      "Three agents' showings at the same time on Friday share lanes. In narrower columns the ones that don't fit become “+2”, and where only one lane fits, one button names all three. Each showing leaves out what its lane can't hold.",
+    build: () => A({ view: "week" }, { setup: besideNadia(2) }),
+  },
+  {
+    id: "week-overlap-two",
+    title: "Two showings at once",
+    description: "Two agents' showings at the same time on Friday, side by side from 96 px a day.",
+    build: () => A({ view: "week" }, { setup: besideNadia(1) }),
+  },
+  {
+    id: "week-overlap-list",
+    title: "Showings at once: the list open",
+    description:
+      "A narrow calendar, as beside the assistant: one button for the three showings, with its list open. Where the columns are too narrow for “3 showings”, it shows the number and a chevron.",
+    build: () =>
+      A({ view: "week" }, { setup: besideNadia(2), width: 660, after: { kind: "more" } }),
+  },
+  {
+    id: "week-overlap-short",
+    title: "Short showings at once",
+    description:
+      "20-minute showings at the same time on Friday: at 1:00 PM they grow into the free time after them, buttons included. At 3:00 PM the next three start as they end, so the first row has one line.",
     build: () =>
       A(
         { view: "week" },
         {
-          setup: (store) => {
-            addShowing(store, OVERLAP_1, {
-              resource: "daniel-ortiz",
-              service: "in-person-showing",
-              date: "2026-12-11",
-              time: "10:00",
-              client: "Ruth Calloway",
-            });
-            addShowing(store, OVERLAP_2, {
-              resource: "priya-raman",
-              service: "virtual-showing",
-              date: "2026-12-11",
-              time: "10:15",
-              client: "Ben Okonkwo",
-            });
-          },
+          setup: (store) =>
+            addShowings(store, "2026-12-11", [
+              ["13:00", "maya-chen", VIRTUAL, "Ruth Calloway"],
+              ["13:00", "daniel-ortiz", VIRTUAL, "Ben Okonkwo"],
+              ["13:00", "priya-raman", VIRTUAL, "Tom Whitaker"],
+              ["15:00", "maya-chen", VIRTUAL, "Ada Park"],
+              ["15:00", "daniel-ortiz", VIRTUAL, "Lee Moss"],
+              ["15:00", "priya-raman", VIRTUAL, "Ines Duarte"],
+              ["15:20", "maya-chen", VIRTUAL, "Sam Porter"],
+              ["15:20", "daniel-ortiz", VIRTUAL, "Kofi Mensah"],
+              ["15:20", "priya-raman", VIRTUAL, "Lena Fischer"],
+            ]),
+        },
+      ),
+  },
+  {
+    id: "week-back-to-back",
+    title: "Back to back, no room to grow",
+    description:
+      "Three 20-minute showings one right after another on Friday. The first two have one line: the client and the agent's initials, and the time only where all three fit.",
+    build: () =>
+      A(
+        { view: "week" },
+        {
+          setup: (store) =>
+            addShowings(store, "2026-12-11", [
+              ["13:00", "maya-chen", VIRTUAL, "Ruth Calloway"],
+              ["13:20", "daniel-ortiz", VIRTUAL, "Ben Okonkwo"],
+              ["13:40", "priya-raman", VIRTUAL, "Tom Whitaker"],
+            ]),
         },
       ),
   },
@@ -1041,8 +1103,16 @@ async function call(
 const never = <T>() => new Promise<T>(() => undefined);
 const internal = () => Promise.reject(new ApiError(500, "INTERNAL", "Something went wrong"));
 
+/** One prepared seed per instant, shared by the states (it is frozen, so none can change another's). */
+const seedsAt = new Map<number, MaterializedSeed>();
+function seedAt(now: number): MaterializedSeed {
+  const seed = seedsAt.get(now) ?? prepareSeed(realEstate, now);
+  seedsAt.set(now, seed);
+  return seed;
+}
+
 export function previewStore(view: CalendarStateView): MockStore {
-  const store = new MockStore({ now: () => view.now });
+  const store = new MockStore({ now: () => view.now, seed: seedAt(view.now) });
   view.setup?.(store);
   return store;
 }
