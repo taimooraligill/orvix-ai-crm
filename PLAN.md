@@ -978,14 +978,15 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
       - The gate checker: 394 views of 76 states, the live checks and 1.11a's own, and 258 audit screenshots. 0 failures.
       - See `PROGRESS.md` (1.11b row).
 
-- [ ] **1.11c Calendar fixes** (gate `127.0.0.1:4527`; starts after the 1.11b push and green CI, in a fresh session, with its own short plan first)
+- [ ] **1.11c Calendar fixes** (gate `127.0.0.1:4527`; plan approved with changes 2026-12-28, decision 47; ADR-0021 "1.11c additions" C1–C10)
   - **Why (owner, 2026-12-28, 1.11b's gate; decision 46):** faults found at 1.11b's gate and left out of its commit. The first two came with 1.11a; the others with 1.9a, 1.10a and 1.10b.
   - **Includes:**
-    - **Showings in narrow columns (the main item):** the time and the client readable in every layout of the table below, and the name less cut at 1440 px (today "Nadia…", "Ja…"). Dropping AM/PM alone isn't enough: in the narrow columns the client's name is missing altogether. Keep the agent's initials under "All agents": they show whose showing it is.
+    - **Showings in narrow columns (the main item):** the time and the client readable in every layout of the table below, and the name less cut at 1440 px (today "Nadia…", "Ja…"). Dropping AM/PM alone isn't enough: in the narrow columns the client's name is missing altogether. Keep the agent's initials under "All agents": they show whose showing it is. **Exception (owner, 2026-12-28):** they may go in lanes under 67 px, and at 768 px with the rail open.
       - An idea to measure first: the time on the first line (no AM/PM where it's narrow), the client on the second, then the property. A 30-minute showing is 36 px tall on fine pointers, so two 15 px lines fit. A 20-minute one is 24 px and holds one line.
     - **Right-to-left:** the week view shows "AM 10:00" and "AM 9". The agenda already wraps its times in `<bdi>`.
     - **Malformed links:** the calendar's one-line fix (`routes/app/calendar.tsx`: parse the router's params again) on Knowledge, Properties and Pipeline. Avoid the router's `search.strict` option: it also removes params that no route declares, such as `?live=` and campaign tags, from the address on load (checked in `@tanstack/router-core` 1.172.0, `router.ts`).
-    - **The Properties table:** its rows glide like the grid's cards.
+    - **The Properties table:** its rows glide for a delete, its Undo and a failed delete that comes back. A filter, a search or a sort shows its results at once (owner, 2026-12-28; this read "its rows glide like the grid's cards").
+    - **The 76-state test** (owner, 2026-12-28): "has 76 states with unique kebab-case IDs, each loading its week through the mock routes" in `calendar/calendar.test.ts` took 15.7 s and 20.4 s of its 30 s limit in two local runs, up from 9.0 s with 42 states (on CI 2.7 s). Split it or make it cheaper before it fails on a busy laptop. Raise the limit only if neither works.
     - A negative probe for each fix.
   - **Where it starts** (measured on 1.11b's build, 2026-12-28; the scripts are in the 1.11b evidence folder, `scripts/studies/`: `client-names`, `block-room`, `rtl-times`). "All agents" shows 6 showings in that week, one agent 2:
 
@@ -1003,11 +1004,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
     - Widths: the initials with their gap 20 px, "10:00 AM" 58, "10:00" 35, the first names 29 to 43.
     - All 10 hour labels and every showing in the week view read backwards in right-to-left. The agenda, the sheets, the time fields and the time list are right.
-  - **For its plan to settle** (Claude, from those widths):
-    - In the two narrowest layouts (38 and 52 px) the initials and "10:00" don't fit on one line: they need 55 px.
-    - A 20-minute showing's one line holds the initials, the time and a first name only from about 97 px (1024 px and wider). In narrower columns, under "All agents", it can't show both the time and the client.
-    - The page check must fail when a name is cut to nothing. 1.11b's skipped every text that ends in an ellipsis, so the missing names passed.
-  - **Verify:** as 1.11b, on `127.0.0.1:4527`; its plan says which parts.
+  - **Settled by its plan (owner, 2026-12-28; decision 47, ADR-0021 C1–C10):**
+    - The time and the client get a line each. AM/PM goes first, then the video icon, then the initials: with 3 px of padding a side they need 55 px of text room, so they stay at 1280 with the assistant open and go only at 768 with the rail open.
+    - A lane is at least 48 px wide with a mouse too.
+    - A 20-minute showing grows from 24 to 36 px, two lines, where the time below is free, and so do the "3 showings" and "+2" buttons. With no room to grow it has one line, which keeps the client when both don't fit.
+    - The page check fails any line cut by more than 1 px, a missing name included, and also runs from 768 to 1920 px in small steps, with and without the assistant.
+    - To try and report: a chevron after a bare "3", or "10:00 +2"; Chrome's "Large" font size at 1440 and 768; filter results that land more than 0.5 s after the last key.
+    - Size limits (stop and ask above them): the calendar page 43.7 KiB, the Properties page 41.9, CSS 22.1, first-load JS 121.5, the landing's JS 150.1.
+  - **Verify:** as 1.11b, on `127.0.0.1:4527`, all of it, with mouse runs under a visible scrollbar; plus the page check above, the new state pages (76 → about 80), a negative probe for each fix and each of the owner's changes, delete, Undo and a failed delete on the Properties table, and the pipeline's table unchanged. Gate evidence in `~/orvix-archive/gates/step-1-11/1.11c/`.
   - **Done when:** the owner signs off the gate.
 
 - [ ] **1.12 Insights**
@@ -1027,6 +1031,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `pnpm e2e:visual && pnpm preview:sheet`
   - **Done when:** baselines are committed and the run is stable twice in a row.
   - **Note (1.4b, owner-approved):** route `https://images.unsplash.com/**` to a local, git-ignored cache in Playwright (`page.route`, filled once per variant URL), so baselines don't depend on the CDN, its encoders or the network. Clips show their posters (no autoplay) in screenshots.
+  - **Motion checks (owner, 2026-12-27 and 2026-12-28):** bring in 1.11a's and 1.11b's, which exist only in their evidence folders (`~/orvix-archive/gates/step-1-11/`); the list is in `PROGRESS.md` §4. This step's plan decides which ones may fail CI. They depend on timing, so each must first pass several CI runs in a row.
 
 - [ ] **1.15 Performance budget**
   - **Targets:** landing Lighthouse mobile ≥95 (Performance, Accessibility, Best Practices, SEO); landing JS under 250 KB gzipped.

@@ -76,12 +76,12 @@
 11. **The week grid:**
     - **Days:** 7 columns from the brand locale's first day of the week (en-US: Sunday), with a time gutter at the inline start. The day header shows the weekday and date, a "Today" capsule, and on a clock-change day "Clocks go forward 1 hour" or "Clocks go back 1 hour".
     - **Hours, cropped (U2):** from the earliest opening among the agents minus one hour to the latest closing plus one hour, in whole hours (real estate: 8 AM–7 PM), widened to include any booking or exception in the week. Before the first answer arrives, the range comes from config (`virtual:orvix-calendar`).
-    - **Scale:** 72 px per hour on fine pointers; **132 px per hour on coarse pointers**, so a 20-minute showing is 44 px tall (note 2). A block is never shorter than 24 px (44 px on coarse pointers).
+    - **Scale:** 72 px per hour on fine pointers; **132 px per hour on coarse pointers**, so a 20-minute showing is 44 px tall (note 2). A block is never shorter than 24 px (44 px on coarse pointers), and grows to two lines of text where the time below is free (1.11c, C3).
     - **Positions by the office wall clock:** a day runs from `zonedTimeToEpochMs(date, "00:00")` to the next midnight. A 9 AM showing sits at 9 AM before and after a clock change. Items in the repeated hour share a row; their labels carry EDT or EST from the server. Exceptions over several days are cut per day.
     - **One agent chosen:** the agent's closed hours and lunch break are a flat muted fill; time off is diagonal hatching labelled "Time off" with its note; extra hours are a dashed, brand-tinted band labelled "Extra hours". A holiday mutes the whole column and its header reads "<name> · Closed". There are forced-colours fallbacks.
     - **All agents:**
-      - Bookings that overlap are packed side by side into lanes (at least 32 px wide on fine pointers, 48 px on coarse: a 44 px block with 2 px of gap each side, note 2; 43 px lanes at 768 px on touch were found at the gate). A cluster needing more lanes than fit shows a "+N" button listing the rest in a popover of buttons.
-      - Each block shows the agent's monogram (visible initials, so never colour alone).
+      - Bookings that overlap are packed side by side into lanes at least 48 px wide: a 44 px block with 2 px of gap each side, note 2 (43 px lanes at 768 px on touch were found at the gate; with a mouse they could be 32 px until 1.11c, C2). A cluster needing more lanes than fit shows a "+N" button listing the rest in a popover of buttons.
+      - Each block shows the agent's monogram (visible initials, so never colour alone), except in lanes under 67 px (1.11c, C1).
       - Closed shading covers only the times when no agent is open.
       - Exceptions appear as short lines under the day heading. **They are plain text in 1.11a and become buttons once 1.11b's sheet exists (note 1).**
     - **The current-time line:** in today's column only, at the office wall clock, moved by `transform` once a minute, `aria-hidden`. State pages pass in a fixed clock.
@@ -317,6 +317,55 @@ Settled before building, from the owner's gap check and two rounds on the day he
 - **What Chrome counts though nothing jumps:**
   - Its CLS takes the whole layout move of anything already animating: about 0.03 in the agenda when someone else's second change lands during a glide, and up to 0.2030 in the catalog's grid (0.1952 and 0.2030 in the two final runs).
   - **`assistant-steady` recorded CLS 0.0565 at 1280 and 0.0101 at 1440 in the full run, and passed,** because its rule judged the headers and the showings but not CLS. Alone on the machine it was 0.0000. Chrome lets shifts through for 500 ms after a click; with four pages running, part of the panel's own slide was drawn after that (at 1280, all shifts together, the click's included, came to 0.236, against 0.229 alone). The check now judges CLS in a run alone, which `run-gate.sh` includes: 0.0000 in all 12 rows, and it fails when a late shift is planted.
+
+### 1.11c additions (owner, 2026-12-28; decision 47)
+The plan came with a measured trial build; the owner approved it with four changes (marked **owner's change**).
+"Room" is what a showing's text gets: the settled day column divided by its lanes, less 12 px (2 px of gap, 1 px of border and 3 px of padding a side). The widths below have a visible scrollbar (15 px, as Chrome shows on Windows and Linux).
+
+- **C1: the time, then the client, a line each; the property third where there's height for it.** What doesn't fit is left out whole, never cut, in this order:
+  1. AM/PM (it needs 78 px of room with the initials, 58 without);
+  2. the video icon (64 px);
+  3. **the initials (55 px), so they go in lanes under 67 px, and at 768 px with the rail open.** This is an exception to PLAN's "Keep the agent's initials under "All agents"" (owner). They sit at the end of the time's line.
+
+  The time and the start of the client's name stay in every layout. The name ends in "…" where it's longer than its line. The accessible name starts with the visible text and always has the times with AM/PM, the client, the service, the agent and the property.
+
+  | Layout (mouse, "All agents") | Room | One showing | Two at once | Three at once |
+  |---|---|---|---|---|
+  | 768, rail open | 41 px | "10:00", "Nadi…" | "2", "Nadia,…" | "3", "Nadia,…" |
+  | 1280, assistant open | 56 px | + initials | "2", "Nadia,…" | "3", "Nadia,…" |
+  | 1680, both panels | 62 px | + initials | "2", "Nadia,…" | "3", "Nadia,…" |
+  | 768 | 69 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" |
+  | 1024, rail open | 74 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" |
+  | 1440, assistant open | 77 px | + initials and icon | "2 showings", "Nadia, Ruth" | "3 showings", "Nadia, Rut…" |
+  | 1024 | 102 px | + AM/PM | both, "10:00", "Nadia…", no initials | one, and "+2", "Ruth,…" |
+  | 1280 | 110 px | + AM/PM | both, "10:00", "Nadia…", no initials | one, and "+2", "Ruth,…" |
+  | 1440 | 133 px | + AM/PM, in full | both, with initials | three, "10:00", "Nadi…", no initials |
+  | 1920 | 202 px | + AM/PM, in full | both, in full | three, with initials |
+
+- **C2: a lane is at least 48 px wide with a mouse too** (it was 32): that leaves 36 px for the text, a whole time and three or four letters. Narrower than that, showings at the same time become one button: "3 showings", or "+2" beside the ones that fit, with the clients' first names under it.
+- **C3: a block shorter than two lines grows to them (36 px with a mouse) where the time below is free.** It never covers another showing, another group of showings or the grid's end. A 20-minute showing is 24 px tall at 72 px an hour, one line. **Why it's honest here:** the agent has a 10-minute buffer after a 20-minute showing, so nobody can book them then anyway.
+  - It isn't Google Calendar's default: since July 2020 short events there keep their real length, and "Display shorter events the same size as 30 minute events" is a setting (on by default only for accounts in Arabic, Chinese, Japanese and Korean, so that the text stays legible).
+  - **Owner's change:** the "3 showings" and "+2" buttons grow the same way. In the trial build only single showings did, so 20-minute showings at the same time squeezed the button's two lines.
+- **C4 (owner's change): a block with no room to grow has one line.** In the demo it never happens, but with back-to-back 20-minute appointments about half can't grow. When the time and the client don't both fit on that line (about 75 px), **the client stays**: the block's place on the grid already shows the time.
+- **C5: new times, lanes or a new settled width make new text**, drawn at its place instead of sliding there. Nothing moves inside a block when a second or third showing arrives, or when a panel opens or closes (CLS 0 in the trial build).
+- **C6: right-to-left.** The hour labels, a showing's time, the "+N" button and its list keep their times in order (`<bdi>`).
+- **C7: malformed links.** Properties, Knowledge and Pipeline read their search params through their own parser again, as the calendar does since 1.11b: the router hands a page its parent's raw ones too. Properties does it once per change, because its request is built from them.
+- **C8: the Properties table glides only for a delete, its Undo and a failed delete coming back.** Each row draws its own line, because a collapsed border belongs to the table and stays behind; the table's card never shows a vertical scrollbar while rows glide. The grid's cards are unchanged.
+  - Sorting never glides: the rows are see-through, and they'd cross each other.
+  - **Owner's change:** a filter or a search shows its results at once. In the trial build four of five results started out of sight, and the last was in after 0.48 s. To measure: the search box waits 0.3 s before it asks, so results can land more than 0.5 s after the last key, when Chrome counts a jump as a layout shift.
+- **C9: the state pages share one prepared seed per instant, frozen all the way down.** Preparing it was 97% of the 76-state test (2.9 of 3.0 s: 72 stores, 70 of them at one instant). A route that changed a stored row in place would throw. Only the chat's routes do that, and a chat always starts its own conversation (checked by the owner).
+- **C10 (owner's change): the page check fails any line cut by more than 1 px**, and also runs at widths from 768 to 1920 in small steps, with and without the assistant: lanes and AM/PM switch between the ten layouts above. Each layout is also compared with the tables, because a fault can look tidy (a lane that doesn't know it's a lane passed at 1920).
+- **To try, and report:** a small chevron after a bare "3" or "2", or "10:00 +2" where it fits (a number alone doesn't say what it counts); Chrome's "Large" font size at 1440 and 768 (the text is sized in rem, its lines in px).
+- **Known limits, accepted:** "10 h 30" (fr-CA) is cut at 768 px with the rail open; with the text spacing of WCAG 1.4.12, three showings at once at 1440 lose the time's last digit.
+- **Size limits (stop and ask above them):** the calendar page 43.7 KiB, the Properties page 41.9, CSS 22.1, first-load JS 121.5, the landing's JS 150.1.
+- **How it's left out whole:** each line wraps, and what doesn't fit lands on a second line that isn't shown. There are no width thresholds in JS, so any language or font decides for itself. There's no container query either: in Chromium, pressing a button inside a size container scrolls its scroller (found at 1.8a, ADR-0018).
+- **Sources (2026-12-28; the first four read as full pages, the rest as search results):**
+  - Short events: Google, July 7, 2020: https://workspaceupdates.googleblog.com/2020/07/better-visualize-shorter-meetings-in-calendar.html
+  - FullCalendar 7.2: `eventMinHeight` (default 15 px) https://fullcalendar.io/docs/eventMinHeight , `eventShortHeight` (below 30 px an event is one line) https://fullcalendar.io/docs/eventShortHeight and `eventMaxStack` (the rest go behind a link) https://fullcalendar.io/docs/eventMaxStack
+  - Cal.com 4.0.0 puts the title first and the time after it on one line, up to 30 minutes: https://raw.githubusercontent.com/calcom/cal.com/v4.0.0/packages/features/calendars/weeklyview/components/event/Event.tsx
+  - react-big-calendar gives the time and the title a block each: https://github.com/jquense/react-big-calendar/blob/master/src/TimeGridEvent.js
+  - Collapsed borders belong to the table and stay behind when a row or cell moves: https://bugzilla.mozilla.org/show_bug.cgi?id=1450584 , https://bugzilla.mozilla.org/show_bug.cgi?id=688556 , https://developer.chrome.com/blog/tablesng
+  - The space before AM/PM: ICU 72 writes a narrow no-break one (U+202F), and browsers put a normal space back: https://bugzilla.mozilla.org/show_bug.cgi?id=1806042 , https://bugs.webkit.org/show_bug.cgi?id=252147
 
 ## Alternatives considered
 | Option | Why not |
