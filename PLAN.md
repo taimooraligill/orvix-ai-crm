@@ -161,7 +161,8 @@ orvix-ai-crm/
 
 ```
 tenants(id uuid pk, slug uniq, vertical_key, display_name, timezone, is_sandbox bool,
-        parent_tenant_id fk tenants null, owner_user_id null, expires_at null, created_at)
+        parent_tenant_id fk tenants null, owner_user_id null, expires_at null,
+        is_eval bool, counting_since date null, created_at)   -- is_eval, counting_since: 1.12 (ADR-0022)
 -- Better Auth tables: user (+isAnonymous), session, account, verification
 memberships(user_id, tenant_id, role[owner|admin|viewer], pk(user_id, tenant_id))
 
@@ -189,10 +190,14 @@ leads(id, tenant_id, name, email, phone, stage[new|qualified|booked|won|lost], i
       score, qualification jsonb,   -- budget_interval: 1.4a (U2; renters' budgets are monthly)
       source[agent|widget|admin|seed],
       conversation_id, created_at, updated_at)
-conversations(id, tenant_id, lead_id null, mode[live|replay], ip_hash, turnstile_ok, turn_count, created_at)
+conversations(id, tenant_id, lead_id null, mode[live|replay], ip_hash, turnstile_ok, turn_count,
+              conversation_key uuid, created_at)   -- conversation_key: random, drawn by the server (1.12, ADR-0022)
 messages(id, conversation_id, role, content, parts jsonb, citations jsonb, created_at)
-agent_events(id, conversation_id, trace_id, step, kind[llm|tool|retrieval], provider, model, tool_name,
+agent_events(id, root_tenant_id fk tenants on delete restrict, conversation_key uuid, trace_id, step,
+             kind[reply|llm|tool|retrieval|booking], mode[live|replay], provider, model, tool_name,
              status, tokens_in, tokens_out, ttft_ms, latency_ms, error_code, created_at)
+  -- 1.12 (ADR-0022): outlives the sandbox, kept 62 days. No FK to conversations; codes, counts and times only
+  btree(root_tenant_id, created_at)
 
 documents(id, tenant_id, title, source_type[upload|seed|catalog], catalog_item_id null,
           content_text, checksum, version, status[pending|ready|failed], created_at)
@@ -204,7 +209,9 @@ chunks(id, tenant_id, document_id, catalog_item_id null, ordinal, heading_path, 
 tenant_overrides(sandbox_id, entity[document|chunk|catalog_item|service|availability_rule],
                  entity_id, hidden bool, pk(sandbox_id, entity, entity_id))
 
-eval_runs(id, git_sha, mode[replay|live], provider, model, k, pass_rate, pass_all_k, p50_ms, p95_ms, tokens, started_at)
+eval_runs(id, vertical_key, git_sha, mode[replay|live], suite[full|partial], provider, model, k,
+          cases, passed_first, passed_every, p50_ms, p95_ms, tokens, started_at)
+  -- vertical_key, suite and counts instead of rates: 1.12 (ADR-0022). Insights shows full runs only
 eval_results(run_id, case_id, attempt, passed, failures jsonb, latency_ms, tokens)
 usage_counters(day date, provider, requests, tokens, pk(day, provider))
 ```
@@ -215,7 +222,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 
 ### C2.2 Booking and concurrency
 
-1. `check_availability(service, range)` calls `core.generateSlots(rules, exceptions, bookings, tz)` (pure). It returns at most 6 HMAC tokens over `{tenant, resource, service, start, end, exp=15m}`.
+1. `check_availability(service, range)` calls `core.generateSlots(rules, exceptions, bookings, tz)` (pure). It returns at most 6 HMAC tokens over `{tenant, resource, service, start, end, exp=15m}`. In a live conversation the token also carries its `conversation_key`, so the booking service knows, without asking the client, which bookings came from one (1.12, ADR-0022).
 2. **One booking service, two entry points (D1, ADR-0014).** In chat, the visitor approves the card and `book_appointment` runs with the tool-call ID as its idempotency key. Without the LLM (the widget slot picker fed by `GET /api/availability`, or admin), the client sends `POST /api/bookings {slotToken, contact, catalogItemId, idempotencyKey}` with a client UUID.
 3. The server verifies the HMAC and expiry, then runs `INSERT … ON CONFLICT (tenant_id, idempotency_key) DO NOTHING RETURNING *`.
    - `23P01` returns 409 `SLOT_TAKEN` with 3 nearest alternatives.
@@ -231,6 +238,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
 - **Inheritable reads** (documents, chunks, catalog_items, services, resources, availability_rules) query `tenant_id IN (:sandbox, :parent)` and exclude anything in `tenant_overrides` where `hidden=true`. Implemented once in `packages/db` (`inheritedScope`). Agents (`resources`) are inherited read-only: never copied or hidden (corrected 2026-12-26 to match `docs/data-model.md`). Saving an agent's weekly hours copies that agent's rules and hides the originals; `Resource.origin` reports where the hours come from (ADR-0014 "Revision 1.11").
 - **Edit or delete of an inherited row.** Editing inserts a sandbox-owned copy plus a hide override for the original. Deleting adds only the hide override. Vectors are never cloned. An edited document re-embeds only its own chunks.
 - **Mutable guest data** (bookings, leads, availability exceptions, conversations, messages, uploads, overrides) is stored under the sandbox only.
+- **Counts outlive it (owner, 2026-12-29, decision 50; ADR-0022).** `agent_events` belongs to the **root tenant** (`coalesce(parent_tenant_id, id)`), so its rows survive expiry, Reset and eviction. They hold codes, counts and times: no text, no names, no IP hash, no lead, booking or reference ID. Insights shows only totals of them, by day.
 - **Bookings and isolation (owner decision, 2026-12-06).** Sandboxes are 100% isolated from each other.
   - A guest never sees another guest's bookings, not even as anonymous busy blocks.
   - The exclusion constraint is scoped per tenant, `(tenant_id, resource_id, during)`, so two visitors never contend for the same slot. Inside any one tenant (sandbox, seed, or a real client tenant), double-booking stays impossible by construction.
@@ -241,7 +249,7 @@ usage_counters(day date, provider, requests, tokens, pk(day, provider))
     - **Linked leads are cloned too** (owner decision, 2026-12-06). The seed leads referenced by the cloned bookings are copied into the sandbox in the same transaction, and each cloned booking's `lead_id` is remapped to its cloned lead. Every pre-seeded booking stays linked to a real CRM lead card, no FK crosses tenants, and the sandbox stays small. Documents, chunks, and catalog items remain zero-copy inherited.
     - **Availability exceptions are cloned too** (owner decision, 2026-12-26, decision 43; ADR-0021 D2). They are dated rows like bookings: before the first write availability reads the seed's exceptions, after it only the sandbox's, re-anchored with the bookings. No origin badge; a delete deletes the guest's copy.
     - **A first write aimed at a seed row's ID** (a seed booking, a seed exception) resolves to its clone in the same transaction (2.10).
-- **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
+- **Reset** deletes the sandbox tenant (cascade). **Purge cron** deletes expired sandboxes, and `agent_events` older than 62 days. Active sandboxes are capped at about 200 (configurable); past the cap, the oldest are evicted.
 - **Guest upload caps:** 20 KB of text per document and 3 documents per sandbox.
 
 ### C2.4 One chat turn (RAG and tool orchestration)
@@ -271,7 +279,7 @@ POST /api/chat (SSE)
 3. **Global:** `usage_counters` is checked before each LLM call.
    - At 80% of a provider's configured daily budget, traffic moves to the fallback.
    - At 95% of the global budget, the widget switches to **Replay mode** with an honest banner.
-4. **Privacy:** IPs are stored only as an HMAC with a daily-rotating salt. Guest data is purged after 24 hours. A disclaimer says not to enter real personal data.
+4. **Privacy:** IPs are stored only as an HMAC with a daily-rotating salt. A guest's messages, clients and bookings are deleted with the sandbox, after 24 hours; counts and times without names, contact details or text are kept for 62 days (owner, 2026-12-29; ADR-0022). A disclaimer says not to enter real personal data (**not built yet:** Part E, question 6).
 5. **Injection defence:**
    - Retrieved text is delimited as data.
    - Authorization comes from the session.
@@ -597,7 +605,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Bundle make-up (U6):** no duplicate package versions. Largest (unminified V1): `@ai-sdk/google` 297 KiB, `ai` 269, `better-auth` + `@better-auth/core` 473, zod 177, `@ai-sdk/provider-utils` 142, **`@ai-sdk/gateway` 135 (pulled in by `ai`, unused by us)**, drizzle-orm 130, `agents` 116, jose 74, postgres 62, hono 38. Libraries already split into chunks under static imports (V1 uploads 3 modules); Wrangler uploads them through the plugin's `rules`.
     - **Vite/Rolldown vs esbuild (U1):** 23–27% smaller and about 25% faster to start, so the 0.6/0.8 sizes overstated production.
     - **Gate (U2, U8, U9):** `pnpm check:bundle` matched Wrangler's line exactly in all 11 runs (3 on the hello Worker, 7 spike builds, 1 after minify); planted over-budget runs exit 1, a missing build exits 2; about 16 s locally for 5 startup runs.
-    - **For later steps:** runtime `Error.stack` is never remapped (only tail and Workers Logs exceptions are), so code that stores errors (for example `agent_events.error_code` in 3.5) keeps `err.message` plus a code and relies on the platform for stacks.
+    - **For later steps:** runtime `Error.stack` is never remapped (only tail and Workers Logs exceptions are), so code that stores errors keeps `err.message` plus a code and relies on the platform for stacks. **Not in `agent_events` (1.12, ADR-0022):** its `error_code` is a code only, because a message can quote a visitor and the rows outlive the sandbox; the message goes to Workers Logs.
   - **Approved after the results (owner, 2026-12-08):** V2k adopted on `main`; static imports kept; the 400 ms local budget kept. Deleting `orvix-spike-bundle` and pushing `main` are asked for together, so the first CI run's `check:bundle` wall time can be checked (5 → 3 runs if slow).
   - **Closed (owner-approved, 2026-12-08):** `orvix-spike-bundle` deleted (URL 404, production `/api/health` 200); `main` pushed. CI run `47927279721` green: job 44 s (was 25 s), `check:bundle` step **11 s** with 5 startup runs on `ubuntu-latest` (local profile median 12.0 ms; sizes 21.83 / 8.34 KiB, matching Wrangler), so no repeat-count tuning.
 
@@ -1027,7 +1035,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** the owner signs off the gate.
 
 - [ ] **1.12 Insights**
-  - **Includes:** p50/p95 latency, TTFT, tokens per conversation, provider mix, tool success, eval pass-rate trend; empty and loading states.
+  - **Plan approved with changes (owner, 2026-12-29, decision 50; ADR-0022).** Gate `127.0.0.1:4528`.
+  - **Includes:** p50/p95 latency, TTFT, tokens per conversation, provider mix, tool success, eval pass-rate trend; empty and loading states. Under plain words: conversations, bookings, typical reply, slowest 1 in 20, first words, tests passed, actions that worked; the technical names come last.
+  - **Windows:** 7 and 30 days. No "Today" window for now.
+  - **Files:** `packages/contracts/src/{insights,values}.ts` (ADR-0014 "Revision 1.12"), `packages/core` (percentiles, the chart colours), `apps/platform/src/client/insights/`, `mocks/insights*.ts` (one generated sample; ADR-0015 "Revision 1.12"), `preview/insights/`.
+  - **Probes before the build:** a mouse press and a tap on a chart that's partly out of view; what moves when the assistant opens at 1280 and 1440 px. If one fails, pause and pitch.
+  - **States:** both windows; empty; a quiet window; too few replies; a chart with no point to draw; no earlier period, or one counted only in part; each request late, failed or empty; no live test runs; the panel open; right-to-left; high contrast.
+  - **Clean-up:** the last placeholder page (`WorkspacePage`, both previews in `shell/page.tsx`, the "Layout preview" chip).
+  - **Verify:** `pnpm verify`, then `pnpm check:bundle` with the 23rd check (the page off the first load, at most 20 KiB gzip).
   - **From 1.11c's gate (owner, 2026-12-28):**
     - Its gate also runs at Text size S and L (`data-text` on `<html>`, from the Appearance sheet).
     - `packages/contracts`: give the test "any well-formed vertical filter spec compiles to a portable input" (`src/tools.test.ts`) the 30-second limit of the other heavy tests. It timed out once at 1.11c's gate (5.2 s against 5). Its other runs there took 1.1 to 4.4 s.
@@ -1093,6 +1108,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.2 Schema and migrations**
   - **Goal:** all tables in C2.1, plus custom SQL for the extensions, the exclusion constraint, the generated `tsv`, HNSW, and GIN.
+  - **From 1.12 (ADR-0022):** `agent_events` references only the root tenant, `ON DELETE RESTRICT`, and has no foreign key to `conversations`. A schema assertion fails if it gains a cascade, a text column beyond the listed codes, or a lead, booking or conversation ID.
   - **From 0.9:** `chunks.embedding halfvec(1024)` with HNSW `halfvec_cosine_ops`, and `ALTER ROLE <app role> SET hnsw.iterative_scan = 'relaxed_order'`. It applies at login, so Hyperdrive's pooled connections pick it up only when they reconnect.
   - **Files:** `packages/db/src/schema/*.ts`, `packages/db/migrations/*`.
   - **Verify:** `pnpm test:db` (fresh branch → migrate → schema assertions → delete).
@@ -1101,6 +1117,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **2.3 Scoped repositories and inheritance**
   - **Goal:** `scoped(db, tenantId)` and `inheritedScope(db, sandboxId, parentId)` with overrides.
   - **Tests:** cross-tenant access is impossible; inherited reads, edits (copy plus hide), and deletes work.
+  - **From 1.12 (ADR-0022):** one function reads `agent_events` for a root tenant. It's the only read that looks past a sandbox, it takes the tenant from the session, and it returns totals, never rows.
   - **Verify:** `pnpm test:db`
   - **Done when:** there are 0 cross-tenant leaks in the test suite.
 
@@ -1111,12 +1128,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.5 Slot tokens**
   - **Goal:** HMAC sign and verify with Web Crypto, expiry, and tenant binding.
+  - **From 1.12 (ADR-0022):** the signed payload has an optional `conversation_key`, set only by `check_availability` in a live conversation; the alternatives after `SLOT_TAKEN` inherit it. Check the length against the contract's 256 characters.
   - **Verify:** core tests (tampered, expired, wrong-tenant).
   - **Done when:** every negative case is rejected.
 
 - [ ] **2.6 Booking service**
   - **Goal:** create (idempotent), reschedule (optimistic `version`), cancel, mapping `23P01` to `SLOT_TAKEN` plus 3 alternatives, and ref-code plus email ownership.
   - **Recorded in 1.11 (owner, 2026-12-26; ADR-0014 "Revision 1.11", ADR-0021):** reschedule's `UPDATE` adds `AND status = 'confirmed'` and a cancelled row answers `STALE_VERSION`; reschedule changes only `during` (a token for another agent or service is `SLOT_TOKEN_INVALID`); `excludeBookingId` must name a booking of the session's tenant (else `NOT_FOUND`), and a token for an overlapping time used for a create still fails at insert with `SLOT_TAKEN`; past showings can't be cancelled or moved; blackouts are checked again at booking (2.4's engine: starts on the step grid, extra openings merged with the weekly hours, holidays closing the weekly hours but not extra openings).
+  - **From 1.12 (ADR-0022):** a create whose token carries a `conversation_key` writes one `booking` row to `agent_events` in the same transaction, only when the `INSERT` returned a new booking. No row for a repeated idempotency key, a token without a key, an admin's booking, a reschedule or a cloned seed booking. Each has a test.
   - **Verify:** `pnpm test:db`
   - **Done when:** all paths are tested.
 
@@ -1129,6 +1148,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **2.8 Seed script** (no embeddings yet)
   - **Goal:** seed tenants per vertical: services, resources, rules, catalog, docs text, leads, bookings.
   - **Files:** `scripts/seed.ts`.
+  - **From 1.12 (ADR-0022):** `--reset` keeps the seed tenant's own row (it empties and refills it), because the kept counts reference it.
   - **Verify:** `pnpm seed --vertical real-estate --reset` (on a branch)
   - **Done when:** the seed is idempotent and row counts match the fixtures.
 
@@ -1153,6 +1173,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Goal:** lazy creation on first write, reset endpoint, purge cron (`scheduled` handler), and the cap with eviction.
   - **Decided (2026-12-06):** full isolation. Seed bookings, and the seed leads they link to, are cloned into the sandbox on first write, with `lead_id` remapped to the cloned leads (C2.3, Part E question 1).
   - **Added 2026-12-26 (owner, decision 43; ADR-0021 D2):** the seed's availability exceptions are cloned in the same transaction and re-anchored with the bookings; a first write aimed at a seed row's ID (a booking or an exception) resolves to its clone.
+  - **Added 2026-12-29 (owner, decision 50; ADR-0022):** `agent_events` survives all three ways a sandbox ends (expiry, Reset, eviction at the cap), and the cron deletes its rows after 62 days.
   - **Tests:**
     - Every cloned booking's `lead_id` points at a lead in the same sandbox, with no cross-tenant references.
     - Two sandboxes can book the same resource and slot.
@@ -1160,6 +1181,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - A sandbox booking that overlaps a cloned seed booking returns `SLOT_TAKEN`.
     - A guest can reschedule or cancel a cloned seed booking, and the seed tenant's rows stay unchanged.
     - Reset removes the clones, and the next write clones fresh copies.
+    - Expiry, Reset and eviction each leave the sandbox's `agent_events` rows and `counting_since` as they were; a row 61 days old stays and one 63 days old goes; cloning seed bookings writes no `booking` row.
   - **Verify:** `pnpm test:db` plus an e2e "reset" journey.
   - **Done when:** reset restores the pristine demo, and nothing is copied except the seed bookings, their linked leads and the seed's availability exceptions (no documents, chunks, catalog items, or vectors).
 
@@ -1229,6 +1251,10 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.5 Agent loop `/api/chat`**
   - **Goal:** pre-retrieval, prompt assembly from the vertical, `stopWhen`, citation validator, persistence, and `agent_events` telemetry.
+  - **From 1.12 (owner, decision 50; ADR-0022, which defines every number):**
+    - One `reply` row per reply, an approval continuation included, whatever its end (`finished`, `stopped`, `failed`): the times from receiving the message, the tokens of all its model calls, and the model that answered. Beside it, one row per model call, tool call and retrieval.
+    - Codes only, never `err.message`. The first live reply of a root tenant sets `counting_since`.
+    - A retrieval that finds nothing gets its own `status` code, so 3.11 can count such questions. The question itself isn't kept.
   - **From 0.8 (owner, U2):** history is loaded server-side, and the client sends only `{approvalId, approved}`. Approvals are signed with `experimental_toolApprovalSecret`, which does **not** prevent replay. Mutating tools (`book_appointment`, `reschedule_or_cancel`) must therefore be idempotent, keyed by tool-call ID, with single-use slot tokens. A hop retried after an approval may re-run the approved tool (counted in the 0.8 spike).
   - **Also from 0.8 (owner):**
     - The approved tool runs *before* the follow-up model call. **Persist its result immediately** and stream it to the client even if the follow-up hop fails, so a completed booking is never discarded. Retry or fail over only the follow-up reply.
@@ -1264,11 +1290,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **3.10 Eval harness core**
   - **Goal:** a runner, YAML case schema, and assertions (tool trajectory, final DB state, citation subset, refusal patterns), plus record and replay fixtures and the first 10 cases.
+  - **From 1.12 (ADR-0022):** each run gets its own tenant with `is_eval = true`, created in the database and never through a route, so its replies can't reach a visitor's numbers. A run writes `vertical_key`, `cases`, `passed_first` and `passed_every`. The runner sets `suite = full` only when every case of the vertical's suite finished all `k` tries; a smoke, filtered or broken-off run is `partial`. Replay runs on `main` write their row; pull requests hold no production secret and write only a report.
   - **Verify:** `pnpm evals --mode=replay`
   - **Done when:** the replay run is deterministic (two runs produce an identical report).
 
 - [ ] **3.11 Insights wired**
   - **Goal:** charts read from `agent_events` and `eval_runs`.
+  - **From 1.12 (owner, decision 50; ADR-0022):** the definitions, with `percentile_disc` and its minimum counts (5 and 20). A conversation's day is that of its first live reply over **all** kept rows, so one that began before the window isn't counted again. Days are cut in the business's time zone. The answer holds totals and days, never a clock time of something a visitor did.
+  - **Later, as a count only (owner: yes):** how many questions the knowledge base had no answer for. Without their text it can't say which article is missing. Pitch the wording here.
   - **Verify:** e2e test plus a visual check.
   - **Done when:** the numbers match SQL spot-checks.
 
@@ -1285,6 +1314,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **4.2 Live evals in CI**
   - **Goal:** `evals-live.yml` runs nightly and on dispatch and opens a PR with `evals/results/latest.json`, a shields endpoint badge, and an auto-generated README table. Live evals never run on every PR.
+  - **From 1.12 (ADR-0022):** the nightly run also writes its `eval_runs` and `eval_results` rows to the production database, which is what Insights reads. Its database role can only insert into those two tables (secret set by the owner).
 
 - [ ] **4.3 Security pass**
   - **Goal:** threat model in `docs/security.md`, a `/security-review` run, CSP and security headers, and secret scanning in CI.
@@ -1322,6 +1352,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 3. **(0.3)** ~~What are the actual Gemini model IDs and free-tier eligibility?~~ **Resolved 2026-12-06:** `gemini-3.8-flash` and `gemini-3.5-flash-lite` are free and answered HTTP 200 from Pakistan on an unbilled project (ledger, ADR-0009). Their free-tier limits in AI Studio (RPM / TPM / RPD) are **5 / 250K / 20** for `gemini-3.8-flash` and **15 / 250K / 500** for `gemini-3.5-flash-lite`. Whether Flash-Lite becomes primary is evaluated in 0.8 (ADR-0009).
 4. **(1.1)** ~~What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?~~ **Resolved 2026-12-08 (owner):** **Orvix Systems**, with a minimal SVG monogram/wordmark placeholder logo in 1.1 (swapped for a final asset later).
 5. **(4.7)** Custom domain later? This is free if the domain's DNS moves to Cloudflare.
+6. **(before 1.16)** Which step adds the visible notice not to enter real personal data? C2.5 (point 4), `docs/security.md` and the ledger (Gemini's free-tier data use) promise it, and the app has none: the booking form asks for a name, an email address and a phone number without it (found at 1.12, 2026-12-29). **Proposed:** a small part of **1.13**, before 1.14 takes its baselines, because the notice changes the chat's first screen, the booking form and the workspace's forms. The owner decides.
 
 ## Sources checked 2026-12-06
 

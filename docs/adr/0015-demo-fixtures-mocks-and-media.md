@@ -1,6 +1,6 @@
 # ADR-0015: Demo fixtures and API mocks: slug keys with UUIDv5 IDs, relative time, honesty labels, MSW 3 against the registry, and the media plan
 
-- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips). **Revised 2026-12-22 for 1.10** (owner, ADR-0020 U4: mocks that follow PLAN C2.3), **extended 2026-12-25 for 1.10b** (the chunker's full scope and `?docs=indexing`, decision 41) and **at the 1.10b gate, 2026-12-26** (`?docs=elsewhere`, decision 42); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): the calendar and slot-engine fixes and `?live=calendar`, **and at the 1.11a gate, 2026-12-27** (`?latency=` and `?live=calendar`'s soonest free showing, decision 44), **and before 1.11b, 2026-12-27** (`?live=availability`, decision 45); see "Revision 1.11".
+- **Status:** Accepted (owner, 2026-12-08: U5–U9, monogram avatars, the Atlanta market, and the revised 1.4b media plan with Unsplash and Coverr; revised at the 1.4b gates: layout B, two clips). **Revised 2026-12-22 for 1.10** (owner, ADR-0020 U4: mocks that follow PLAN C2.3), **extended 2026-12-25 for 1.10b** (the chunker's full scope and `?docs=indexing`, decision 41) and **at the 1.10b gate, 2026-12-26** (`?docs=elsewhere`, decision 42); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): the calendar and slot-engine fixes and `?live=calendar`, **and at the 1.11a gate, 2026-12-27** (`?latency=` and `?live=calendar`'s soonest free showing, decision 44), **and before 1.11b, 2026-12-27** (`?live=availability`, decision 45); see "Revision 1.11". **Revised 2026-12-29 for 1.12** (owner, decision 50; ADR-0022): the generated Insights sample and `?insights=`; see "Revision 1.12".
 - **Date:** 2026-12-08
 - **Plan step:** 1.4a (built), 1.4b (media), 1.6 (MSW boots in dev and preview), 2.2 (seed script), 2.4 (slot engine), 2.10 (sandbox clone)
 
@@ -62,6 +62,12 @@ The calendar admin exercises the calendar, availability and booking mocks, and s
     4. at 24 s, early extra hours for Maya Chen, before the grid's first hour (the band is cut at the edge while the range is held);
     5. at 30 s, a showing booked inside them (`booking.created` and `lead.upserted`), so the range widens at once: a showing is never hidden.
   - Its synthetic client's name joins the markers of `check:bundle`'s "mock code in the build", so a leak into production is named.
+
+## Revision 1.12 (owner, 2026-12-29; ADR-0022, decision 50)
+- **The Insights mock was written by hand and contradicted itself** (a 24-hour p95 above the only day in it, 62 booking calls against 10 bookings). It's now **one generated list of replies, model calls and actions**, seeded by the day, so a day's numbers stay the same while the window moves. Every number on the page is counted from it by the pure functions that define them, so two numbers can't disagree.
+- **Test runs get stable IDs** (UUIDv5, like the fixtures); they were new on every request.
+- **A "Sample numbers" chip** stands on the page wherever the mocks answer (`__ORVIX_PREVIEW__`). The "Mock data" pill the mock's comment promised was never built.
+- **`?insights=<scenario>`** (dev and preview builds): `empty`, `quiet` (nothing in 7 days, something in 30), `first-days` (counting began a few days ago) and `few` (too few replies to say how fast).
 
 ## Alternatives considered
 | Option | Why not |

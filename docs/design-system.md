@@ -463,8 +463,19 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 ## 14. Data visualization (Insights page)
 
-- One categorical palette validated for colour-blind safety, consistent between light and dark themes (step 1.12).
-- Stat tiles show the value, the delta, and a sparkline (brand-tinted area under a 1.8 px line). Charts state their units and time windows.
+Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
+- **Two chart colours, `--data-1` and `--data-2`,** one hue, set per mode and shared by all brands like the status colours. The brand's own colours don't draw data: on four of the six presets they come too close to warning, error or Replay for colour-blind people. A test holds the limits. The pair itself is picked at 1.12's gate.
+  - A category (a model, a tool) gets no colour of its own: its name stands beside its bar.
+  - Status and Replay colours never draw data. "Failed" is an icon and a word.
+- **A number stands above its own chart:** the value, then a short comparison with the period before. No sparkline.
+- **Marks:** columns at most 24 px wide with 4 px rounded tops, lines 2 px, dots 8 px with a 2 px ring of the card. Today so far is striped (a column) or hollow (a dot).
+- **A day with nothing to say is a gap,** never a zero, and no line crosses it. A percentile needs enough replies: 5 for the typical one, 20 for the slowest 1 in 20.
+- **Text is HTML in rem,** in the text colours, so it follows Text size and never stretches with the drawing.
+- **Values** appear in one fixed line above the plot, by pointer, tap or arrow keys. Every chart also has "Show the numbers", a table.
+- **Charts state their units and days.** Numbers, dates and units follow the brand's locale, and days are the business's.
+- **Time follows the reading direction,** as in the calendar.
+- **Plain words first.** p50, p95, tokens and model names stand in the last section.
+- **Nothing jumps:** each request loads, fails and retries at a fixed height, and the assistant panel changes no line count.
 
 ## 15. Visual preview gate (Phase 1)
 

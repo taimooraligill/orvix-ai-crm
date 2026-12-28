@@ -133,7 +133,7 @@ Each tool has three contracts in `TOOL_CONTRACTS`:
 
 - Every citable target (a retrieved chunk, or a catalog item from `search_catalog`) gets a short **handle**, `c1`…`c999`. Handles are assigned per conversation, stable per target, and stored with the conversation.
 - The model is told to cite as `[[c3]]`. That costs a few tokens per citation, and models don't garble short handles the way they garble UUIDs.
-- The server keeps only the handles that were retrieved **in this turn** (pre-retrieval plus any `search_*` results), maps them to real IDs, and removes the rest from the text, counting them in `agent_events` (an eval metric).
+- The server keeps only the handles that were retrieved **in this turn** (pre-retrieval plus any `search_*` results), maps them to real IDs, and removes the rest from the text, counting them in `agent_events` (an eval metric; a number, never the text, ADR-0022).
 - Validated citations reach the UI in a `data-citations` part (`CitationsPart`). The UI renders them as source chips that open the chunk or the catalog card. Stored citations and eval assertions use real IDs.
 
 ## Lead extraction

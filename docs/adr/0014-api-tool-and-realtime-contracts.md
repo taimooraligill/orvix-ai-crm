@@ -1,6 +1,6 @@
 # ADR-0014: API, tool and realtime contracts: wire rules, a Zod-free values entry, RFC 9457 problems, an endpoint registry and LLM-portable tool inputs
 
-- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9"). **Revised 2026-12-22 at the 1.10a gate** (owner: attribute text holds to the wire rule); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): holidays in `CalendarResponse`, `excludeBookingId` on `AvailabilityQuery`, the `availability.changed` event and the meaning of `Resource.origin`; see "Revision 1.11".
+- **Status:** Accepted (owner, 2026-12-08: upgrades U1–U7, decisions D1–D3, and the portfolio-realism fields). **Revised 2026-12-08 in step 1.4a** (rentals, responsive images, media credits; see "Revision 1.4a"). **Revised 2026-12-09 for step 1.9** (owner, U2 of the 1.9 plan: lead list filters and sorts; see "Revision 1.9"). **Revised 2026-12-22 at the 1.10a gate** (owner: attribute text holds to the wire rule); see "Revision 1.10". **Revised 2026-12-26 for 1.11** (owner, decision 43; ADR-0021): holidays in `CalendarResponse`, `excludeBookingId` on `AvailabilityQuery`, the `availability.changed` event and the meaning of `Resource.origin`; see "Revision 1.11". **Revised 2026-12-29 for 1.12** (owner, decision 50; ADR-0022): the Insights and test-run shapes; see "Revision 1.12".
 - **Date:** 2026-12-08
 - **Plan step:** 1.3 (built), 1.4a (revised; MSW against the registry), 1.9a (revised; lead list query), 2.11 (routes), 3.4–3.7 (tools, chat, extraction)
 
@@ -109,6 +109,19 @@ The calendar admin (1.11a, 1.11b) needs three additions and one clarification. E
   - reschedule's `UPDATE bookings SET during=… WHERE id=… AND version=…` gains `AND status = 'confirmed'`, and a cancelled row answers `STALE_VERSION` (C2.2).
 - **`availability.changed` (D4, 1.11b).** `REALTIME_EVENT_TYPES` gains `availability.changed`, with `id` the agent's ID. It's sent after an agent's hours are saved and after an exception is added or deleted. Clients refresh `["calendar"]` and `["availability"]`. An older client treats it as unknown and refetches everything (§13).
 - **`Resource.origin` means the origin of the agent's weekly hours (e).** Agents themselves are inherited read-only (C2.3); saving hours copies that agent's rules into the sandbox (`own`). No shape change.
+
+## Revision 1.12 (owner, 2026-12-29; ADR-0022, decision 50)
+The first page that reads Insights (1.12) showed what the 1.3 shapes couldn't say. Nothing has shipped on them, so they change in place; the registry keeps **31** endpoints. ADR-0022 defines every number.
+- **`INSIGHTS_WINDOWS`** is `7d` and `30d` (was `24h`, `7d`, `30d`).
+- **`InsightsSummary`** (`GET /api/insights`, whose only key is still `window`):
+  - `scope` (`demo` | `business`), `timeZone`, `from`, `to` (the last day is today), `generatedAt`;
+  - `countingSince` and `lastConversationOn`: days, or `null`. **No clock time of anything a visitor did leaves the server;**
+  - `current`, and `previous` or `null` when counting hadn't begun by the first day of the earlier period. Each has `conversations`, `replayConversations`, `bookings` and `bookingsByAssistant`, `replies` (`finished`, `stopped`, `failed`), and three pairs of percentiles: `replyMs`, `firstWordsMs`, `tokensPerConversation`. Each percentile is `null` on its own when there are too few;
+  - `days`: one entry per day of the window, with `conversations`, `bookings`, `replies` (finished ones) and `replyMs`. The counts are `null` before counting began;
+  - `models` (`provider`, `model`, `replies`) and `actions` (`tool`, `worked`, `failed`, `declined`): counts, so a rate is never shown without its number.
+- **`EvalRunSummary`** has `cases`, `passedFirst` and `passedEvery` instead of `passRate` and `passAllK`. **`EvalRunsResponse`** is `{ live, replay }`, at most 30 and 10, newest first: with one list of 60, the frequent Replay runs could push every live run out. Full runs of the session's vertical only.
+- **`AGENT_EVENT_KINDS`** gains `reply` and `booking`.
+- **The slot token's payload** gains an optional `conversation_key` (2.5). The contract sees no change: a token is an opaque string of at most 256 characters.
 
 ## Alternatives considered
 | Option | Why not |

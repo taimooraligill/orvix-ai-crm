@@ -35,7 +35,7 @@ ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
 
 Notes:
 - **Range bounds:** `[start, end)` (half-open), so back-to-back slots don't conflict. Buffers are added to `during` when the slot is generated (from `services.buffer_min`).
-- **Slot tokens** (`packages/core`) are an HMAC-SHA256 with the server secret over `{tenantId, resourceId, serviceId, startISO, endISO, exp}`. Verification happens before any SQL.
+- **Slot tokens** (`packages/core`) are an HMAC-SHA256 with the server secret over `{tenantId, resourceId, serviceId, startISO, endISO, exp}`, plus the `conversationKey` when `check_availability` made them in a live conversation (1.12, ADR-0022). Verification happens before any SQL.
 - **Availability for a reschedule (1.11, ADR-0014 "Revision 1.11"):** `GET /api/availability` may name `excludeBookingId`, so the showing's own range doesn't block the times next to it. The server checks the booking belongs to the session's tenant (else `NOT_FOUND`). A token for an overlapping time used for a create still fails at insert with `SLOT_TAKEN`.
 - **Time off doesn't cancel (1.11, ADR-0021 D7):** a blackout stops new slots in its range; bookings already there stay confirmed until someone cancels or moves them.
 - **Proof test (step 2.7):** 50 concurrent creates for one slot must give exactly 1 success, 49 `SLOT_TAKEN`, and zero overlapping confirmed rows (checked with a self-join `&&` query).
@@ -83,12 +83,12 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 
 **To decide in 2.3/2.10 (recorded in 1.10, ADR-0020):** after a copy-on-write edit the copy is a new row, so it can have a new ID, while existing bookings (`catalog_item_id`), leads (intent text), conversation citations and chat memory still point at the hidden original. Decide how those references resolve (follow the copy, keep the original's snapshot, or give the copy the original's ID under a tenant-scoped key). `tenant_overrides` holds no link from the original to its copy (why 1.10 declined a "Restore demo version" action; "Reset demo" covers it).
 
-**Mutable data stored per sandbox:** bookings, leads, availability exceptions, conversations, messages, `agent_events`, uploads, overrides.
+**Mutable data stored per sandbox:** bookings, leads, availability exceptions, conversations, messages, uploads, overrides. **Not `agent_events`:** its rows belong to the root tenant and outlive the sandbox (1.12, ADR-0022; see "Telemetry tables").
 
 **Lifecycle:**
 - **Lazy create** happens on the guest's first write. Read-only browsing creates nothing.
 - **Reset:** `DELETE FROM tenants WHERE id = :sandbox` (cascade), and the next write creates a fresh sandbox.
-- **Purge:** a cron trigger deletes tenants where `is_sandbox AND expires_at < now()`.
+- **Purge:** a cron trigger deletes tenants where `is_sandbox AND expires_at < now()`, and `agent_events` rows older than 62 days.
 - **Cap:** about 200 active sandboxes (configurable). Past the cap, the oldest are evicted.
 
 **Booking interplay (decided 2026-12-06):** sandboxes are 100% isolated. Resources are inherited (the same `resource_id`), but the exclusion constraint includes `tenant_id`, so different sandboxes never contend for a slot.
@@ -103,6 +103,12 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 
 ## Telemetry tables
 
-- `agent_events` has one row per LLM call, tool call, or retrieval, with `trace_id` per turn.
-- `usage_counters` holds daily per-provider request and token counts. It feeds the budget breaker and the Insights page.
-- `eval_runs` and `eval_results` are written by `packages/evals` (both CI and local runs).
+- **`agent_events`** (1.12, ADR-0022) has one row per reply, LLM call, tool call, retrieval, and booking made from a live conversation, with `trace_id` per turn. It feeds the Insights page.
+  - **Whose:** `root_tenant_id` = `coalesce(parent_tenant_id, id)`: a sandbox's rows count for its seed tenant, a real client's for itself, an eval tenant's (`is_eval`) for itself.
+  - **How long:** 62 days. The rows survive expiry, Reset and eviction, because nothing in them references the sandbox.
+  - **What:** codes, counts and times. No text, no `err.message`, no IP hash, no lead, booking, listing, conversation or reference ID. `conversation_key` is a random number the server draws; it links the rows of one conversation to each other and to nothing else once the sandbox is gone.
+  - **How it's read:** totals by day, never rows, for the root tenant of the session. Percentiles are `percentile_disc`.
+  - **Indexes:** `(root_tenant_id, created_at)`.
+- **`tenants.counting_since`** is the day of a root tenant's first live conversation, written once. Insights compares with an earlier period only when counting had begun by its first day.
+- `usage_counters` holds daily per-provider request and token counts. It feeds the budget breaker only: it has no tenant and no model.
+- `eval_runs` and `eval_results` are written by `packages/evals`. A run carries its vertical, its number of cases and `suite` (`full` or `partial`); Insights shows full runs only.
