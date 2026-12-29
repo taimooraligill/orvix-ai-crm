@@ -292,7 +292,7 @@ POST /api/chat (SSE)
 
 ```ts
 VerticalConfig = {                                       // as built in 1.2 (ADR-0013); every object strict, no defaults
-  key, locale /* canonical BCP 47; direction derived */, currency /* ISO 4217 */,
+  key, site /* 'demo' | 'business' (1.13) */, sampleContact? /* demos only */, locale /* canonical BCP 47; direction derived */, currency /* ISO 4217 */,
   brand: { name, logo: { mark, tile?, wordmark: { lead, trail? } },   // wordmark is text and spells `name`
            tokens: { primary, secondary, tint, primaryDark?, roundness, heading: 'sans' | 'serif' } }, // 3 seeds → OKLCH tokens (ADR-0012)
   copy: { hero: { eyebrow?, headline, subhead, primaryAction, secondaryAction? }, valueProps /*3–4*/, faq /*3–8*/, cta },
@@ -1066,6 +1066,11 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - "Replay … more, not counted" under Conversations doesn't say what Replay is. The quiet page does: "answered from recordings, not counted".
     - With no bookings the summary says "led to 0 showings". Say that none was booked.
     - Take the comparison links (`?pair=stronger`) off the state pages.
+  - **Plan approved with changes (owner, 2026-12-29; decision 52, ADR-0023, ADR-0013 "Revision 1.13"):**
+    - **Gallery:** one plain list per page that Node can read, builders typed by it, one lookup from address to entry. An unknown address is an error page. New states for the landing page, the workspace's frame, the error pages, a client's site and Insights; the 220 states keep their addresses; `tokens`, `primitives` and `og` stay and are listed.
+    - **For 1.14:** an address without the preview header (`?bar=off`), laid out like the live page, and a ready mark that `check:bundle` keeps out of production.
+    - **Notice:** wherever free text is stored or sent to an AI provider, only on a demo, once per form for screen readers, never under a toast. `site: "demo" | "business"` is required in every vertical. A demo's booking form opens with sample details from the vertical's folder; a business site's opens empty.
+    - **Texts:** nothing promises an email or a follow-up that no step sends. The fallback offers a call with an agent, and "yes" shows consultation times in the mock too. The landing page answers "What happens to what I type?".
   - **Movement checks, in every gate from here on (owner, 2026-12-29):** they failed on a busy machine at the last two gates, one page at a time included. Write the machine's load beside each part and run these checks when it's calm. If one still fails, run it three times before blaming the machine.
   - **Done when:** the gallery index is complete (a test asserts the count matches the state registry).
 
@@ -1089,6 +1094,10 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - A one-digit hour gets the room of a real second digit instead of `1ch` (ADR-0021 C10). Its check uses real letter widths and steps under 0.14 px, and fails on today's rule.
     - Its plan decides how the committed checks use real letter widths.
   - **Other browsers (owner, 2026-12-29; 1.12's gate):** every automated check so far ran in Chromium, and iPhones use WebKit. The plan pitches a small run of the main pages in WebKit and Firefox before the design gate (1.16): which pages, where it runs and what it costs.
+  - **From 1.13 (owner, 2026-12-29; decision 52, ADR-0023):**
+    - Read the gallery's lists (`apps/platform/src/client/preview/gallery/`): plain Node can import them. `picture` and `sizes` say what gets a picture; this step decides which ones to keep. Two sizes of every state are about 75 to 170 MB a set, in a public repo, and every retake adds to it. Git LFS is free up to 10 GiB a month.
+    - Open an entry with `?bar=off` and wait for `data-preview-ready` to equal its ID.
+    - Live pages need Playwright's fixed clock. Settled, 14 of 16 live views still differed faintly between runs (at most 6 of 255 in a channel), so compare with a tolerance and not byte for byte.
   - **This step carries a lot by now: its plan proposes a split.**
 
 - [ ] **1.15 Performance budget**
@@ -1150,6 +1159,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Recorded in 1.11 (owner, 2026-12-26; ADR-0014 "Revision 1.11", ADR-0021):** reschedule's `UPDATE` adds `AND status = 'confirmed'` and a cancelled row answers `STALE_VERSION`; reschedule changes only `during` (a token for another agent or service is `SLOT_TOKEN_INVALID`); `excludeBookingId` must name a booking of the session's tenant (else `NOT_FOUND`), and a token for an overlapping time used for a create still fails at insert with `SLOT_TAKEN`; past showings can't be cancelled or moved; blackouts are checked again at booking (2.4's engine: starts on the step grid, extra openings merged with the weekly hours, holidays closing the weekly hours but not extra openings).
   - **From 1.12 (ADR-0022):** a create whose token carries a conversation ID writes one `booking` row to `agent_events` in the same transaction, only when the `INSERT` returned a new booking. The service reads the `conversation_key` for it from `conversations`, within the session's tenant. No row for a repeated idempotency key, a token without a conversation, a conversation that's gone or belongs to another tenant, an admin's booking, a reschedule or a cloned seed booking. Each has a test.
     - **One more test (owner, decision 51):** no token, answer or log line holds a `conversation_key` or a `trace_id`.
+  - **From 1.13 (ADR-0023):** on a demo the booking form opens with the vertical's sample details, so most visitors book with the same email address. Each has their own sandbox, but a second booking in one sandbox matches the first one's client, which keeps its name. Test both, and that no seed client has that address.
   - **Verify:** `pnpm test:db`
   - **Done when:** all paths are tested.
 
@@ -1233,6 +1243,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - Size Groq for 8K TPM (about 2–3 RAG requests per minute per model).
     - Run the router inside `ChatAgentDO` (ADR-0010).
     - **Re-verify `gemini-3.8-flash`** (tool behaviour and 503 rate). If 503s persist, demote it behind Groq (owner, U4).
+  - **From 1.13 (owner, 2026-12-29): no free Gemini key on a business site.** A site with `site: "business"` shows no notice, and the ledger accepts the free tier only with it. A variable records what the operator says about the key (paid, keeps no data); the app can't check it, so word it that way. Without it, a business site skips Gemini.
     - **Install note (0.8):** `agents` pulls in `core-js-pure` (via `mimetext`), whose postinstall is only a funding banner. Add `core-js-pure: false` to `allowBuilds` in `pnpm-workspace.yaml` so `strictDepBuilds` stays on. If an install already failed on it, remove the stale `ignoredBuilds` entry from `node_modules/.modules.yaml` first (PROGRESS, pnpm quirk).
   - **Verify:** unit tests with mock providers (429, 5xx, timeout).
   - **Done when:** fallback order, the geo-restricted chain (country-list unit tests), and budget shifts are tested.
@@ -1261,6 +1272,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **3.4 Tools**
   - **Goal:** `search_knowledge_base`, `search_catalog`, `check_availability`, `book_appointment`, `reschedule_booking`, `cancel_booking` (the three writes need approval; U6). I/O comes from `TOOL_CONTRACTS` (ADR-0014).
   - **From 1.3:** compile `search_catalog`'s input per vertical with `searchCatalogInput` (filter specs derived in config from `filterFields` + `filterKind`) and check it with `llmSchemaProblems`. The model sees `modelOutput` (via the AI SDK's tool-output-to-model hook; verify its name on the installed `ai`), and the UI renders `output`. Convert whole currency units to minor units with the currency's digits. Map `itemRef` and citation handles to real IDs on the server.
+  - **From 1.13 (owner, 2026-12-29), to settle here, with 3.5:** `reschedule_booking` and `cancel_booking` need the booking's email address, so the app asks visitors to type it in the chat, and someone may have changed the sample address to a real one. On a demo, the server could take it from the visitor's own booking. Decide whether it does, and then change the two sentences in `rescheduling-and-cancellations.md`, the booking card and the FAQ.
   - **Verify:** unit tests (with no LLM).
   - **Done when:** tools refuse arguments outside the session tenant, and booking accepts only valid tokens.
 
@@ -1271,6 +1283,9 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - Codes only, never `err.message`. The first live reply of a root tenant sets `counting_since`.
     - A retrieval that finds nothing gets its own `status` code, so 3.11 can count such questions. The question itself isn't kept.
     - The server draws `trace_id` for these rows alone. A test over the stream, the stored messages the client gets and the log lines finds no `conversation_key` and no `trace_id` (decision 51).
+  - **From 1.13 (owner, 2026-12-29):**
+    - The assistant never asks for contact details in the chat: the booking form has them. The one exception is 3.4's question about changes and cancellations.
+    - The fallback offers a call with an agent ("Would you like to book a call with one of our agents?"). "Yes" must lead to `check_availability` with the consultation service, never to the same sentence again. The mock does this since 1.13.
   - **From 0.8 (owner, U2):** history is loaded server-side, and the client sends only `{approvalId, approved}`. Approvals are signed with `experimental_toolApprovalSecret`, which does **not** prevent replay. Mutating tools (`book_appointment`, `reschedule_or_cancel`) must therefore be idempotent, keyed by tool-call ID, with single-use slot tokens. A hop retried after an approval may re-run the approved tool (counted in the 0.8 spike).
   - **Also from 0.8 (owner):**
     - The approved tool runs *before* the follow-up model call. **Persist its result immediately** and stream it to the client even if the follow-up hop fails, so a completed booking is never discarded. Retry or fail over only the follow-up reply.
@@ -1308,12 +1323,14 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Goal:** a runner, YAML case schema, and assertions (tool trajectory, final DB state, citation subset, refusal patterns), plus record and replay fixtures and the first 10 cases.
   - **From 1.12 (ADR-0022):** each run gets its own tenant with `is_eval = true`, created in the database and never through a route, so its replies can't reach a visitor's numbers, even with the demo as its parent. When it ends, it deletes its own rows and then its tenant; each run first does the same for test tenants older than one day, which a broken-off run left behind (decision 51). A run writes `vertical_key`, `cases`, `passed_first` and `passed_every`. The runner sets `suite = full` only when every case of the vertical's suite finished all `k` tries; a smoke, filtered or broken-off run is `partial`. Replay runs on `main` write their row; pull requests hold no production secret and write only a report.
     - **Tests:** a run whose tenant has the demo as its parent changes none of the demo's numbers, nor its `counting_since`; a finished run leaves no row and no tenant; the next run deletes a leftover older than one day and keeps a younger one.
+  - **From 1.13 (owner, 2026-12-29), two cases:** a question the documents can't answer, then "yes": the assistant calls `check_availability` with the consultation service. And no reply promises an email or a follow-up.
   - **Verify:** `pnpm evals --mode=replay`
   - **Done when:** the replay run is deterministic (two runs produce an identical report).
 
 - [ ] **3.11 Insights wired**
   - **Goal:** charts read from `agent_events` and `eval_runs`.
   - **From 1.12 (owner, decision 50; ADR-0022):** the definitions, with `percentile_disc` and its minimum counts (5 and 20). A conversation's day is that of its first live reply over **all** kept rows, so one that began before the window isn't counted again. Days are cut in the business's time zone. The answer holds totals and days, never a clock time of something a visitor did.
+  - **From 1.13 (ADR-0023):** `scope` comes from the vertical's `site`, as in the mock.
   - **Check "Which model answered" with the real model names while the assistant is open (owner, 2026-12-29; 1.12's gate):** a longer name than the sample's may wrap.
   - **Later, as a count only (owner: yes):** how many questions the knowledge base had no answer for. Without their text it can't say which article is missing. Pitch the wording here.
   - **Verify:** e2e test plus a visual check.
@@ -1344,9 +1361,13 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Goal:** `/white-label` builds the clinic vertical end to end (scaffold → validate → seed → evals → previews), **timed**.
   - **Copy:** avoid any HIPAA or medical claims; use disclaimers.
   - **Market (owner, 2026-12-08):** this second demo vertical uses a European or UK locale (£ or €, a European time zone), so switching verticals on the landing page shows multi-region, multi-currency white-labeling next to the US real-estate demo (ADR-0013). Choose the country with the owner when the step starts; health copy must also respect that country's rules.
+  - **From 1.13 (ADR-0023):**
+    - The scaffold always writes `site: "demo"`, with a `sampleContact`.
+    - The rule for fictional phone numbers (`packages/config/src/seed.ts`) knows only US numbers. Teach it the numbers the clinic's country reserves for fiction, for the seed clients and the sample details.
 
 - [ ] **4.6 White-label proof 2: salon**
   - **Goal:** the salon vertical, timed, plus a vertical switcher on the landing page.
+  - **From 1.13 (owner, 2026-12-29; ADR-0023): the "Demo" chips follow `site`.** Five places draw one (`shell/page.tsx`, `calendar/booking-sheet.tsx`, `pipeline/lead-drawer.tsx`, `realtime/status.tsx`, `packages/ui/src/chat/frame.tsx`), two panel headers and the side bar say "Demo", and about ten sentences say "this demo".
 
 - [ ] **4.7 Deploy pipeline**
   - **Goal:** `deploy.yml` with `wrangler versions upload` preview URLs per PR, and production deploys on tag. The owner approves deploys.
@@ -1371,6 +1392,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 4. **(1.1)** ~~What are the agency brand name and logo for the landing page, as opposed to the demo vertical's brand?~~ **Resolved 2026-12-08 (owner):** **Orvix Systems**, with a minimal SVG monogram/wordmark placeholder logo in 1.1 (swapped for a final asset later).
 5. **(4.7)** Custom domain later? This is free if the domain's DNS moves to Cloudflare.
 6. **(before 1.16)** ~~Which step adds the visible notice not to enter real personal data?~~ **Resolved 2026-12-29 (owner): 1.13,** before 1.14 takes its baselines. C2.5 (point 4), `docs/security.md` and the ledger (Gemini's free-tier data use) promise it, and the app has none: the booking form asks for a name, an email address and a phone number without it (found at 1.12). 1.13's plan pitches the wording and the places.
+7. **(before the public launch, for the owner)** Does the public site need a privacy page? It will keep visitors' messages for 24 hours (sandbox expiry, C2.3), and no such page is planned. Only written down here (owner, 2026-12-29): 1.13 doesn't work on it.
 
 ## Sources checked 2026-12-06
 

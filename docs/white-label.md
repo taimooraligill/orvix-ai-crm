@@ -9,7 +9,7 @@ Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@or
 | File | Purpose |
 |---|---|
 | `package.json`, `tsconfig.json`, `turbo.json` | Workspace package (depends on `@orvix-ai-crm/config`; boundary tag `vertical`) |
-| `index.ts` | `export default defineVertical({ key, locale, currency, … })`, assembling the files below |
+| `index.ts` | `export default defineVertical({ key, site, sampleContact, locale, currency, … })`, assembling the files below. `site` says whether this is a demo or a client's site (see "A demo or a client's site") |
 | `index.test.ts` | Runs the full validation in `turbo run test`, so CI checks every vertical on every push |
 | `brand.ts` | Name; logo (`mark` SVG, optional `tile`, text `wordmark` that spells the name); three seed colours (`primary`, `secondary`, `tint`, optional `primaryDark`); roundness; heading style. Tokens are generated and contrast-checked at build time (ADR-0012, `docs/design-system.md`) |
 | `assets/mark.svg` | The logo mark: `aria-hidden`, no text, no scripts or external links (checked) |
@@ -27,6 +27,22 @@ Each vertical is one folder, `verticals/<key>/`, and one workspace package, `@or
 
 **The agency layer** (Orvix Systems) lives in `agency/` (`@orvix-ai-crm/agency`): `{ locale, brand, copy, landing }` from 1.7 (ADR-0013 "Revision 1.7": the landing copy, SEO with the site's `https:` origin, trust row, section titles, steps and the featured verticals). Each vertical brings its own landing `showcase` (1–3 replay scenarios and up to 2 listings with self-hosted stills). `pnpm white-label:validate agency` checks the agency folder. A fork that resells under its own name swaps that folder.
 
+## A demo or a client's site (1.13, ADR-0023)
+
+Every vertical says which one it is: `site: "demo"` or `site: "business"`. There is no default.
+
+| | `"demo"` | `"business"` |
+|---|---|---|
+| The notice not to enter real personal details | at every place where free text is stored or sent to an AI provider | none |
+| The booking form | opens with `sampleContact`, which can be changed | opens empty; `sampleContact` is a validation error |
+| Insights | "this demo's assistant" | "your assistant" |
+| Can be featured on the agency's landing page | yes | no, the build refuses it |
+| The "Demo" chips and "this demo" in some sentences | shown | **still shown until 4.6** |
+
+- **A client's site may drop the notice only with paid keys that keep no data** (zero data retention). The ledger accepts Gemini's free tier only with the notice, because Google may use the text and let people read it.
+- `sampleContact` uses an `example.com` address that no seed client has, and a phone number reserved for fiction. The check knows only US numbers today (4.5).
+- `white-label new` always writes `"demo"`.
+
 ## Markets (owner, 2026-12-08)
 
 - **Agency:** globally neutral, US English spelling.
@@ -41,6 +57,7 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
   - Every object is strict: unknown keys and typos fail.
   - `key` matches the folder name and the package name.
   - There are no schema defaults, so the config file is exactly what runs.
+  - `site` is there; a demo has a `sampleContact`, a business site has none (1.13).
 - **Brand:**
   - Seeds are opaque `#RRGGBB` only.
   - `roundness` is 0–1.
@@ -113,7 +130,8 @@ Exit codes: **0** valid (warnings allowed), **1** invalid config, **2** usage er
 
 ## Client deployments (paid, outside the $0 demo)
 
-- **Data retention:** swap the LLM env vars to paid zero-data-retention keys. No code change.
+- **First, `site: "business"`** in the vertical's `index.ts`, and take `sampleContact` out (above). Until 4.6 the site still shows the "Demo" chips.
+- **Data retention:** swap the LLM env vars to paid zero-data-retention keys. No code change. Without them the notice has to stay, so the site stays `"demo"`.
 - **Single-tenant deploy:** set `DEFAULT_TENANT` and disable guest sandboxes.
 - **Object storage:** enable the R2 adapter behind the `BlobStore` port.
 

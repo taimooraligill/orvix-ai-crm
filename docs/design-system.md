@@ -373,6 +373,14 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
   - Both sheets use the unsaved-changes bar and the toast attributes. Their footers reserve a line for messages, so a failed save or a notice moves nothing.
   - **Time picker** (`TimePicker`): a text field with a list of times every `slotStepMin` minutes in the locale's clock. Typing narrows it by hour, minutes and AM or PM ("2", "2:30", "230p", "14"). A stored time off the step grid is listed as its own option.
 
+### The notice about personal data (1.13; ADR-0023)
+- **Only on a demo** (`site`, `docs/white-label.md`), wherever free text is stored or sent to an AI provider: both chats, the booking form, the property and document editors, uploads, and the note on time off. Not at searches, dates, hours or filters.
+- **Look:** one caption-size line in the normal text colour, not the grey of the hints around it, because it's the only one people must read. No icon, no box, no close button.
+- **Place:** before the field. In a chat it stands directly above the message box, one line at 390 px; in a form, before the first text field.
+- **Screen readers** hear it once per form, as the description of the first text field (in uploads, of "Choose a file").
+- **Toasts** clear it, as they clear the message box.
+- **The booking form on a demo** opens with the vertical's sample details. They can be changed, and autofill keeps working.
+
 ### Navigation
 - **Sliding glass switcher** (segmented):
   - The lens measures the chosen item and springs to its position and width (`--spring`).
@@ -433,6 +441,8 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 - **Voice:** calm, plain and specific. Write as "we", the firm. No hype words, no emoji, no idioms that don't translate.
 - **Spelling:** US English in Orvix copy, globally neutral (owner, 2026-12-08). Each vertical sets its own locale and spelling (real estate: `en-US`).
 - **Numbers:** show only what is measured. Never invent statistics. Sample data is labelled "Demo".
+- **The notice about personal data** starts with "Demo:" and says "please don't", in one sentence where it can (words in ADR-0023).
+- **Don't promise what nothing does (1.13):** messages, contact details and bookings are deleted after 24 hours, and no step sends an email. So no "we'll email you", no "an agent will follow up". What the assistant can't answer, it says, and offers a call with an agent, which can be booked.
 - **Limits** (Zod in `VerticalConfig.copy`, U6):
 
   | Copy | Limit |
@@ -494,6 +504,11 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 3. Serve the sheet locally on `127.0.0.1` for the owner.
 4. The owner signs off in `docs/design-signoff.md` (date, commit SHA, notes).
 
-States are registered in a single state registry, which drives both the `/__preview` gallery and the Playwright matrix. A test asserts that the counts match.
+**One registry (1.13, ADR-0023):** plain lists in `apps/platform/src/client/preview/gallery/` drive the `/__preview` gallery and the Playwright matrix.
+- An entry has an ID, a plain title, a description, an address, its sizes (390 and 1440 unless it says otherwise), and `picture: false` if it gets none.
+- **A new state** goes into the list and into its area's `states.ts`; typecheck and a test fail when one is missing. Titles are plain words, without step numbers.
+- **For a picture:** open the entry's address with `?bar=off` (no preview header), then wait for `data-preview-ready` on `<html>`. The value is the ID of the state that was drawn.
+- **Layout:** a workspace state stands in the live page's column, with empty room where the side bar and the phone's top bar are.
+- An unknown address is a red error page, never the index, and never ready.
 
 **Forced states (owner, 1.5b):** `data-force-state="hover"` or `"focus"` on a control renders its hover or keyboard-focus style statically (the `hover` and `focus-visible` variants and the base ring honour it), so galleries and baselines need no pointer or focus tricks.
