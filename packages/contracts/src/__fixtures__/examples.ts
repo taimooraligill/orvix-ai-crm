@@ -215,12 +215,31 @@ const evalRun = () => ({
   provider: "google",
   model: "gemini-3.5-flash-lite",
   k: 3,
-  passRate: 0.9,
-  passAllK: 0.8,
+  cases: 10,
+  passedFirst: 9,
+  passedEvery: 8,
   p50Ms: 1200,
   p95Ms: 3400,
   tokens: 48_000,
   startedAt: T0,
+});
+const insightsPeriod = (over: object = {}) => ({
+  conversations: 12,
+  replayConversations: 1,
+  bookings: { byAssistant: 3, picked: 1 },
+  replies: { finished: 30, stopped: 1, failed: 0 },
+  replyMs: { p50: 1800, p95: 4200 },
+  firstWordsMs: { p50: 830, p95: 1400 },
+  tokensPerConversation: { p50: 3200, p95: null },
+  ...over,
+});
+const insightsDay = (over: object = {}) => ({
+  day: "2026-03-10",
+  conversations: 6,
+  bookings: 2,
+  replies: 14,
+  replyMs: { p50: null, p95: null },
+  ...over,
 });
 const problem = (code: string, status: number) => ({
   type: `https://demo.example.com/problems/${code.toLowerCase().replaceAll("_", "-")}`,
@@ -885,25 +904,68 @@ export const EXAMPLES: Record<string, Examples> = {
     valid: [
       {
         window: "7d",
+        scope: "demo",
+        timeZone: "America/New_York",
+        from: "2026-03-04",
+        to: "2026-03-10",
         generatedAt: T0,
-        conversations: 42,
-        latencyMs: { p50: 1800, p95: 4200 },
-        ttftMs: { p50: 830, p95: 1400 },
-        tokensPerConversation: null,
-        providerMix: [
-          { provider: "google", model: "gemini-3.5-flash-lite", requests: 120, share: 0.8 },
+        countingSince: "2026-03-09",
+        lastConversationOn: "2026-03-10",
+        current: insightsPeriod(),
+        previous: null,
+        days: [
+          insightsDay({ day: "2026-03-08", conversations: null, bookings: null, replies: 0 }),
+          insightsDay({ day: "2026-03-09", conversations: 0, bookings: 0, replies: 0 }),
+          insightsDay({ replyMs: { p50: 1800, p95: null } }),
         ],
-        toolSuccess: [{ tool: "check_availability", calls: 30, successRate: 0.97 }],
-        daily: [{ day: "2026-03-10", conversations: 6, p95LatencyMs: 3900 }],
+        models: [{ provider: "google", model: "gemini-3.5-flash-lite", replies: 30 }],
+        actions: [{ tool: "check_availability", worked: 29, failed: 1, declined: 0 }],
+      },
+      // Nobody has talked to the assistant yet.
+      {
+        window: "30d",
+        scope: "business",
+        timeZone: "UTC",
+        from: "2026-02-09",
+        to: "2026-03-10",
+        generatedAt: T0,
+        countingSince: null,
+        lastConversationOn: null,
+        current: insightsPeriod({ conversations: 0 }),
+        previous: null,
+        days: [insightsDay({ conversations: null, bookings: null, replies: 0 })],
+        models: [],
+        actions: [],
       },
     ],
-    invalid: [{ value: { window: "7d", generatedAt: T0, conversations: -1 } }],
+    invalid: [{ value: { window: "24h" }, path: ["window"] }],
   },
   EvalRunSummary: {
     valid: [evalRun()],
-    invalid: [{ value: { ...evalRun(), passRate: 1.2 }, path: ["passRate"] }],
+    invalid: [
+      { value: { ...evalRun(), passedFirst: -1 }, path: ["passedFirst"] },
+      { value: { ...evalRun(), cases: 0 }, path: ["cases"] },
+    ],
   },
-  EvalRunsResponse: { valid: [{ runs: [evalRun()] }], invalid: [{ value: { runs: [{}] } }] },
+  InsightsPeriod: {
+    valid: [insightsPeriod()],
+    invalid: [{ value: { ...insightsPeriod(), conversations: 1.5 }, path: ["conversations"] }],
+  },
+  InsightsDay: {
+    valid: [insightsDay()],
+    // A clock time would say when somebody was there: days only (ADR-0022).
+    invalid: [{ value: insightsDay({ day: T0 }), path: ["day"] }],
+  },
+  EvalRunsResponse: {
+    valid: [
+      { timeZone: "America/New_York", live: [], replay: [evalRun()] },
+      { timeZone: "UTC", live: [{ ...evalRun(), mode: "live" }], replay: [] },
+    ],
+    invalid: [
+      { value: { timeZone: "UTC", live: [{}], replay: [] } },
+      { value: { runs: [evalRun()] } },
+    ],
+  },
 
   // ── system and realtime ──
   HealthResponse: { valid: [{ ok: true }], invalid: [{ value: { ok: "yes" } }] },

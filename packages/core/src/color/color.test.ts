@@ -4,6 +4,8 @@ import golden from "./__fixtures__/golden-1.1.json";
 import {
   type BrandSeeds,
   contrastRatio,
+  DARK_SURFACES,
+  DATA_COLORS,
   describeCheck,
   generateBrandTheme,
   hexToOklch,
@@ -11,6 +13,7 @@ import {
   over,
   PRESETS,
   SCALE_NAMES,
+  STATUS_COLORS,
   statusChecks,
   toHex,
 } from "./index";
@@ -331,5 +334,87 @@ describe("generateBrandTheme: properties (fast-check)", () => {
         expect(result.ok, `${primary} ${secondary}`).toBe(true);
       }
     }
+  });
+});
+
+// Colour vision, simulated: Machado, Oliveira & Fernandes (2009), severity 1.0, on linear RGB.
+const VISION = {
+  protanopia: [
+    [0.152286, 1.052583, -0.204868],
+    [0.114503, 0.786281, 0.099216],
+    [-0.003882, -0.048116, 1.051998],
+  ],
+  deuteranopia: [
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047413],
+    [-0.01182, 0.04294, 0.968881],
+  ],
+} as const;
+type Vision = "full" | keyof typeof VISION;
+
+/** Linear RGB → OKLab (Ottosson), as this eye sees it. */
+function oklabSeen(hex: string, vision: Vision): number[] {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => linear(v / 255));
+  const mix = (row: readonly number[], v: readonly number[]) =>
+    row.reduce((sum, weight, i) => sum + weight * (v[i] ?? 0), 0);
+  const seen =
+    vision === "full" ? rgb : VISION[vision].map((row) => Math.min(1, Math.max(0, mix(row, rgb))));
+  const lms = [
+    [0.4122214708, 0.5363325363, 0.0514459929],
+    [0.2119034982, 0.6806995451, 0.1073969566],
+    [0.0883024619, 0.2817188376, 0.6299787005],
+  ].map((row) => Math.cbrt(mix(row, seen)));
+  return [
+    [0.2104542553, 0.793617785, -0.0040720468],
+    [1.9779984951, -2.428592205, 0.4505937099],
+    [0.0259040371, 0.7827717662, -0.808675766],
+  ].map((row) => mix(row, lms));
+}
+/** The distance between two colours for this eye: OKLab ΔE × 100. */
+function apart(a: string, b: string, vision: Vision): number {
+  const [x, y] = [oklabSeen(a, vision), oklabSeen(b, vision)];
+  return 100 * Math.hypot(...x.map((v, i) => v - (y[i] ?? 0)));
+}
+
+/** What a pair of chart colours breaks in a mode (ADR-0022 §19); empty when it may be used. */
+function dataColorProblems(mode: "light" | "dark", pair: { 1: string; 2: string }): string[] {
+  const card = mode === "light" ? "#ffffff" : DARK_SURFACES.surface;
+  const { dangerTextDark, ...shared } = STATUS_COLORS;
+  const status = Object.entries(mode === "dark" ? { ...shared, dangerTextDark } : shared);
+  const problems: string[] = [];
+  const limit = (what: string, value: number, min: number) => {
+    if (value < min) problems.push(`${mode} ${what}: ${value.toFixed(2)} < ${min}`);
+  };
+  for (const vision of ["full", "protanopia", "deuteranopia"] as const) {
+    const min = vision === "full" ? 15 : 8;
+    limit(`1 / 2 (${vision})`, apart(pair[1], pair[2], vision), min);
+    for (const [name, color] of status) {
+      limit(`1 / ${name} (${vision})`, apart(pair[1], color, vision), min);
+      limit(`2 / ${name} (${vision})`, apart(pair[2], color, vision), min);
+    }
+  }
+  limit("1 on the card", wcagRatio(pair[1], card), 3);
+  limit("2 on the card", wcagRatio(pair[2], card), 3);
+  return problems;
+}
+
+describe("the two chart colours (design-system §14, ADR-0022 §19)", () => {
+  it("stay apart from each other and from every status colour, with and without colour blindness, and stand out from the card", () => {
+    expect(dataColorProblems("light", DATA_COLORS.light)).toEqual([]);
+    expect(dataColorProblems("dark", DATA_COLORS.dark)).toEqual([]);
+  });
+
+  it("the check fails a status colour, a brand's own colours and two shades too close", () => {
+    expect(dataColorProblems("light", { 1: STATUS_COLORS.replay, 2: "#7694d3" })).not.toEqual([]);
+    expect(dataColorProblems("light", { 1: "#3d64bb", 2: "#4a6fc2" })).not.toEqual([]);
+    expect(dataColorProblems("light", { 1: "#3d64bb", 2: "#a9c0ee" }).join()).toMatch(
+      /light 2 on the card: 1\.\d\d < 3/,
+    );
+    const brands = PRESETS.filter(({ seeds }) => {
+      const pair = { 1: seeds.primary, 2: seeds.secondary };
+      return dataColorProblems("light", pair).length > 0;
+    });
+    expect(brands.length).toBeGreaterThanOrEqual(4);
   });
 });

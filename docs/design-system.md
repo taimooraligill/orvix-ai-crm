@@ -464,7 +464,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 ## 14. Data visualization (Insights page)
 
 Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
-- **Two chart colours, `--data-1` and `--data-2`,** one hue, set per mode and shared by all brands like the status colours. The brand's own colours don't draw data: on four of the six presets they come too close to warning, error or Replay for colour-blind people. A test holds the limits. The pair itself is picked at 1.12's gate.
+- **Two chart colours, `--data-1` and `--data-2`,** one hue, set per mode and shared by all brands like the status colours. The brand's own colours don't draw data: on four of the six presets they come too close to warning, error or Replay for colour-blind people. A test holds the limits. The pair (owner, 1.12's gate): `#3d64bb` and `#7694d3`, swapped in dark. Its margins are thin, so any change goes through that test.
   - A category (a model, a tool) gets no colour of its own: its name stands beside its bar.
   - Status and Replay colours never draw data. "Failed" is an icon and a word.
 - **A number stands above its own chart:** the value, then a short comparison with the period before. No sparkline.

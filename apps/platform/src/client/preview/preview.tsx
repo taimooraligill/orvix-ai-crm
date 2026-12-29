@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { CalendarPreview } from "./calendar/calendar-page";
 import { CatalogPreview } from "./catalog/catalog-page";
 import { ChatPreview } from "./chat/chat-page";
+import { InsightsPreview } from "./insights/insights-page";
 import { KnowledgePreview } from "./knowledge/knowledge-page";
 import { OgPage } from "./og-page";
 import { PipelinePreview } from "./pipeline/pipeline-page";
@@ -15,7 +16,7 @@ import { TokensPage } from "./tokens-page";
  * chat states (1.8a) sit under `/__preview/chat/<state>`, the pipeline states (1.9a) under
  * `/__preview/pipeline/<state>`, the catalog states (1.10a) under `/__preview/catalog/<state>`, the
  * knowledge states (1.10b) under `/__preview/knowledge/<state>`, the calendar states (1.11a) under
- * `/__preview/calendar/<state>`. */
+ * `/__preview/calendar/<state>`, the Insights states (1.12) under `/__preview/insights/<state>`. */
 const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = {
   "/__preview/tokens": { title: "Tokens, theming and type (1.5a)", render: () => <TokensPage /> },
   "/__preview/primitives": {
@@ -39,6 +40,10 @@ const PAGES: Record<string, { title: string; render: () => React.ReactNode }> = 
   "/__preview/calendar": {
     title: "Calendar states (1.11a)",
     render: () => <CalendarPreview id={null} />,
+  },
+  "/__preview/insights": {
+    title: "Insights states (1.12)",
+    render: () => <InsightsPreview id={null} />,
   },
 };
 
@@ -107,6 +112,16 @@ export function renderPreview(root: HTMLElement): void {
     createRoot(root).render(
       <StrictMode>
         <KnowledgePreview id={knowledge[1] ?? null} />
+      </StrictMode>,
+    );
+    return;
+  }
+  // `/__preview/insights/<state>`: one page per Insights state (1.12; ADR-0022).
+  const insights = /^\/__preview\/insights\/([a-z-]+)$/.exec(path);
+  if (insights) {
+    createRoot(root).render(
+      <StrictMode>
+        <InsightsPreview id={insights[1] ?? null} />
       </StrictMode>,
     );
     return;

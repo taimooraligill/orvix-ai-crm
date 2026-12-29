@@ -1,6 +1,6 @@
 # ADR-0022: Insights: counts that outlive a sandbox, one definition per number, and a plain-words page with our own charts
 
-- **Status:** Accepted (owner, 2026-12-29, decision 50: option B with conditions, the definitions, the contract, the words and look, and the PLAN edits). The chart colours are picked at the gate (`127.0.0.1:4528`).
+- **Status:** Accepted (owner, 2026-12-29, decision 50: option B with conditions, the definitions, the contract, the words and look, and the PLAN edits). **Signed off at the gate (`127.0.0.1:4528`) on 2026-12-29, decision 51:** the quieter pair of blues, and points 1, 3, 9 and 10 corrected.
 - **Date:** 2026-12-29
 - **Plan step:** 1.12 (the page, on mocks). Later: 2.2, 2.3, 2.5, 2.6, 2.8, 2.10 (storage), 3.5 (writing the rows), 3.10 and 4.2 (test runs), 3.11 (the queries)
 
@@ -16,7 +16,7 @@
 ## Decision
 
 ### Whose numbers (owner: option B)
-1. **The page shows the totals of every live conversation with this demo's assistant,** per vertical. A paying client's own deployment shows its own. One rule serves both: every row is counted for its **root tenant**, `coalesce(parent_tenant_id, id)`.
+1. **The page shows the totals of every live conversation with this demo's assistant,** per vertical. A paying client's own deployment shows its own. One rule serves both: every row is counted for its **root tenant**, `CASE WHEN is_eval THEN id ELSE coalesce(parent_tenant_id, id) END`. The exception keeps a test run's rows its own even when the demo is its parent (point 10).
 2. **Two promises change:**
    - "Guest data is purged after 24 hours" becomes: messages, clients and bookings are deleted with the sandbox (24 hours); counts and times without names, contact details or text are kept for 62 days.
    - Decision 4 stands: a guest never sees another guest's bookings. A daily total says how many were made, never which one, for what time, or at what hour. So the endpoint returns **days, never clock times**, for anything a visitor did.
@@ -25,13 +25,18 @@
 3. **`agent_events` survives all three ways a sandbox ends** (expiry, Reset, eviction at the cap):
    - `root_tenant_id` references `tenants` with `ON DELETE RESTRICT`. A root tenant is never deleted by a sandbox's end, and a careless delete of a seed tenant fails loudly instead of taking the counts with it.
    - `conversation_key` is a random UUID the **server** draws when a conversation starts and stores on `conversations`. It has no foreign key and isn't the conversation's ID, so nothing kept can be matched to a link, a request or a log line that carried the ID.
+   - **`conversation_key` and `trace_id` never leave the database:** not in a token, an answer or a log line (owner, decision 51). Each leads to the kept rows for 62 days, so a copy in a log or at the model's provider would tie a person to them. The server draws `trace_id` for these rows alone. A log line names the conversation by its own ID, and the link from that ID to the key is the `conversations` row, which goes with the sandbox. Tests in 2.6 and 3.5 hold this.
 4. **Codes, counts and times only.** No text, no `err.message` (it can quote a visitor), no IP hash, and no lead, booking, listing or reference ID. `error_code` holds a code from our own list; the message goes to Workers Logs, which expire on their own.
 5. **Five kinds of row:** `reply` (one per reply), `llm`, `tool`, `retrieval` (one per call), and `booking` (one per booking that came from a live conversation). `status` is a code per kind: `finished | stopped | failed`, `ok | failed`, `completed | denied | failed`, `ok | failed`, `agent | widget`. `mode` is `live | replay`.
 6. **62 days,** then the 2.10 cron deletes them: 30 days, the 30 before, and 2 for time zones and a late cron.
 7. **`tenants.counting_since`** is the day of the root tenant's first live conversation. It's written once and never moves when old rows go. Without it a quiet month would look like "not counting yet".
 8. **Seed bookings never count.** Only the booking service writes a `booking` row, and only when its own `INSERT` returned a new row. Cloning a sandbox doesn't go through it, and a repeated idempotency key returns no new row.
-9. **How a booking is known to come from a live conversation: the slot token says so.** `check_availability` puts the `conversation_key` into the signed token; `GET /api/availability` (the widget's own picker, the admin) leaves it out, and so does a Replay conversation. The alternatives in a `SLOT_TAKEN` answer inherit it from the token that failed. The client sends nothing new and can't claim it: the token is signed (2.5). 16 more bytes fit the contract's 256 characters.
-10. **How test runs are kept out: they have their own tenant.** The eval runner creates one per run with `tenants.is_eval = true`, directly in the database; no route creates or selects one. An eval tenant is its own root, whatever its parent, so its rows can never reach a visitor's page. A header or a flag in the request would be a claim anyone can make.
+9. **How a booking is known to come from a live conversation: the slot token says so.** `check_availability` puts the **conversation's own ID** into the signed token; `GET /api/availability` (the widget's own picker, the admin) leaves it out, and so does a Replay conversation. The alternatives in a `SLOT_TAKEN` answer inherit it from the token that failed. The booking service looks that conversation up within the session's tenant and copies its `conversation_key` into the `booking` row, in the same transaction as the booking. If the conversation is gone, the booking stands and no row is written.
+   - **Not the key itself (owner, decision 51):** the token is signed, not encrypted. The browser can read it, `POST /api/bookings` carries it beside the visitor's name, email and phone, and the model's provider sees it because the model copies it. The client already has the conversation's ID.
+   - The client sends nothing new and can't claim it: the token is signed (2.5). 16 more bytes fit the contract's 256 characters (2.5 checks it).
+10. **How test runs are kept out: they have their own tenant.** The eval runner creates one per run with `tenants.is_eval = true`, directly in the database; no route creates or selects one. Its parent is probably the demo's tenant, because that's how a tenant reads the demo's listings and documents, so point 1's formula makes an eval tenant its own root and its rows can never reach a visitor's page. A header or a flag in the request would be a claim anyone can make.
+    - **How it ends (owner, decision 51):** a run deletes its own rows and then its tenant. The purge and the cap leave `is_eval` tenants out: their rows hold them with `ON DELETE RESTRICT`, so PostgreSQL would refuse, and a single `DELETE` would then remove no guest's sandbox either.
+    - **A run that broke off** never reaches its end. So each run first deletes the test tenants older than one day, rows first. The age protects a run that's still going.
 11. **The endpoint takes only the window.** The root tenant comes from the session. The reader is the one repository function that looks past a sandbox, and it returns totals only.
 
 ### What each number means (3.5, 3.10 and 3.11 measure exactly this)
@@ -57,7 +62,7 @@
 
 ### The contract (ADR-0014 "Revision 1.12")
 13. `insights.get` returns the scope, the zone, the first and last day, the day counting began, the day of the last conversation, this period, the period before (or `null`), one entry per day, the models and the actions. Days before counting began are `null`, so the chart draws a gap and not a zero.
-14. `evals.runs` returns two lists, `live` (at most 30) and `replay` (at most 10), full runs of the session's vertical only, with counts instead of rates.
+14. `evals.runs` returns the business's zone and two lists, `live` (at most 30) and `replay` (at most 10), full runs of the session's vertical only, with counts instead of rates.
 
 ### The page
 15. **Order:** one sentence, whose numbers, then "Is it useful?", "Is it fast?", "Is it right?", and the technical names last. Every label comes from the **data's** window, never from the control, so a label can't stand over another window's numbers.
@@ -70,7 +75,7 @@
     - **no `container-type` around the control** (1.8a: Chromium scrolled a control inside one on mouse press, and the click never landed);
     - a test run is scaled to its **own** number of cases, because the suite grows from 10 (3.10) to 28 (4.1).
 18. **Time runs right to left in a right-to-left locale,** as the calendar's week does. Practice elsewhere is mixed (Wikimedia T396690), and one app shouldn't do both.
-19. **Colours:** two blues of one hue, shared by all brands like the status colours, `--data-1` and `--data-2` per mode. The brand's colours can't be used: on four of the six presets they come too close to warning, error or Replay for colour-blind people. A test holds the limits: ΔE (OKLab × 100) at least 8 between the two and against every status colour under protanopia and deuteranopia, at least 15 for full colour vision, at least 3:1 on the card. In tritanopia, the rarest form, the blues come within 5 of our greens, so nothing relies on colour alone.
+19. **Colours:** two blues of one hue, shared by all brands like the status colours, `--data-1` and `--data-2` per mode. The brand's colours can't be used: on four of the six presets they come too close to warning, error or Replay for colour-blind people. A test holds the limits: ΔE (OKLab × 100) at least 8 between the two and against every status colour under protanopia and deuteranopia, at least 15 for full colour vision, at least 3:1 on the card. **The pair (owner, at the gate): `#3d64bb` and `#7694d3`, swapped in dark.** It passes only just: 8.007 from the Replay purple and 15.508 between the two. That's safe here, because Replay is never drawn in a chart and the slowest 1 in 20 is never below the typical reply. In tritanopia, the rarest form, the blues come within 5 of our greens, so nothing relies on colour alone.
 20. **States:** loading, late, failed and retried apart for each of the two requests; empty; a quiet window; too few replies; a chart with no point to draw; no earlier period, or one counted only in part; no live test runs. Each keeps its section's height.
 21. **`?window=30d`** goes into the link; 7 days is the default and has no parameter. Anything else is dropped, as on the other pages.
 22. **The sample is generated, not written.** One seeded list of replies feeds every number through the same pure functions, so the numbers can't disagree. A "Sample numbers" chip shows wherever the mocks answer.
@@ -86,7 +91,9 @@
 | `set null` on `conversation_id` | The rows survive, but nobody can count conversations any more |
 | Keeping the conversation's own ID | The client chooses it, and it's in requests and logs |
 | A histogram or t-digest per day | Small, but only approximate, and new definitions would need new history. My worst-case estimate for single rows is about 115 MB of Neon's 1 GB (2,520 free model calls a day × about 3 rows × 62 days × about 250 bytes) |
+| The `conversation_key` in the slot token (the plan until the gate) | Anyone who holds the token can read it, beside the visitor's name, and it leads to the kept rows for 62 days |
 | `POST /api/bookings` carrying a conversation ID | A claim by the client; the signed token already comes from the server |
+| The stronger blues, `#2253cf`/`#7694d3` (dark `#58a0ee`/`#195fd9`) | More room (10.65 and at least 18.4), but louder; the owner picked the quieter pair with both on screen |
 | Marking eval traffic with a header | Anyone can send or leave out a header |
 | Recharts (130.3 KiB gzip), Chart.js (60.1), visx (23.3), uPlot (22.5), only d3's scales and shapes (12.1) | Measured 2026-12-29 with one bar and one line chart, React left out. Ours measured 2.2 KiB, and none of them brings the keyboard layer, the table or rem-sized text |
 | Sparklines on tiles (design-system §14 until 1.12) | Each number sits above its own chart |
@@ -98,7 +105,8 @@
   - `pnpm seed --reset` must keep the seed tenant's row (2.8).
   - Three more columns: `tenants.is_eval`, `tenants.counting_since`, `conversations.conversation_key`.
 - **For 3.11 (owner: yes, as a count only):** how many searches of the knowledge base found nothing. The `retrieval` row's `status` gets a code for it in 3.5. It can't say which article is missing, because the question's text isn't kept. Nothing on the page now.
-- **Not solved here:** PLAN C2.5 and `docs/security.md` promise a visible notice not to enter real personal data. The app has none (PLAN Part E, question 6).
+  - You can't go from a log line to its row in `agent_events`: only by the time and the error code.
+- **Not solved here:** PLAN C2.5 and `docs/security.md` promise a visible notice not to enter real personal data. The app has none yet; 1.13 adds it (owner, 2026-12-29).
 
 ## Sources (checked 2026-12-29)
 - [Intercom, Fin AI Agent report](https://www.intercom.com/help/en/articles/7837533-fin-ai-agent-report): outcomes first, no speed metric.
@@ -110,4 +118,13 @@
 
 ## Verification
 - **Plan round (2026-12-29):** library sizes, the palette on all 6 presets in both modes, right-to-left, the keyboard, and labels at 360 and 390 px, on a prototype outside the repo (`~/orvix-archive/gates/step-1-12/plan/`).
-- **Step 1.12:** recorded here at the gate.
+- **Probes before the build (2026-12-29), both passed:** a mouse press and a tap on a chart cut off at the top or the bottom never scroll the page and always choose the day under the pointer; opening the assistant at 1024 to 1680 px moves nothing and wraps no line. Chromium only: Firefox and WebKit aren't installed on this machine.
+- **At the gate (2026-12-29), on the final build:**
+  - `pnpm verify --force` 21/21 (platform 632, ui 355, contracts 774, core 65), all `ui` tests again with GitHub's fonts, and `check:bundle` 23/23. The page adds 12.84 KiB gzip (limit 20); initial JS is 121.40 KiB (it was 121.33), CSS 22.84 KiB (21.96).
+  - **This step's checker, 17 checks, 0 failed:** 23 states at 1440 px light and 390 px dark with axe; 11 widths from 320 to 1920 px, both directions; every number worked out a second time from the API's own answer; the words while a new window loads; each request late, failed or empty with every section in its place; the keyboard, a press and a tap; the assistant opening; right-to-left; painted colours; high contrast; links. The states, the widths, the assistant and the two requests again at Text size S and L and with real letter widths.
+  - **All of 1.11c's gate again.** One finding is the one already known from 1.11c's sign-off (`at-once-agent`, 0.0006). Ten checks failed while the machine was busy (single frames of up to 1.6 s) and passed one page at a time.
+  - **40 planted faults, all caught** (20 in unit tests, 20 on the page). A 41st, the range input taking the press, changed nothing a visitor could notice and was dropped. They ran before the last edit, which only touched two line widths and two short labels. At the sign-off, the two that test what it changed (a note that wraps, labels that touch) and the quiet week's ran again on the final code: all three caught (`~/orvix-archive/gates/step-1-12/logs/final-probes-three.txt`).
+- **Found by the checks and fixed:** a sample that worked out the window's start for every row, slow enough to time out tests on a busy machine; a `div` inside a `p` in the placeholders (only a dev server reports it); sections that moved on a phone when a request failed; at Text size L, a note that wrapped at 1280 px when the assistant opened, two lines under "Behind the numbers" that did the same (now "per chat" and "Code version last tested"), and two labels that touched at 320 px.
+- **At the sign-off (2026-12-29):** the code is the gate's own (the diff's sha256 starts with `41a5af02`, and no new file changed after 03:34:26). On the production build: `pnpm verify --force` 21/21, `check:bundle` 23/23, both validators, `fixtures:validate` and the route tree.
+- **Recorded for later (owner, at the gate):** 1.13 rewords the Replay line and the sentence for no bookings, and takes `?pair=stronger` off the state pages; 1.14's plan pitches WebKit and Firefox; 3.11 checks real model names.
+- **Known limits:** a real model name longer than the sample's may wrap under "Which model answered" when the assistant opens. No new Chromium test measures text, so decision 49's font rule had nothing to apply to.

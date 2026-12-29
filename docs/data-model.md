@@ -35,7 +35,7 @@ ALTER TABLE bookings ADD CONSTRAINT bookings_no_overlap
 
 Notes:
 - **Range bounds:** `[start, end)` (half-open), so back-to-back slots don't conflict. Buffers are added to `during` when the slot is generated (from `services.buffer_min`).
-- **Slot tokens** (`packages/core`) are an HMAC-SHA256 with the server secret over `{tenantId, resourceId, serviceId, startISO, endISO, exp}`, plus the `conversationKey` when `check_availability` made them in a live conversation (1.12, ADR-0022). Verification happens before any SQL.
+- **Slot tokens** (`packages/core`) are an HMAC-SHA256 with the server secret over `{tenantId, resourceId, serviceId, startISO, endISO, exp}`, plus the `conversationId` when `check_availability` made them in a live conversation (1.12, ADR-0022). Never the `conversation_key`: a token is signed, not encrypted. The booking service reads the key from `conversations`, within the session's tenant, when it writes the `booking` row. Verification happens before any SQL.
 - **Availability for a reschedule (1.11, ADR-0014 "Revision 1.11"):** `GET /api/availability` may name `excludeBookingId`, so the showing's own range doesn't block the times next to it. The server checks the booking belongs to the session's tenant (else `NOT_FOUND`). A token for an overlapping time used for a create still fails at insert with `SLOT_TAKEN`.
 - **Time off doesn't cancel (1.11, ADR-0021 D7):** a blackout stops new slots in its range; bookings already there stay confirmed until someone cancels or moves them.
 - **Proof test (step 2.7):** 50 concurrent creates for one slot must give exactly 1 success, 49 `SLOT_TAKEN`, and zero overlapping confirmed rows (checked with a self-join `&&` query).
@@ -104,9 +104,9 @@ WHERE t.tenant_id IN (:sandbox_id, :parent_id)
 ## Telemetry tables
 
 - **`agent_events`** (1.12, ADR-0022) has one row per reply, LLM call, tool call, retrieval, and booking made from a live conversation, with `trace_id` per turn. It feeds the Insights page.
-  - **Whose:** `root_tenant_id` = `coalesce(parent_tenant_id, id)`: a sandbox's rows count for its seed tenant, a real client's for itself, an eval tenant's (`is_eval`) for itself.
-  - **How long:** 62 days. The rows survive expiry, Reset and eviction, because nothing in them references the sandbox.
-  - **What:** codes, counts and times. No text, no `err.message`, no IP hash, no lead, booking, listing, conversation or reference ID. `conversation_key` is a random number the server draws; it links the rows of one conversation to each other and to nothing else once the sandbox is gone.
+  - **Whose:** `root_tenant_id` = `CASE WHEN is_eval THEN id ELSE coalesce(parent_tenant_id, id) END`: a sandbox's rows count for its seed tenant, a real client's for itself, an eval tenant's for itself, even when its parent is the seed tenant.
+  - **How long:** 62 days. The rows survive expiry, Reset and eviction, because nothing in them references the sandbox. An eval run deletes its own rows and then its tenant; the purge and the cap leave `is_eval` tenants out, because these rows hold them with `ON DELETE RESTRICT`. Each run first deletes test tenants older than one day, which a broken-off run left behind.
+  - **What:** codes, counts and times. No text, no `err.message`, no IP hash, no lead, booking, listing, conversation or reference ID. `conversation_key` is a random number the server draws; it links the rows of one conversation to each other and to nothing else once the sandbox is gone. Neither it nor `trace_id` ever leaves the database: not in a token, an answer or a log line.
   - **How it's read:** totals by day, never rows, for the root tenant of the session. Percentiles are `percentile_disc`.
   - **Indexes:** `(root_tenant_id, created_at)`.
 - **`tenants.counting_since`** is the day of a root tenant's first live conversation, written once. Insights compares with an earlier period only when counting had begun by its first day.

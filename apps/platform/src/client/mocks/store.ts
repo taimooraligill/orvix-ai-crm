@@ -15,6 +15,7 @@ import type {
   Transcript,
 } from "@orvix-ai-crm/contracts";
 import realEstate from "@orvix-ai-crm/vertical-real-estate";
+import type { InsightsScenario } from "./insights";
 
 /**
  * The in-memory API behind the MSW mocks (ADR-0015): the vertical's seed fixtures resolved at
@@ -153,6 +154,8 @@ export class MockStore {
   live: LiveScenario | null = null;
   /** The active `?docs=` scenario (1.10b), and whether `elsewhere` has started. */
   docs: DocsScenario | null = null;
+  /** The active `?insights=` scenario (1.12). */
+  insights: InsightsScenario | null = null;
   docsStarted = false;
   liveStarted = false;
   /** Realtime connections are refused until this wall-clock instant (`?live=reconnect`). */
@@ -299,6 +302,7 @@ export class MockStore {
     this.scenarioUsed.clear();
     this.live = null;
     this.docs = null;
+    this.insights = null;
     this.docsStarted = false;
     this.liveStarted = false;
     this.realtimeDownUntil = 0;

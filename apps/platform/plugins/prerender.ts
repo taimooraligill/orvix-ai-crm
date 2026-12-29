@@ -184,6 +184,10 @@ export function orvixPrerender({
         knowledgeEditor: string[];
         /** Repo-relative modules with code in the knowledge page's and editor's chunks. */
         knowledgeModules: string[];
+        /** What the Insights page adds to the workspace (1.12; ADR-0022 §23). */
+        insights: string[];
+        /** Repo-relative modules with code in the Insights page's chunks. */
+        insightsModules: string[];
         /** What the calendar page adds to the workspace (1.11a; ADR-0021 §25). */
         calendar: string[];
         /** What the booking sheet adds on intent, on top of the calendar page. */
@@ -294,6 +298,12 @@ export function orvixPrerender({
       const knowledgeEditor = closure(documentEditor).filter(
         (file) => !workspace.includes(file) && !knowledge.includes(file),
       );
+      // The Insights page (1.12; ADR-0022 §23): lazy, on top of the workspace.
+      const insightsRoute = facade(/\/src\/client\/routes\/app\/insights\.tsx\?/);
+      if (insightsRoute.length === 0) {
+        this.error("orvix:prerender: the Insights page's chunk wasn't found");
+      }
+      const insights = closure(insightsRoute).filter((file) => !workspace.includes(file));
       // The calendar page and its booking sheet (1.11a; ADR-0021 §25): lazy, on top of the workspace.
       const calendarRoute = facade(/\/src\/client\/routes\/app\/calendar\.tsx\?/);
       const bookingSheet = facade(/\/src\/client\/calendar\/booking-sheet\.tsx$/);
@@ -348,6 +358,8 @@ export function orvixPrerender({
         knowledge,
         knowledgeEditor,
         knowledgeModules: [...new Set(modulesOf([...knowledge, ...knowledgeEditor]))].sort(),
+        insights,
+        insightsModules: [...new Set(modulesOf(insights))].sort(),
         calendar,
         calendarSheet,
         calendarHours,

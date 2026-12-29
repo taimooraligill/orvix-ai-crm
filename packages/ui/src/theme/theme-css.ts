@@ -1,4 +1,4 @@
-import { type BrandTheme, STATUS_COLORS, type TokenMap } from "@orvix-ai-crm/core";
+import { type BrandTheme, DATA_COLORS, STATUS_COLORS, type TokenMap } from "@orvix-ai-crm/core";
 
 /**
  * Generated theme → CSS (ADR-0012 revision 1.5). Each brand scope is a `data-preset` block that
@@ -53,7 +53,10 @@ function colourTokens(tokens: TokenMap): TokenMap {
   return tokens;
 }
 
-/** CSS for the shared status colours; `--danger-text` follows the mode (design-system §4). */
+/**
+ * CSS for the colours every brand shares: status (design-system §4) and data (§14). `--danger-text`
+ * and the data colours follow the mode.
+ */
 export function statusCss(): string {
   return [
     block(":root", {
@@ -63,8 +66,14 @@ export function statusCss(): string {
       "--replay": STATUS_COLORS.replay,
       "--live": STATUS_COLORS.live,
       "--danger-text": STATUS_COLORS.danger,
+      "--data-1": DATA_COLORS.light[1],
+      "--data-2": DATA_COLORS.light[2],
     }),
-    block('[data-mode="dark"]', { "--danger-text": STATUS_COLORS.dangerTextDark }),
+    block('[data-mode="dark"]', {
+      "--danger-text": STATUS_COLORS.dangerTextDark,
+      "--data-1": DATA_COLORS.dark[1],
+      "--data-2": DATA_COLORS.dark[2],
+    }),
   ].join("\n");
 }
 

@@ -165,6 +165,8 @@
   --color-warning: var(--warning);
   --color-replay: var(--replay);
   --color-live: var(--live);
+  --color-data-1: var(--data-1);
+  --color-data-2: var(--data-2);
 
   --color-primary-1: var(--primary-1);
   --color-primary-2: var(--primary-2);

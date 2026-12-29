@@ -1,4 +1,4 @@
-import { type BrandTheme, generateBrandTheme, PRESETS } from "@orvix-ai-crm/core";
+import { type BrandTheme, DATA_COLORS, generateBrandTheme, PRESETS } from "@orvix-ai-crm/core";
 import { describe, expect, it } from "vitest";
 import { HEADING_TOKENS, type ThemeScope, themeCss } from "./theme-css";
 
@@ -32,7 +32,7 @@ describe("themeCss", () => {
     const css = themeCss(PRESETS.map((p, i) => scope(p.key, i)));
     const b = blocks(css);
     expect(b.get(":root")).toContain("--danger-text");
-    expect(b.get('[data-mode="dark"]')).toEqual(["--danger-text"]);
+    expect(b.get('[data-mode="dark"]')).toEqual(["--danger-text", "--data-1", "--data-2"]);
     for (const p of PRESETS) {
       expect(b.has(`[data-preset="${p.key}"]`)).toBe(true);
       expect(
@@ -41,6 +41,14 @@ describe("themeCss", () => {
         ),
       ).toBe(true);
     }
+  });
+
+  it("emits the two chart colours once for all brands, swapped in dark mode (design-system §14)", () => {
+    const css = themeCss(PRESETS.map((p, i) => scope(p.key, i)));
+    const [light, dark, ...more] = [...css.matchAll(/--data-1: (#\w+);\s+--data-2: (#\w+);/g)];
+    expect(light?.slice(1)).toEqual([DATA_COLORS.light[1], DATA_COLORS.light[2]]);
+    expect(dark?.slice(1)).toEqual([DATA_COLORS.dark[1], DATA_COLORS.dark[2]]);
+    expect(more).toEqual([]);
   });
 
   it("defines the complete colour set in both modes of every scope (a nested scope can't leak)", () => {

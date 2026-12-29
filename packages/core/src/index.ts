@@ -3,6 +3,7 @@ export const PACKAGE_NAME = "@orvix-ai-crm/core";
 
 export * from "./color/index";
 export { asciiDigits } from "./digits";
+export { percentileDisc } from "./stats";
 export {
   addDays,
   dayBoundsMs,

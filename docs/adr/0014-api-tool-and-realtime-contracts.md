@@ -116,12 +116,12 @@ The first page that reads Insights (1.12) showed what the 1.3 shapes couldn't sa
 - **`InsightsSummary`** (`GET /api/insights`, whose only key is still `window`):
   - `scope` (`demo` | `business`), `timeZone`, `from`, `to` (the last day is today), `generatedAt`;
   - `countingSince` and `lastConversationOn`: days, or `null`. **No clock time of anything a visitor did leaves the server;**
-  - `current`, and `previous` or `null` when counting hadn't begun by the first day of the earlier period. Each has `conversations`, `replayConversations`, `bookings` and `bookingsByAssistant`, `replies` (`finished`, `stopped`, `failed`), and three pairs of percentiles: `replyMs`, `firstWordsMs`, `tokensPerConversation`. Each percentile is `null` on its own when there are too few;
+  - `current`, and `previous` or `null` when counting hadn't begun by the first day of the earlier period. Each has `conversations`, `replayConversations`, `bookings` as its two parts (`byAssistant`, `picked`; the page adds them, so a total can't disagree with them), `replies` (`finished`, `stopped`, `failed`), and three pairs of percentiles: `replyMs`, `firstWordsMs`, `tokensPerConversation`. Each percentile is `null` on its own when there are too few;
   - `days`: one entry per day of the window, with `conversations`, `bookings`, `replies` (finished ones) and `replyMs`. The counts are `null` before counting began;
   - `models` (`provider`, `model`, `replies`) and `actions` (`tool`, `worked`, `failed`, `declined`): counts, so a rate is never shown without its number.
-- **`EvalRunSummary`** has `cases`, `passedFirst` and `passedEvery` instead of `passRate` and `passAllK`. **`EvalRunsResponse`** is `{ live, replay }`, at most 30 and 10, newest first: with one list of 60, the frequent Replay runs could push every live run out. Full runs of the session's vertical only.
+- **`EvalRunSummary`** has `cases`, `passedFirst` and `passedEvery` instead of `passRate` and `passAllK`. **`EvalRunsResponse`** is `{ timeZone, live, replay }`, at most 30 and 10 runs, newest first. It names the zone itself (added while building), so the runs can be dated when the counts are late or failed. Two lists, because with one list of 60, the frequent Replay runs could push every live run out. Full runs of the session's vertical only.
 - **`AGENT_EVENT_KINDS`** gains `reply` and `booking`.
-- **The slot token's payload** gains an optional `conversation_key` (2.5). The contract sees no change: a token is an opaque string of at most 256 characters.
+- **The slot token's payload** gains the conversation's own ID, optional (2.5), never the `conversation_key`: the token is signed, not encrypted (corrected at the gate, decision 51). The contract sees no change: a token is an opaque string of at most 256 characters.
 
 ## Alternatives considered
 | Option | Why not |

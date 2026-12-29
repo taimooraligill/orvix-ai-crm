@@ -18,6 +18,7 @@ export {
   type BrandThemeResult,
   type ContrastCheck,
   DARK_SURFACES,
+  DATA_COLORS,
   describeCheck,
   GLASS_ALPHA,
   generateBrandTheme,

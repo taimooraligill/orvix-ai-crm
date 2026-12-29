@@ -66,6 +66,17 @@ export const STATUS_COLORS = {
   dangerTextDark: "#ff8a80",
 } as const;
 
+/**
+ * The two colours that draw data (design-system §14, ADR-0022): one hue, shared by every brand like
+ * the status colours, and set per mode. `1` is the series that matters most, so it stands out from
+ * the card more. `color.test.ts` holds how far apart they must stay, from each other and from every
+ * status colour, for people with and without colour blindness.
+ */
+export const DATA_COLORS = {
+  light: { 1: "#3d64bb", 2: "#7694d3" },
+  dark: { 1: "#7694d3", 2: "#3d64bb" },
+} as const;
+
 const SOFT_ALPHA_DARK = 0.16;
 
 function checker(scope: ContrastCheck["scope"], into: ContrastCheck[]) {

@@ -3,6 +3,7 @@ import { ERROR_CODES } from "@orvix-ai-crm/contracts/values";
 import { setupWorker } from "msw/browser";
 import { createHandlers } from "./handlers";
 import { imageCacheHandlers } from "./image-cache";
+import { INSIGHTS_SCENARIOS, type InsightsScenario } from "./insights";
 import {
   CHAT_SCENARIOS,
   type ChatScenario,
@@ -26,7 +27,8 @@ import {
  * showings as someone else would (1.11a), while `?live=availability` changes hours and time off
  * (1.11b); `?docs=indexing` keeps a saved document "Indexing…" for a
  * few seconds, and `?docs=elsewhere` saves a change to an open document as another tab would
- * (1.10b); `?latency=<ms>` delays every API answer (1.11a, gate checks). Unsplash covers come from
+ * (1.10b); `?insights=empty`, `quiet`, `first-days` or `few` shows Insights with less to count (1.12);
+ * `?latency=<ms>` delays every API answer (1.11a, gate checks). Unsplash covers come from
  * the review build's local cache when it has one (`image-cache.ts`, ADR-0018 D6).
  */
 export async function startMocks(): Promise<void> {
@@ -52,6 +54,10 @@ export async function startMocks(): Promise<void> {
   const docs = new URLSearchParams(location.search).get("docs");
   if (docs && (DOCS_SCENARIOS as readonly string[]).includes(docs)) {
     store.docs = docs as DocsScenario;
+  }
+  const insights = new URLSearchParams(location.search).get("insights");
+  if (insights && (INSIGHTS_SCENARIOS as readonly string[]).includes(insights)) {
+    store.insights = insights as InsightsScenario;
   }
   // `?latency=<ms>` (1.11a): every API answer waits up to 2 s, for the gate's layout-shift checks.
   const latency = Number(new URLSearchParams(location.search).get("latency"));

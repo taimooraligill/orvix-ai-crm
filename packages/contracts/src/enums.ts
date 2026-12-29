@@ -11,6 +11,7 @@ import {
   EVAL_MODES,
   EXCEPTION_KINDS,
   FILTER_KINDS,
+  INSIGHTS_SCOPES,
   INSIGHTS_WINDOWS,
   LEAD_SORTS,
   LEAD_SOURCES,
@@ -91,6 +92,8 @@ export type Weekday = z.infer<typeof Weekday>;
 export const CatalogSort = z.enum(CATALOG_SORTS);
 export type CatalogSort = z.infer<typeof CatalogSort>;
 
+export const InsightsScope = z.enum(INSIGHTS_SCOPES);
+export type InsightsScope = z.infer<typeof InsightsScope>;
 export const InsightsWindow = z.enum(INSIGHTS_WINDOWS);
 export type InsightsWindow = z.infer<typeof InsightsWindow>;
 

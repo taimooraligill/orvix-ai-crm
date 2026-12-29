@@ -86,7 +86,10 @@ describe("LLM-facing schemas are portable (U4)", () => {
     expect(Object.keys(TOOL_CONTRACTS).sort()).toEqual([...TOOL_NAMES].sort());
   });
 
-  it("any well-formed vertical filter spec compiles to a portable input", () => {
+  // 30 s, as the other heavy tests have: it timed out once at 1.11c's gate (5.2 s against 5).
+  it("any well-formed vertical filter spec compiles to a portable input", {
+    timeout: 30_000,
+  }, () => {
     const key = fc.stringMatching(/^[a-z][a-zA-Z0-9]{0,20}$/);
     const spec = fc.oneof(
       fc.record({

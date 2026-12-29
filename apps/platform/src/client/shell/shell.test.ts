@@ -83,7 +83,11 @@ describe("routes and the nav registry", () => {
           ),
       ]);
     expect(read).toEqual(
-      ["calendar.tsx", "catalog.tsx", "knowledge.tsx", "pipeline.tsx"].map((f) => [f, 1, true]),
+      ["calendar.tsx", "catalog.tsx", "insights.tsx", "knowledge.tsx", "pipeline.tsx"].map((f) => [
+        f,
+        1,
+        true,
+      ]),
     );
   });
 

@@ -39,6 +39,8 @@
  * code (bar the route tree's search-param parser) reaches either first load; sizes are reported.
  * 1.11b (B11): the same holds for the hours editor, the exception sheet, the time picker and Base
  * UI's combobox under it, and none of the page's sheets has code in the page's own chunks.
+ * 1.12 (ADR-0022 §23): the Insights page is one lazy chunk, at most 20 KiB gzip over the workspace's
+ * first load, and none of it (bar the route tree's `?window=` parser) reaches either first load.
  * 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
@@ -68,6 +70,7 @@ const LIMITS = {
   initialJsGzipBytes: 250 * KIB, // owner decision 1.5 U7 (2026-12-08); PLAN 1.15's landing figure
   firstLoadFontBytes: 170 * KIB, // owner, 1.5a gate (2026-12-09): optical-size serif, 166.62 KiB + ~2%
   landingJsGzipBytes: 250 * KIB, // owner, 1.7 U1 (2026-12-09): PLAN 1.15's landing figure, moved forward
+  insightsGzipBytes: 20 * KIB, // owner, 1.12 (2026-12-29): what the Insights page adds
   ogImageBytes: 200 * KIB, // 1.7: the 1200×630 Open Graph image (captured from /__preview/og)
 } as const;
 
@@ -562,6 +565,12 @@ const KNOWLEDGE_ONLY = [
 ];
 
 /**
+ * Insights code that must load with its page only (1.12; ADR-0022 §23): all of it but the `?window=`
+ * parser the route tree keeps. Its size is part of the same check.
+ */
+const INSIGHTS_ONLY = /^apps\/platform\/src\/client\/insights\/(?!search\.ts$)/;
+
+/**
  * Calendar code that must load with the calendar page only (1.11a; ADR-0021 §25): the calendar
  * modules (but the search-param parser the route tree keeps), the booking sheet, and the lazy
  * calendar spec module. 1.11b's hours editor and exception sheet live in `calendar/` too; their
@@ -601,6 +610,8 @@ function landingReport() {
       knowledge?: string[];
       knowledgeEditor?: string[];
       knowledgeModules?: string[];
+      insights?: string[];
+      insightsModules?: string[];
       calendar?: string[];
       calendarSheet?: string[];
       calendarHours?: string[];
@@ -658,6 +669,15 @@ function landingReport() {
   const rulesLazy = [...catalogModules, ...knowledgeModules].some((m) =>
     /^apps\/platform\/src\/client\/shell\/text-rules\.ts$/.test(m),
   );
+  // 1.12 (ADR-0022 §23): so does Insights, and it stays small: its charts are our own.
+  const { insights, insightsModules } = report.chunks;
+  if (!insights || !insightsModules) {
+    fail("dist/prerender.json has no Insights chunk lists (1.12 prerender)");
+  }
+  const insightsInFirstLoad = [...new Set([...modules, ...workspaceModules])].filter((m) =>
+    INSIGHTS_ONLY.test(m),
+  );
+  const insightsLazy = insightsModules.some((m) => INSIGHTS_ONLY.test(m));
   // 1.11a (ADR-0021 §25): the calendar stays lazy, its spec module included.
   const { calendar, calendarSheet, calendarModules, calendarSpec } = report.chunks;
   // 1.11b (B11): so do its two editors, with the time picker inside them.
@@ -754,6 +774,10 @@ function landingReport() {
     knowledgeEditorFiles: knowledgeEditor,
     knowledgeEditorGzip: gzipOf(knowledgeEditor),
     knowledgeInFirstLoad,
+    insightsFiles: insights,
+    insightsGzip: gzipOf(insights),
+    insightsInFirstLoad,
+    insightsLazy,
     calendarFiles: calendar,
     calendarGzip: gzipOf(calendar),
     calendarSheetFiles: calendarSheet,
@@ -958,6 +982,20 @@ const checks: Check[] = [
     kind: "own",
   },
   {
+    name: "insights off the first load, gzip",
+    value: landing.insightsInFirstLoad.length
+      ? landing.insightsInFirstLoad.slice(0, 3).join(", ")
+      : !landing.insightsLazy
+        ? "its code isn't in its own chunks"
+        : kib(landing.insightsGzip),
+    limit: `lazy, ${kib(LIMITS.insightsGzipBytes)}`,
+    ok:
+      landing.insightsInFirstLoad.length === 0 &&
+      landing.insightsLazy &&
+      landing.insightsGzip <= LIMITS.insightsGzipBytes,
+    kind: "own",
+  },
+  {
     name: "calendar off the first load (ADR-0021)",
     value: landing.calendarInFirstLoad.length
       ? landing.calendarInFirstLoad.slice(0, 3).join(", ")
@@ -1078,6 +1116,9 @@ console.log(
 );
 console.log(
   `  knowledge (lazy, U9): the page adds ${landing.knowledgeFiles.length} file(s), gzip ${kib(landing.knowledgeGzip)} to the workspace; the document editor adds ${landing.knowledgeEditorFiles.length} file(s), gzip ${kib(landing.knowledgeEditorGzip)} on intent`,
+);
+console.log(
+  `  insights (lazy, ADR-0022): the page adds ${landing.insightsFiles.length} file(s), gzip ${kib(landing.insightsGzip)} to the workspace`,
 );
 console.log(
   `  calendar (lazy, ADR-0021): the page adds ${landing.calendarFiles.length} file(s), gzip ${kib(landing.calendarGzip)} to the workspace; the booking sheet adds ${landing.calendarSheetFiles.length} file(s), gzip ${kib(landing.calendarSheetGzip)}, the hours editor ${landing.calendarHoursFiles.length} file(s), gzip ${kib(landing.calendarHoursGzip)}, and the exception sheet ${landing.calendarExceptionFiles.length} file(s), gzip ${kib(landing.calendarExceptionGzip)}, each on intent; the calendar spec module ${landing.calendarSpec ? `${landing.calendarSpec.bytes} B raw in ${landing.calendarSpec.file}` : "not found"}`,

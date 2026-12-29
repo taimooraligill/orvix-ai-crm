@@ -82,7 +82,7 @@ export const NAV: readonly NavEntry[] = [
     dock: false,
     icon: ChartLine,
     label: () => "Insights",
-    description: () => "How the assistant performs: speed, accuracy and bookings made.",
+    description: (b) => `Conversations, ${lower(term(b, "booking"))}, speed and test results.`,
     keywords: () => ["analytics", "evals", "latency", "reports"],
   },
 ];

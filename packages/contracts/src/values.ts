@@ -38,8 +38,8 @@ export const DOCUMENT_STATUSES = ["pending", "ready", "failed"] as const;
 export const EXCEPTION_KINDS = ["blackout", "extra"] as const;
 /** `memberships.role`. Guests have no membership; `/api/me` reports them as `guest`. */
 export const MEMBERSHIP_ROLES = ["owner", "admin", "viewer"] as const;
-/** `agent_events.kind`. */
-export const AGENT_EVENT_KINDS = ["llm", "tool", "retrieval"] as const;
+/** `agent_events.kind` (ADR-0022): one row per reply, call, retrieval, and booking from a live conversation. */
+export const AGENT_EVENT_KINDS = ["reply", "llm", "tool", "retrieval", "booking"] as const;
 /** `eval_runs.mode`. */
 export const EVAL_MODES = ["replay", "live"] as const;
 /** `catalog_items.price_interval`: a sale price, or a monthly rent or fee. */
@@ -53,7 +53,12 @@ export const FILTER_KINDS = ["range", "options", "toggle"] as const;
 /** Named weekdays (ADR-0013): no 0 = Sunday vs ISO 1 = Monday ambiguity. */
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export const CATALOG_SORTS = ["relevance", "price_asc", "price_desc", "newest"] as const;
-export const INSIGHTS_WINDOWS = ["24h", "7d", "30d"] as const;
+/** Whole days in the business's time zone, today included (ADR-0022). */
+export const INSIGHTS_WINDOWS = ["7d", "30d"] as const;
+/** Whose numbers: every conversation of a public demo, or a client's own. */
+export const INSIGHTS_SCOPES = ["demo", "business"] as const;
+/** How many it takes to name the typical one, and the slowest 1 in 20 (ADR-0022). */
+export const INSIGHTS_MIN_COUNT = { typical: 5, slowest: 20 } as const;
 /** Why a conversation is in Replay mode: a scenario chip, or the budget breaker (C2.5). */
 export const REPLAY_REASONS = ["scenario", "budget"] as const;
 
