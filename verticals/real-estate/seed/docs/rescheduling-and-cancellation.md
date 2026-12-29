@@ -4,11 +4,11 @@ Plans change. You can move or cancel a showing yourself, at no cost.
 
 ## Changing a showing
 
-You can reschedule a showing up to 2 hours before it starts. Ask the assistant and give your booking reference; it will offer open times, and the change happens only after you confirm the new time.
+You can reschedule a showing up to 2 hours before it starts. Give the assistant your booking reference and the email address on the booking; it will offer open times, and the change happens only after you confirm the new time.
 
 ## Cancelling a showing
 
-You can cancel at any time before the showing. Ask the assistant with your booking reference and confirm the cancellation. The time becomes available to other clients straight away.
+You can cancel at any time before the showing. Give the assistant your booking reference and the email address on the booking, then confirm the cancellation. The time becomes available to other clients straight away.
 
 ## Running late
 

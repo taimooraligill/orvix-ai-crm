@@ -144,6 +144,31 @@ describe("scripted agent (preview builds)", () => {
     expect(text).toBe(store.config.agent.escalationMessage);
   });
 
+  it("answers a yes to that offer with times for a call, never with the offer again", async () => {
+    const slotsOf = async (conversation: string, words: string) => {
+      const { chunks, text, citations } = check(await turn(message(conversation, words)));
+      const output = chunks.find((c) => c.type === "tool-output-available")?.output;
+      return { text, citations, output };
+    };
+    for (const yes of ["yes", "Yes please", "Sure", "I'd like that"]) {
+      const id = crypto.randomUUID();
+      check(await turn(message(id, "Homes near Decatur")));
+      check(await turn(message(id, "zzqx qqzv")));
+      const { text, output, citations } = await slotsOf(id, yes);
+      const times = CheckAvailabilityOutput.parse(output);
+      if (times.status !== "ok") throw new Error(times.status);
+      expect(times.slots.length).toBeGreaterThan(0);
+      for (const slot of times.slots) expect(slot.service.key).toBe("buyer-consultation");
+      expect(text).not.toContain(store.config.agent.escalationMessage);
+      expect(citations).toEqual([]);
+    }
+    // Asked for outright, it works too; a "yes" with no offer before it doesn't book a call.
+    const asked = await slotsOf(crypto.randomUUID(), "Can I talk to an agent?");
+    expect(CheckAvailabilityOutput.parse(asked.output)).toMatchObject({ status: "ok" });
+    const alone = await slotsOf(crypto.randomUUID(), "yes");
+    expect(alone.text).toBe(store.config.agent.escalationMessage);
+  });
+
   it("books only after approval, through the shared service (booking.created)", async () => {
     const id = crypto.randomUUID();
     const events: string[] = [];

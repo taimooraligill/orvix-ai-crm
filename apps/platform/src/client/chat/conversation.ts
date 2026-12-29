@@ -57,6 +57,8 @@ export interface ConversationDeps {
   humanCheck: (signal: AbortSignal) => Promise<string | null>;
   /** Shown next to the Replay badge (the drawer's row, the hero's first line). */
   replayLabel: string;
+  /** What the booking form opens with: a demo's sample details, or nothing (ADR-0023). */
+  contact: ContactDraft;
   turnLimit: number;
   undoSeconds?: number;
   /**
@@ -115,8 +117,6 @@ function toolPart(messages: readonly ChatMessage[], toolCallId: string) {
   return undefined;
 }
 
-const EMPTY_CONTACT: ContactDraft = { name: "", email: "", phone: "" };
-
 export class Conversation {
   private snapshot: ConversationSnapshot;
   private readonly listeners = new Set<() => void>();
@@ -125,7 +125,8 @@ export class Conversation {
   private streamingId: string | null = null;
   private lastFailed: Job | null = null;
   private turnstileToken: string | null = null;
-  private contact: ContactDraft = EMPTY_CONTACT;
+  /** What the booking form opens with; then what the visitor last sent. */
+  private contact: ContactDraft;
   private draftText = "";
   private restoreKey = 0;
   private noticeTimer: unknown = null;
@@ -134,6 +135,7 @@ export class Conversation {
   private readonly bookingKeys = new Map<string, { fingerprint: string; key: string }>();
 
   constructor(private readonly deps: ConversationDeps) {
+    this.contact = deps.contact;
     this.snapshot = this.fresh();
   }
 

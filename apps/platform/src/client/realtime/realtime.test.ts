@@ -51,6 +51,8 @@ import {
 const BRAND: OrvixBrand = {
   key: realEstate.key,
   name: realEstate.brand.name,
+  site: "demo",
+  sampleContact: null,
   locale: realEstate.locale,
   dir: "ltr",
   logo: { name: realEstate.brand.name, mark: "<svg></svg>", wordmark: { lead: "A" } },
@@ -602,6 +604,7 @@ describe("the realtime client against the mock hub", () => {
       isOnline: () => true,
       humanCheck: async () => "test-token",
       replayLabel: "Recorded replies",
+      contact: { name: "", email: "", phone: "" },
       turnLimit: LIMITS.turnsPerConversation,
       writes,
     });

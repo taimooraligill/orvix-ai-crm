@@ -26,9 +26,10 @@ const AVOID_SHEETS = "[data-toast-avoid][data-open]:not([data-closing])";
 
 /**
  * Toasts stay at the bottom centre, but of the area that's free (design-system §11 "Toast"):
- * just above an open assistant sheet's composer, across its width (tablets and phones); over the
- * main column while a desktop side panel is open, so the panel and its composer stay uncovered;
- * above the floating dock on phones. An open editor sheet (the listing or document editor, 1.10b)
+ * just above an open assistant sheet's composer and the notices over it, which people must read
+ * (1.13), across the composer's width (tablets and phones); over the main column while a desktop
+ * side panel is open, so the panel and its composer stay uncovered; above the floating dock on
+ * phones. An open editor sheet (the listing or document editor, 1.10b)
  * is covered too: the toast sits over the main column beside it, or just above the sheet's footer
  * where it leaves too little room, so it never covers Save. `undefined` keeps the default (the
  * viewport's bottom centre).
@@ -72,10 +73,12 @@ export function measureToastArea(sidePanelOpen: boolean): CSSProperties | undefi
   );
   if (composer) {
     const r = composer.getBoundingClientRect();
+    // The foot starts with 8 px of its own padding: that's the gap to its first notice.
+    const foot = composer.closest('[data-slot="chat-foot"]')?.getBoundingClientRect().top;
     return {
       left: Math.round(r.left),
       right: Math.round(vw - r.right),
-      bottom: Math.round(vh - r.top + TOAST_GAP_PX),
+      bottom: Math.round(vh - (foot ?? r.top - TOAST_GAP_PX)),
       width: Math.round(Math.min(TOAST_MAX_PX, r.width)),
     };
   }
@@ -98,7 +101,7 @@ const sameArea = (a: CSSProperties | undefined, b: CSSProperties | undefined) =>
 
 /**
  * `measureToastArea`, kept current: on resize, when panels open or close, while a sheet slides in
- * (transition ends), and as the composer grows with a draft.
+ * (transition ends), and as the composer grows with a draft or a notice arrives above it.
  */
 export function useToastArea(
   sidePanelOpen: boolean,
@@ -114,11 +117,11 @@ export function useToastArea(
       frame = 0;
       const next = measureToastArea(sidePanelOpen);
       setArea((prev) => (sameArea(prev, next) ? prev : next));
-      const composer = document.querySelector('[role="dialog"][data-open] [data-slot="composer"]');
-      if (composer !== watched) {
+      const foot = document.querySelector('[role="dialog"][data-open] [data-slot="chat-foot"]');
+      if (foot !== watched) {
         if (watched) resize.unobserve(watched);
-        if (composer) resize.observe(composer);
-        watched = composer;
+        if (foot) resize.observe(foot);
+        watched = foot;
       }
     };
     const schedule = () => {

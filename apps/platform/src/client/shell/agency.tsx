@@ -6,6 +6,7 @@ import Menu from "lucide-react/icons/menu";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { NAV_SECTIONS, revealSection, SECTION_IDS } from "../landing/anchors";
 import { agencyBrand } from "./brands";
+import { PUBLIC_COLUMN } from "./frame";
 
 /**
  * The agency layout (design-system §3, ADR-0017 §4 and "Revision 1.7"): Orvix chrome on the
@@ -118,12 +119,7 @@ export function AgencyLayout({ children }: { children: ReactNode }) {
           <AgencyMenu open={menu} onOpenChange={setMenu} returnFocus={menuButton} />
         </Suspense>
       ) : null}
-      <main
-        id="main"
-        tabIndex={-1}
-        data-view=""
-        className="mx-auto w-full max-w-6xl flex-1 px-4 outline-none md:px-6"
-      >
+      <main id="main" tabIndex={-1} data-view="" className={`${PUBLIC_COLUMN} flex-1 outline-none`}>
         {children}
       </main>
       <footer className="mx-auto mt-8 grid w-full max-w-6xl gap-3 border-border border-t px-4 py-8 text-caption text-muted-foreground md:flex md:items-center md:justify-between md:px-6">

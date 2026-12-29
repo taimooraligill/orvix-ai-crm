@@ -40,6 +40,8 @@ export interface ChatThreadProps {
   locale: string;
   terms: ChatTerms;
   formatCard: CardFormatter;
+  /** A demo's notice in the booking form (ADR-0023). */
+  contactNotice?: string | null;
   onPickSlot?: (toolCallId: string, slot: SlotOffer) => void;
   onApprove?: (toolCallId: string, contact: ContactDraft) => void;
   onDecline?: (toolCallId: string) => void;
@@ -333,6 +335,7 @@ function PickerApproval(props: ChatThreadProps & { callId: string }) {
             )
           : { slot: null, listing: null, problem: null }
       }
+      contactNotice={props.contactNotice}
       terms={terms}
       locale={locale}
       onApprove={(contact) => props.onApprove?.(callId, contact)}
@@ -388,6 +391,7 @@ function ModelApproval(props: ChatThreadProps & { part: BookAppointmentToolPart 
     <ApprovalCard
       flow={flow}
       verified={verified}
+      contactNotice={props.contactNotice}
       terms={terms}
       locale={locale}
       onApprove={(c) => props.onApprove?.(part.toolCallId, c)}

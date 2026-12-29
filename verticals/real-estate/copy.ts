@@ -28,7 +28,7 @@ export const copy: Copy = {
     {
       question: "Is the assistant a real person?",
       answer:
-        "No. It is an AI assistant that answers from our listings and policies. An agent can follow up whenever you ask.",
+        "No. It is an AI assistant that answers from our listings and policies. When it can't answer, it can book you a call with one of our agents.",
     },
     {
       question: "How do I book a showing?",
@@ -38,7 +38,7 @@ export const copy: Copy = {
     {
       question: "Can I reschedule or cancel?",
       answer:
-        "Yes. Ask the assistant and give your reference number. Any change waits for your confirmation.",
+        "Yes. Give the assistant your reference number and the email address on the booking. Any change waits for your confirmation.",
     },
     {
       question: "Do you give mortgage or legal advice?",

@@ -41,6 +41,8 @@
  * UI's combobox under it, and none of the page's sheets has code in the page's own chunks.
  * 1.12 (ADR-0022 §23): the Insights page is one lazy chunk, at most 20 KiB gzip over the workspace's
  * first load, and none of it (bar the route tree's `?window=` parser) reaches either first load.
+ * 1.13 (ADR-0023): the preview pages' ready mark (`data-preview-ready`) is preview code too: live
+ * pages of a preview build carry it, production must not.
  * 1.15 adds Lighthouse.
  *
  * Usage (from apps/platform, after `vite build`; `turbo run check:bundle` builds first):
@@ -391,6 +393,9 @@ function clientShell() {
   return { initial, initialGzip, preloads, preloadBytes, hashes };
 }
 
+/** Only preview builds may hold these: a preview page's root, its address, the ready mark (1.13). */
+const PREVIEW_MARKS = ["data-orvix-preview", "/__preview", "data-preview-ready"];
+
 /** Files in the production client build that contain preview-only code. */
 function previewLeaks(): string[] {
   const leaks: string[] = [];
@@ -400,7 +405,7 @@ function previewLeaks(): string[] {
       if (entry.isDirectory()) walk(file);
       else if (/\.(js|css|html)$/.test(entry.name)) {
         const text = readFileSync(file, "utf8");
-        if (text.includes("data-orvix-preview") || text.includes("/__preview")) {
+        if (PREVIEW_MARKS.some((mark) => text.includes(mark))) {
           leaks.push(path.relative(clientDir, file));
         }
       }

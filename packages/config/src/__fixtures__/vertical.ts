@@ -13,6 +13,12 @@ export function validVertical(): VerticalConfig {
   });
   return {
     key: "demo-shop",
+    site: "demo",
+    sampleContact: {
+      name: "Demo Visitor",
+      email: "visitor@example.com",
+      phone: "+1 (312) 555-0199",
+    },
     locale: "en-US",
     currency: "USD",
     brand: {
@@ -131,7 +137,7 @@ export function validVertical(): VerticalConfig {
     agent: {
       persona: "the Test Studio assistant",
       disclosure: "AI assistant.",
-      escalationMessage: "Would you like a tailor to follow up?",
+      escalationMessage: "Would you like to book a call with a tailor?",
       outOfScopeTopics: ["Medical questions"],
       systemPromptPath: "prompts/system.md",
     },

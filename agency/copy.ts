@@ -62,6 +62,11 @@ export const copy: Copy = {
       answer:
         "Widely used AI models, with automatic fallbacks when one is busy. If no live model is available, the demo shows recorded answers, always labelled Replay.",
     },
+    {
+      question: "What happens to what I type?",
+      answer:
+        "Outside AI services read it to write the answers. They may keep it, show it to their staff and use it to improve their products. We delete chats, contact details and bookings after 24 hours. Counts and times stay for 62 days, without text or names. We send no email.",
+    },
   ],
   cta: {
     headline: "See it working on sample data.",

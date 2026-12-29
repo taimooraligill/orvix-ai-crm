@@ -280,7 +280,7 @@ POST /api/chat (SSE)
 3. **Global:** `usage_counters` is checked before each LLM call.
    - At 80% of a provider's configured daily budget, traffic moves to the fallback.
    - At 95% of the global budget, the widget switches to **Replay mode** with an honest banner.
-4. **Privacy:** IPs are stored only as an HMAC with a daily-rotating salt. A guest's messages, clients and bookings are deleted with the sandbox, after 24 hours; counts and times without names, contact details or text are kept for 62 days (owner, 2026-12-29; ADR-0022). A disclaimer says not to enter real personal data (**not built yet:** 1.13 adds it; owner, 2026-12-29).
+4. **Privacy:** IPs are stored only as an HMAC with a daily-rotating salt. A guest's messages, clients and bookings are deleted with the sandbox, after 24 hours; counts and times without names, contact details or text are kept for 62 days (owner, 2026-12-29; ADR-0022). On a demo, a notice asks visitors not to enter real personal data wherever free text is stored or sent to an AI provider (1.13; ADR-0023).
 5. **Injection defence:**
    - Retrieved text is delimited as data.
    - Authorization comes from the session.
@@ -1058,7 +1058,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - The notice about personal data comes in 1.13.
   - **Done when:** it follows the dataviz rules in `docs/design-system.md`.
 
-- [ ] **1.13 Preview gallery**
+- [x] **1.13 Preview gallery** (done 2026-12-30; gate `127.0.0.1:4529` signed off, decision 53; plan approved with changes, decision 52; ADR-0023)
   - **Goal:** `/__preview` lists every route × state with deep links. Used by Playwright.
   - **Letters and fonts (owner, 2026-12-28; decision 49):** 1.12's three rules hold here too.
   - **The notice not to enter real personal data (owner, 2026-12-29; decision 51).** C2.5, `docs/security.md` and the ledger promise it: the ledger accepts Gemini's free tier only with it. It comes before 1.14 takes its pictures. This step's plan pitches the wording and the places.
@@ -1072,9 +1072,19 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - **Notice:** wherever free text is stored or sent to an AI provider, only on a demo, once per form for screen readers, never under a toast. `site: "demo" | "business"` is required in every vertical. A demo's booking form opens with sample details from the vertical's folder; a business site's opens empty.
     - **Texts:** nothing promises an email or a follow-up that no step sends. The fallback offers a call with an agent, and "yes" shows consultation times in the mock too. The landing page answers "What happens to what I type?".
   - **Movement checks, in every gate from here on (owner, 2026-12-29):** they failed on a busy machine at the last two gates, one page at a time included. Write the machine's load beside each part and run these checks when it's calm. If one still fails, run it three times before blaming the machine.
+  - **Result (2026-12-30; ADR-0023 "Verification"):** 272 gallery entries, each opening its own page. `pnpm verify --force` 21/21 (platform 651, ui 357, contracts 774, config 283, core 65), `check:bundle` 23/23 (landing JS 150.82 KiB, no gallery code in production), all `ui` tests with GitHub's fonts, this step's own gate, 1.12's gate again, 1.11c's gate again with one known failure (the scrollbar's 15 px, now on Knowledge too), 22 planted faults caught on the final code.
+  - **Owner decisions at the gate (2026-12-30; decision 53):** the notice stays in the normal text colour. Three fixes and four improvements to the checks open 1.14, before any picture.
   - **Done when:** the gallery index is complete (a test asserts the count matches the state registry).
 
 - [ ] **1.14 Visual test matrix (lean)**
+  - **First, before any picture (owner, 2026-12-30; 1.13's gate, decision 53).** The scripts named here are in `~/orvix-archive/gates/step-1-13/scripts/`.
+    1. **The page jump on a phone:** `overflow-anchor: none` on `#assistant-slot`. With the chat's top scrolled off screen, sending the first message moved the page about 400 px in 8 of 10 tries at 390 px, and in 0 of 10 with the fix (`found/scroll-many.mjs`, `found/scroll-fix.mjs`). Measure it at 768 and 1440 px too.
+    2. **Insights at 320 px:** room for one more line in the summary. Without it the page moves (0.017) when the numbers arrive, at Text size L or with real letter widths (`found/insights-shift.mjs`).
+    3. **The scrollbar's 15 px** (also from 1.11c's gate): keep its room on the workspace pages. Seen on Pipeline, Properties, the agenda and, since the notice, Knowledge at a window height of 900 px (`found/knowledge-scrollbar.mjs`). Base UI's scroll lock also sets `scrollbar-gutter` on `<html>` while a sheet is open, so measure a sheet opening and closing. See whether the toast's sideways jump (below) changes with it.
+    4. **Checks that don't depend on the Wi-Fi:** they keep the browser online themselves (`navigator.onLine` and the `offline` event), and each part logs the network's state beside the machine's load. Don't use Playwright's `setOffline` to imitate a Wi-Fi drop: it also cuts off `127.0.0.1` (`found/offline.mjs`).
+    5. **A mock that never starts:** `startMocks()` waits for the service worker without a time limit, so the page stays empty and says nothing. In preview builds, stop with a clear error instead.
+    6. **Hidden retries:** `open-all.mjs` opens a page once more when it throws, and doesn't print it. Print how many.
+    7. **The `ui` tests that depend on the machine's speed:** hold-to-confirm's early release ("an early release reverses the fill and opens the confirm"), the abandoned hold after it (from 1.10a, `PROGRESS.md` §4), and the collapsed rail's tooltip ("collapses to 72 px, hides labels visually only, and names items in a tooltip"). Wait for a state, not a duration.
   - **Coverage:** `e2e/visual.spec.ts`:
     - **Full baselines:** every route × state at **390×844** and **1440×900**, primary light theme, `toHaveScreenshot`.
     - **Smoke:** one tablet (768×1024) pass over the main routes, plus one dark-mode pass over the main routes.
@@ -1087,7 +1097,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **From 1.11c's gate (owner, 2026-12-28; details in `PROGRESS.md` §4):**
     - **Larger text on every page:** Text size S and L, and Chrome's "Large" font size, with the calendar's fix (lines and hours that grow with the text). Decide what gives way at 768 px with the rail open.
     - The toast that jumps 8 or 112 px sideways when a sheet closes; then `live-calendar`'s exception for it goes.
-    - The 15 px shift when the page's scrollbar arrives with the data.
+    - The 15 px shift when the page's scrollbar arrives with the data: now point 3 of the first part.
     - The Properties table at 1440 px: "From demo" is cut off at the card's edge.
   - **Letters and fonts (owner, 2026-12-28; decision 49):**
     - The other nine Chromium test files that measure load the app's font too (the list is in `PROGRESS.md` §4). The check names the font, because "Inter Fallback" also counts as loaded.
@@ -1096,8 +1106,8 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Other browsers (owner, 2026-12-29; 1.12's gate):** every automated check so far ran in Chromium, and iPhones use WebKit. The plan pitches a small run of the main pages in WebKit and Firefox before the design gate (1.16): which pages, where it runs and what it costs.
   - **From 1.13 (owner, 2026-12-29; decision 52, ADR-0023):**
     - Read the gallery's lists (`apps/platform/src/client/preview/gallery/`): plain Node can import them. `picture` and `sizes` say what gets a picture; this step decides which ones to keep. Two sizes of every state are about 75 to 170 MB a set, in a public repo, and every retake adds to it. Git LFS is free up to 10 GiB a month.
-    - Open an entry with `?bar=off` and wait for `data-preview-ready` to equal its ID.
-    - Live pages need Playwright's fixed clock. Settled, 14 of 16 live views still differed faintly between runs (at most 6 of 255 in a channel), so compare with a tolerance and not byte for byte.
+    - Fix the browser's clock at `PREVIEW_TIME`, open each address of `pictureAddresses(entry)` (state pages come with `?bar=off`) and wait for `data-preview-ready` on `<html>` to equal the entry's `key`. Images outside the first view load late and aren't waited for, so a full-page picture has to scroll first.
+    - The clock matters for live pages, the landing page's, the frame's and the error pages' states; the other state pages don't read it. Settled, 14 of 16 live views still differed faintly between runs (at most 6 of 255 in a channel), so compare with a tolerance and not byte for byte. The assistant's running "thinking" dots differ between runs too, so stop animations for the picture.
   - **This step carries a lot by now: its plan proposes a split.**
 
 - [ ] **1.15 Performance budget**
@@ -1218,6 +1228,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **2.12 Swap MSW for the real API**
   - **Goal:** admin surfaces use the real API, while MSW stays for `/__preview`.
+  - **A page that loses the connection while it loads (owner, 2026-12-30; 1.13's gate):** decide here what it says. Tested on 1.13's build: a request that starts after the drop waits (TanStack Query pauses it), so the placeholders stay and nothing says why. The page fills by itself when the connection returns, and a request already on its way still finishes (`~/orvix-archive/gates/step-1-13/scripts/found/offline-pages.mjs`). The chat already says "You're offline. Your message wasn't sent."
   - **Verify:** `pnpm e2e:journeys && pnpm e2e:visual`
   - **Done when:** visual baselines are unchanged (or changes are approved).
 
@@ -1272,7 +1283,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **3.4 Tools**
   - **Goal:** `search_knowledge_base`, `search_catalog`, `check_availability`, `book_appointment`, `reschedule_booking`, `cancel_booking` (the three writes need approval; U6). I/O comes from `TOOL_CONTRACTS` (ADR-0014).
   - **From 1.3:** compile `search_catalog`'s input per vertical with `searchCatalogInput` (filter specs derived in config from `filterFields` + `filterKind`) and check it with `llmSchemaProblems`. The model sees `modelOutput` (via the AI SDK's tool-output-to-model hook; verify its name on the installed `ai`), and the UI renders `output`. Convert whole currency units to minor units with the currency's digits. Map `itemRef` and citation handles to real IDs on the server.
-  - **From 1.13 (owner, 2026-12-29), to settle here, with 3.5:** `reschedule_booking` and `cancel_booking` need the booking's email address, so the app asks visitors to type it in the chat, and someone may have changed the sample address to a real one. On a demo, the server could take it from the visitor's own booking. Decide whether it does, and then change the two sentences in `rescheduling-and-cancellations.md`, the booking card and the FAQ.
+  - **From 1.13 (owner, 2026-12-29), to settle here, with 3.5:** `reschedule_booking` and `cancel_booking` need the booking's email address, so the app asks visitors to type it in the chat, and someone may have changed the sample address to a real one. On a demo, the server could take it from the visitor's own booking. Decide whether it does, and then change the two sentences in `rescheduling-and-cancellation.md`, the booking card and the FAQ.
   - **Verify:** unit tests (with no LLM).
   - **Done when:** tools refuse arguments outside the session tenant, and booking accepts only valid tokens.
 

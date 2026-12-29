@@ -12,6 +12,8 @@ import type { LeadStage, PipelineSearch } from "../../pipeline/search";
 import type { RemoteToast } from "../../realtime/processor";
 import type { RealtimeStatus } from "../../realtime/socket";
 import { PREVIEW_NOW } from "../chat/fixtures";
+import { PIPELINE, type PipelineId } from "../gallery/pipeline";
+import { withBuilders } from "../gallery/types";
 
 /**
  * The pipeline state registry (1.9a; ADR-0019 §12, design-system §15): one entry per board, table
@@ -69,213 +71,78 @@ export interface PipelineState {
   build: () => PipelineStateView;
 }
 
-export const PIPELINE_STATES: readonly PipelineState[] = [
-  {
-    id: "board",
-    title: "Board",
-    description:
-      "Every stage as a column, most recent first, with counts. At 1440 px the last column is hidden, so the end edge fades.",
-    build: () => ({ search: {} }),
-  },
-  {
-    id: "scroll-middle",
-    title: "Board, scrolled to the middle",
-    description: "Columns hide on both sides, so both edges fade.",
-    build: () => ({ search: {}, after: { kind: "scroll", to: "middle" } }),
-  },
-  {
-    id: "scroll-end",
-    title: "Board, scrolled to the end",
-    description: "The first columns are hidden, so only the start edge fades.",
-    build: () => ({ search: {}, after: { kind: "scroll", to: "end" } }),
-  },
-  {
-    id: "dragging",
-    title: "Dragging a card",
-    description:
-      "A card lifted over another column: its place keeps a dashed outline, the target column tints and says where the card will go.",
-    build: () => ({
-      search: {},
-      staticDrag: { itemId: lead("anna-kowalski"), overColumnId: "qualified" },
-    }),
-  },
-  {
-    id: "move-menu",
-    title: "Move menu",
-    description:
-      "The keyboard, screen-reader and single-tap way to move a card: the stages as a radio group, the current one checked.",
-    build: () => ({ search: {}, after: { kind: "open-menu", lead: lead("anna-kowalski") } }),
-  },
-  {
-    id: "moved",
-    title: "Moved, with Undo",
-    description:
-      "A card just moved: it sits at the top of its new column, tinted for a moment, and the toast offers Undo for 10 seconds.",
-    build: () => ({
-      search: {},
-      after: { kind: "move", lead: lead("thomas-reed"), to: "qualified" },
-    }),
-  },
-  {
-    id: "move-failed",
-    title: "Move failed",
-    description:
-      "The server refused the move: the card returns to its column and the toast offers Retry.",
-    build: () => ({
-      search: {},
-      api: { moveLead: "error" },
-      after: { kind: "move", lead: lead("thomas-reed"), to: "qualified" },
-    }),
-  },
-  {
-    id: "filtered",
-    title: "Filtered",
-    description: "High urgency only: counts follow the filter, and Clear filters appears.",
-    build: () => ({ search: { urgency: "high" } }),
-  },
-  {
-    id: "no-results",
-    title: "No results",
-    description: "A search that matches no one, with a way back.",
-    build: () => ({ search: { q: "Waterfront penthouse" } }),
-  },
-  {
-    id: "empty",
-    title: "Empty",
-    description: "A workspace with no clients yet, and what will fill it.",
-    build: () => ({ search: {}, setup: (store) => store.leads.clear() }),
-  },
-  {
-    id: "loading",
-    title: "Loading",
-    description: "Skeleton cards of the final size, so nothing moves when the data arrives.",
-    build: () => ({ search: {}, api: { listLeads: "pending" } }),
-  },
-  {
-    id: "error",
-    title: "Couldn't load",
-    description: "The list failed to load: a plain message and Try again.",
-    build: () => ({ search: {}, api: { listLeads: "error" } }),
-  },
-  {
-    id: "table",
-    title: "Table",
-    description:
-      "The same clients as a table, most recently updated first; sortable headers and a Move menu on each row.",
-    build: () => ({ search: { view: "table" } }),
-  },
-  {
-    id: "table-score",
-    title: "Table by score",
-    description: "Sorted by score, highest first; the Score header carries the sort.",
-    build: () => ({ search: { view: "table", sort: "score" } }),
-  },
-  {
-    id: "drawer",
-    title: "Client drawer",
-    description:
-      "A client with a booked showing: summary, contact, qualification, showings and the recorded conversation with its sources.",
-    build: () => ({ search: { lead: lead("nadia-brooks") } }),
-  },
-  {
-    id: "drawer-source",
-    title: "Client drawer, source open",
-    description: "A citation chip in the conversation opens its source.",
-    build: () => ({ search: { lead: lead("nadia-brooks") }, after: { kind: "open-source" } }),
-  },
-  {
-    id: "drawer-no-conversation",
-    title: "Client drawer, no conversation",
-    description: "A client without a conversation on file: the drawer says so.",
-    build: () => ({ search: { lead: lead("marcus-hill") } }),
-  },
-  {
-    id: "drawer-loading",
-    title: "Client drawer, loading",
-    description: "The drawer opens at once with placeholders while the client loads.",
-    build: () => ({ search: { lead: lead("nadia-brooks") }, api: { getLead: "pending" } }),
-  },
-  {
-    id: "drawer-not-found",
-    title: "Client drawer, not found",
-    description: "A link to a client that no longer exists.",
-    build: () => ({ search: { lead: "00000000-0000-4000-8000-000000000000" } }),
-  },
+const BUILDERS: Readonly<Record<PipelineId, PipelineState["build"]>> = {
+  board: () => ({ search: {} }),
+  "scroll-middle": () => ({ search: {}, after: { kind: "scroll", to: "middle" } }),
+  "scroll-end": () => ({ search: {}, after: { kind: "scroll", to: "end" } }),
+  dragging: () => ({
+    search: {},
+    staticDrag: { itemId: lead("anna-kowalski"), overColumnId: "qualified" },
+  }),
+  "move-menu": () => ({ search: {}, after: { kind: "open-menu", lead: lead("anna-kowalski") } }),
+  moved: () => ({
+    search: {},
+    after: { kind: "move", lead: lead("thomas-reed"), to: "qualified" },
+  }),
+  "move-failed": () => ({
+    search: {},
+    api: { moveLead: "error" },
+    after: { kind: "move", lead: lead("thomas-reed"), to: "qualified" },
+  }),
+  filtered: () => ({ search: { urgency: "high" } }),
+  "no-results": () => ({ search: { q: "Waterfront penthouse" } }),
+  empty: () => ({ search: {}, setup: (store) => store.leads.clear() }),
+  loading: () => ({ search: {}, api: { listLeads: "pending" } }),
+  error: () => ({ search: {}, api: { listLeads: "error" } }),
+  table: () => ({ search: { view: "table" } }),
+  "table-score": () => ({ search: { view: "table", sort: "score" } }),
+  drawer: () => ({ search: { lead: lead("nadia-brooks") } }),
+  "drawer-source": () => ({
+    search: { lead: lead("nadia-brooks") },
+    after: { kind: "open-source" },
+  }),
+  "drawer-no-conversation": () => ({ search: { lead: lead("marcus-hill") } }),
+  "drawer-loading": () => ({ search: { lead: lead("nadia-brooks") }, api: { getLead: "pending" } }),
+  "drawer-not-found": () => ({ search: { lead: "00000000-0000-4000-8000-000000000000" } }),
   // ── 1.9b: the live pipeline ──
-  {
-    id: "live",
-    title: "Live",
-    description:
-      "The board follows changes made elsewhere: the Live capsule with its pulsing dot sits next to the Demo chip.",
-    build: () => ({ search: {}, status: "live" }),
-  },
-  {
-    id: "reconnecting",
-    title: "Reconnecting",
-    description:
-      "The connection dropped: the capsule says Reconnecting… until it's back, then everything refreshes.",
-    build: () => ({ search: {}, status: "reconnecting" }),
-  },
-  {
-    id: "arrival",
-    title: "A new client arrives",
-    description:
-      "Someone wrote in through the website: their card rises into the first column with a tint that fades, and a toast offers View.",
-    build: () => ({
-      search: {},
-      status: "live",
-      live: (store) => {
-        const lead = store.addDemoLead();
-        return { tinted: [lead.id], toast: { kind: "new-client", lead: detailOf(store, lead.id) } };
-      },
-    }),
-  },
-  {
-    id: "booked-elsewhere",
-    title: "A showing booked elsewhere",
-    description:
-      "A client booked a showing through the website: their card moves to Showing booked with a fading tint, and the toast names the time.",
-    build: () => ({
-      search: {},
-      status: "live",
-      live: (store) => bookElsewhere(store, lead("thomas-reed")),
-    }),
-  },
-  {
-    id: "moved-elsewhere",
-    title: "A stage changed elsewhere",
-    description:
-      "A teammate moved a client: the card glides to its new column and its tint fades. Stage changes made elsewhere don't toast.",
-    build: () => ({
-      search: {},
-      status: "live",
-      live: (store) => {
-        const id = lead("anna-kowalski");
-        const row = store.leads.get(id);
-        if (row) store.leads.set(id, { ...row, stage: "qualified", updatedAt: store.iso() });
-        return { tinted: [id], toast: null };
-      },
-    }),
-  },
-  {
-    id: "client-search",
-    title: "Client search",
-    description:
-      "Ctrl+K finds clients by name, email or intent: the top five matches under Clients, each opening the client's drawer.",
-    build: () => ({ search: {}, status: "live", command: { query: "ma" } }),
-  },
-  {
-    id: "client-search-pending",
-    title: "Client search, searching",
-    description: "While the search runs, a Searching… row holds the Clients group's place.",
-    build: () => ({
-      search: {},
-      status: "live",
-      command: { query: "ma" },
-      api: { listLeads: "search-pending" },
-    }),
-  },
-];
+  live: () => ({ search: {}, status: "live" }),
+  reconnecting: () => ({ search: {}, status: "reconnecting" }),
+  arrival: () => ({
+    search: {},
+    status: "live",
+    live: (store) => {
+      const lead = store.addDemoLead();
+      return { tinted: [lead.id], toast: { kind: "new-client", lead: detailOf(store, lead.id) } };
+    },
+  }),
+  "booked-elsewhere": () => ({
+    search: {},
+    status: "live",
+    live: (store) => bookElsewhere(store, lead("thomas-reed")),
+  }),
+  "moved-elsewhere": () => ({
+    search: {},
+    status: "live",
+    live: (store) => {
+      const id = lead("anna-kowalski");
+      const row = store.leads.get(id);
+      if (row) store.leads.set(id, { ...row, stage: "qualified", updatedAt: store.iso() });
+      return { tinted: [id], toast: null };
+    },
+  }),
+  "client-search": () => ({ search: {}, status: "live", command: { query: "ma" } }),
+  "client-search-pending": () => ({
+    search: {},
+    status: "live",
+    command: { query: "ma" },
+    api: { listLeads: "search-pending" },
+  }),
+};
+
+export const PIPELINE_STATES: readonly PipelineState[] = withBuilders<
+  (typeof PIPELINE)[number],
+  PipelineState["build"]
+>(PIPELINE, BUILDERS);
 
 function detailOf(store: MockStore, id: string): LeadDetail {
   const detail = store.leadDetail(id);

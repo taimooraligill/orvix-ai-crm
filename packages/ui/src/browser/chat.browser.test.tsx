@@ -512,6 +512,52 @@ describe("approval card (D3)", () => {
     );
   });
 
+  it("says a demo's notice once: before the fields, described on the first one only (1.13)", async () => {
+    const words = "Demo: these are sample details.";
+    const said = (el: Element | null) =>
+      (el?.getAttribute("aria-describedby") ?? "")
+        .split(" ")
+        .map((id) => (id ? document.getElementById(id)?.textContent : ""))
+        .join(" ");
+    const root = await render(
+      <Panel messages={bookingConversation()} flows={pending()} contactNotice={words} />,
+    );
+    const card = root.querySelector('[data-slot="approval-card"]');
+    const notice = card?.querySelector('[data-slot="demo-notice"]');
+    expect(notice?.textContent).toBe(words);
+    const inputs = [...(card?.querySelectorAll("input") ?? [])];
+    expect(inputs).toHaveLength(3);
+    const first = inputs[0] as HTMLInputElement;
+    expect(notice?.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(inputs.map((input) => said(input).includes(words))).toEqual([true, false, false]);
+    // An error joins the notice; neither replaces the other.
+    await userEvent.fill(first, "");
+    await userEvent.click(root.querySelector('[data-slot="approve"]') as HTMLButtonElement);
+    expect(said(first)).toContain(words);
+    expect(said(first)).toContain("Enter your name.");
+    // Without one, there's nothing.
+    await cleanup();
+    const plain = await render(<Panel messages={bookingConversation()} flows={pending()} />);
+    expect(plain.querySelector('[data-slot="demo-notice"]')).toBeNull();
+  });
+
+  it("puts a demo's notice above the message box, described there, and can't be closed (1.13)", async () => {
+    const words = "Demo: please don't enter real personal details.";
+    const root = await render(<Panel demoNotice={words} />);
+    const notice = root.querySelector('[data-slot="chat-foot"] [data-slot="demo-notice"]');
+    const box = root.querySelector("textarea") as HTMLTextAreaElement;
+    expect(notice?.textContent).toBe(words);
+    expect(notice?.querySelector("button")).toBeNull();
+    expect(box.getAttribute("aria-describedby")?.split(" ")).toContain(notice?.id);
+    const gap = box.getBoundingClientRect().top - (notice?.getBoundingClientRect().bottom ?? 0);
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(24);
+    // The normal text colour: the one line that everyone must read isn't grey.
+    expect(style(notice as Element).color).toBe(
+      style(root.querySelector("textarea") as Element).color,
+    );
+  });
+
   it("books a verified slot only after the click, and checks the details first", async () => {
     const onApprove = vi.fn();
     const root = await render(

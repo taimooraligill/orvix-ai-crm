@@ -5,7 +5,7 @@ export const agent: VerticalConfig["agent"] = {
   persona: "the Cairnfield Realty showing assistant",
   disclosure: "AI assistant. Answers come from our listings and policies.",
   escalationMessage:
-    "I can't answer that reliably. Would you like one of our agents to follow up with you?",
+    "I can't answer that reliably. Would you like to book a call with one of our agents?",
   outOfScopeTopics: [
     "Mortgage or financing advice",
     "Legal or contract advice",

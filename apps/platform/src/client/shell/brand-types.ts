@@ -20,6 +20,14 @@ export interface OrvixBrand {
   /** `data-preset` scope key: `agency` or a vertical key. */
   readonly key: string;
   readonly name: string;
+  /** A demo or a client's own site (ADR-0023; `shell/site.ts` has the rules); `null` for the agency. */
+  readonly site: "demo" | "business" | null;
+  /** What a demo's booking form opens with; `null` for a business site and the agency. */
+  readonly sampleContact: {
+    readonly name: string;
+    readonly email: string;
+    readonly phone: string | null;
+  } | null;
   readonly locale: string;
   readonly dir: "ltr" | "rtl";
   /** Structurally a `LogoBrand` (packages/ui): SVG markup from the brand's files. */

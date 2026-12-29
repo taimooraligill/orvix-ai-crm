@@ -118,6 +118,9 @@ export function landingData(brands: readonly ThemedBrand[], year: number): Landi
     if (vertical === undefined) {
       throw new Error(`landing.verticals: "${key}" is not a themed vertical (theme-data.ts)`);
     }
+    if (vertical.site !== "demo") {
+      throw new Error(`landing.verticals: "${key}" is a client's site, not a demo (ADR-0023)`);
+    }
     const dir = path.join(VERTICALS_DIR, key);
     const json = (file: string) =>
       JSON.parse(readFileSync(path.join(dir, file), "utf8")) as unknown;
@@ -161,6 +164,9 @@ export function brandRegistry(brands: readonly ThemedBrand[]): OrvixBrand[] {
     return {
       key,
       name: brand.name,
+      site: vertical ? vertical.site : null,
+      // Only a demo's: a business site's booking form opens empty (1.13, ADR-0023).
+      sampleContact: vertical?.site === "demo" ? (vertical.sampleContact ?? null) : null,
       locale,
       dir: localeDirection(locale),
       logo: {
@@ -273,7 +279,8 @@ export function themeData({ preview }: { preview: boolean }): ThemeData {
     })),
     fontReport: preview ? fontReport() : {},
     brands: brandRegistry(THEMED_BRANDS),
-    landing: landingData(THEMED_BRANDS, new Date().getUTCFullYear()),
+    // A fixed year in preview builds, so the footer's picture is the same next year (1.13).
+    landing: landingData(THEMED_BRANDS, preview ? 2026 : new Date().getUTCFullYear()),
     catalog: catalogSpecs(THEMED_BRANDS),
     calendar: calendarSpecs(THEMED_BRANDS),
     favicon: faviconSvg(

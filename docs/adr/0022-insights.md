@@ -106,7 +106,7 @@
   - Three more columns: `tenants.is_eval`, `tenants.counting_since`, `conversations.conversation_key`.
   - You can't go from a log line to its row in `agent_events`: only by the time and the error code.
 - **For 3.11 (owner: yes, as a count only):** how many searches of the knowledge base found nothing. The `retrieval` row's `status` gets a code for it in 3.5. It can't say which article is missing, because the question's text isn't kept. Nothing on the page now.
-- **Not solved here:** PLAN C2.5 and `docs/security.md` promise a visible notice not to enter real personal data. The app has none yet; 1.13 adds it (owner, 2026-12-29).
+- **Not solved here:** PLAN C2.5 and `docs/security.md` promise a visible notice not to enter real personal data. 1.13 added it (ADR-0023).
 
 ## Sources (checked 2026-12-29)
 - [Intercom, Fin AI Agent report](https://www.intercom.com/help/en/articles/7837533-fin-ai-agent-report): outcomes first, no speed metric.

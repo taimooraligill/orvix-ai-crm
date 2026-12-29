@@ -2,6 +2,7 @@ import type { DocumentDetail } from "@orvix-ai-crm/contracts";
 import { LIMITS, utf8ByteLength } from "@orvix-ai-crm/contracts/values";
 import {
   Button,
+  DemoNotice,
   Field,
   FieldDescription,
   FieldError,
@@ -28,6 +29,7 @@ import { ApiError } from "../api/client";
 import { useKeyboardBox } from "../chat/viewport";
 import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
+import { demoNotice } from "../shell/site";
 import { withoutHiddenCharacters } from "../shell/text-rules";
 import { type UnsavedPrompt, useEditorGuard } from "../shell/unsaved";
 import { useKnowledgeEnv } from "./api";
@@ -729,8 +731,10 @@ function EditForm({
   }, [bytes, brand.locale]);
   const title = issueOf("title");
   const content = issueOf("content");
+  const notice = demoNotice(brand, "record");
   return (
     <div className="grid gap-4">
+      {notice ? <DemoNotice id="document-notice">{notice}</DemoNotice> : null}
       <Field invalid={title !== undefined}>
         <FieldLabel>Title</FieldLabel>
         <Input
@@ -738,6 +742,7 @@ function EditForm({
           value={draft.title}
           onChange={(event) => set({ title: event.currentTarget.value })}
           autoComplete="off"
+          aria-describedby={notice ? "document-notice" : undefined}
         />
         {title ? <FieldError match>{title.message}</FieldError> : null}
         {title?.hidden ? <RemoveHidden onClick={() => onRemoveHidden("title")} /> : null}

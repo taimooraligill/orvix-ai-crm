@@ -49,7 +49,7 @@ export function HeroAssistant({ showcase }: { showcase: LandingShowcase }) {
   const [mode, setMode] = useState<"samples" | "live">("samples");
   const [live, setLive] = useState<Live | null>(null);
   const composer = useRef<ComposerHandle>(null);
-  const conversation = live && copy ? live.conversationFor("hero", copy.replayLabel) : null;
+  const conversation = live && copy ? live.conversationFor("hero", copy) : null;
   const snapshot = useSyncExternalStore(
     conversation?.subscribe ?? noSubscribe,
     () => conversation?.getSnapshot() ?? null,
@@ -73,7 +73,7 @@ export function HeroAssistant({ showcase }: { showcase: LandingShowcase }) {
     loadLive().then(
       (mod) => {
         setLive(mod);
-        if (!mod.conversationFor("hero", copy.replayLabel).send(text)) {
+        if (!mod.conversationFor("hero", copy).send(text)) {
           composer.current?.setDraft(text);
         }
       },
@@ -141,6 +141,7 @@ export function HeroAssistant({ showcase }: { showcase: LandingShowcase }) {
                 handle={composer}
                 label={copy.composerLabel}
                 placeholder={copy.placeholder}
+                demoNotice={copy.composerNotice}
                 streaming={state.streaming}
                 blocked={state.blocked}
                 onSend={send}

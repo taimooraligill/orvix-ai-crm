@@ -152,9 +152,9 @@ describe("the cache", () => {
 });
 
 describe("the Insights state registry", () => {
-  it("has 23 unique states, each with a title and a description", () => {
+  it("has 25 unique states, each with a title and a description", () => {
     const ids = INSIGHTS_STATES.map((state) => state.id);
-    expect(ids).toHaveLength(23);
+    expect(ids).toHaveLength(25);
     expect(new Set(ids).size).toBe(ids.length);
     for (const state of INSIGHTS_STATES) {
       expect(state.title.length).toBeGreaterThan(0);

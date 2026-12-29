@@ -105,6 +105,8 @@ export interface ChatMemory {
   slots: SlotOffer[];
   /** Approvals waiting for the visitor (approval ID → the tool call). */
   approvals: Map<string, { toolCallId: string; input: BookAppointmentInput }>;
+  /** The last answer offered a call (`agent.escalationMessage`), so a plain "yes" asks for one. */
+  callOffered: boolean;
   /** The next citation handle number (handles are unique per conversation, ADR-0014 U5). */
   handles: number;
 }
@@ -318,7 +320,7 @@ export class MockStore {
   memory(conversationId: string): ChatMemory {
     let memory = this.chatMemory.get(conversationId);
     if (memory === undefined) {
-      memory = { listings: [], slots: [], approvals: new Map(), handles: 0 };
+      memory = { listings: [], slots: [], approvals: new Map(), callOffered: false, handles: 0 };
       this.chatMemory.set(conversationId, memory);
     }
     return memory;

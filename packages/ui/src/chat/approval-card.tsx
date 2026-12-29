@@ -6,6 +6,7 @@ import TriangleAlert from "lucide-react/icons/triangle-alert";
 import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "../components/avatar";
 import { Button } from "../components/button";
+import { DemoNotice } from "../components/demo-notice";
 import { Field, FieldError, FieldLabel, Input } from "../components/field";
 import { StatusBadge } from "../components/status";
 import { cn } from "../lib/cn";
@@ -70,6 +71,8 @@ export interface ApprovalCardProps {
   verified: VerifiedApproval;
   terms: ChatTerms;
   locale: string;
+  /** A demo's notice before the visitor's details, read with the first of them (ADR-0023). */
+  contactNotice?: string | null;
   onApprove?: (contact: ContactDraft) => void;
   onDecline?: () => void;
   onUndo?: () => void;
@@ -142,6 +145,7 @@ function Pending({
   verified,
   terms,
   locale,
+  contactNotice,
   onApprove,
   onDecline,
   onPickAlternative,
@@ -259,6 +263,9 @@ function Pending({
               <legend className="mb-2 p-0 font-[620] text-foreground text-small">
                 Your details
               </legend>
+              {contactNotice ? (
+                <DemoNotice id={`${titleId}-notice`}>{contactNotice}</DemoNotice>
+              ) : null}
               {/*
                 Two columns when the card is wide enough, one in the narrow drawer. An intrinsic
                 grid, not a container query: in Chromium a button inside a `container-type`
@@ -267,7 +274,12 @@ function Pending({
               <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-2.5">
                 <Field invalid={errors.name !== undefined}>
                   <FieldLabel>Name</FieldLabel>
-                  <Input name="name" autoComplete="name" defaultValue={flow.contact.name} />
+                  <Input
+                    name="name"
+                    autoComplete="name"
+                    defaultValue={flow.contact.name}
+                    aria-describedby={contactNotice ? `${titleId}-notice` : undefined}
+                  />
                   <FieldError match={errors.name !== undefined}>{errors.name}</FieldError>
                 </Field>
                 <Field invalid={errors.email !== undefined}>
@@ -399,7 +411,7 @@ function Booked({ flow, terms, locale, onUndo, titleId, statusRef }: Part<"booke
         ) : null}
       </ul>
       <p className="m-0 text-caption text-muted-foreground">
-        Keep the reference to reschedule or cancel. We'll use {flow.email} if anything changes.
+        To reschedule or cancel, you'll need this reference and your email, {flow.email}.
       </p>
       {flow.undoSecondsLeft !== null ? (
         <div className="flex flex-wrap items-center gap-2">

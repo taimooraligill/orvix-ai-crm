@@ -1,4 +1,12 @@
-import { Currency, LeadStage, ResourceKind, TimeZone, WeeklyHours } from "@orvix-ai-crm/contracts";
+import {
+  Contact,
+  Currency,
+  InsightsScope,
+  LeadStage,
+  ResourceKind,
+  TimeZone,
+  WeeklyHours,
+} from "@orvix-ai-crm/contracts";
 import * as z from "zod";
 import { duplicates, FieldSpec, filterKind } from "./fields";
 import {
@@ -466,6 +474,14 @@ export function landingEntries(landing: Landing): { path: (string | number)[]; t
 export const VerticalConfigSchema = z
   .strictObject({
     key: Slug,
+    /**
+     * A demo or a client's own site (1.13, ADR-0023). Required, so nobody ships a client's site as
+     * a demo or the other way round by forgetting it. The notice about personal data, the booking
+     * form's sample details and the Insights totals' words follow it.
+     */
+    site: InsightsScope,
+    /** What a demo's booking form opens with; the seed validator checks it like a seed client. */
+    sampleContact: Contact.optional(),
     locale: Locale,
     currency: Currency,
     brand: BrandSchema,
@@ -502,6 +518,16 @@ export const defineAgency = (config: AgencyConfig): AgencyConfig => config;
 function checkVertical(config: VerticalConfig, ctx: z.RefinementCtx) {
   if (isCanonicalLocale(config.locale)) checkLocaleRules(config, ctx);
   checkReferences(config, ctx);
+  if (config.site === "demo" && config.sampleContact === undefined) {
+    issue(ctx, ["sampleContact"], "is required on a demo: the booking form opens with it");
+  }
+  if (config.site === "business" && config.sampleContact !== undefined) {
+    issue(
+      ctx,
+      ["sampleContact"],
+      "must be left out on a business site: its customers would book with sample details",
+    );
+  }
 }
 
 function checkAgency(config: AgencyConfig, ctx: z.RefinementCtx) {

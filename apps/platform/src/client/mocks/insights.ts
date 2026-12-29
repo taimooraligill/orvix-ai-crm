@@ -3,6 +3,7 @@ import type {
   EvalRunsResponse,
   InsightsDay,
   InsightsPeriod,
+  InsightsScope,
   InsightsSummary,
   InsightsWindow,
 } from "@orvix-ai-crm/contracts";
@@ -109,7 +110,12 @@ const percentilesOf = (values: readonly number[]) => ({
 
 export function summarize(
   sample: Sample,
-  { window, now, zone }: { window: InsightsWindow; now: number; zone: string },
+  {
+    window,
+    now,
+    zone,
+    scope,
+  }: { window: InsightsWindow; now: number; zone: string; scope: InsightsScope },
 ): InsightsSummary {
   const length = WINDOW_DAYS[window];
   const to = localDateOf(now, zone);
@@ -138,7 +144,7 @@ export function summarize(
   const calls = live.flatMap((r) => r.tools);
   return {
     window,
-    scope: "demo",
+    scope,
     timeZone: zone,
     from,
     to,
@@ -170,7 +176,9 @@ export function summarize(
 
 export function mockInsights(store: MockStore, window: InsightsWindow): InsightsSummary {
   const [now, zone] = [store.now(), store.config.booking.timezone];
-  return summarize(sampleFor(now, zone, store.insights), { window, now, zone });
+  // Whose numbers they are follows the vertical's `site` (ADR-0023), as in 3.11.
+  const scope = store.config.site;
+  return summarize(sampleFor(now, zone, store.insights), { window, now, zone, scope });
 }
 
 /** `eval_runs` as the runner writes it: smoke runs and broken-off ones are in it too. */

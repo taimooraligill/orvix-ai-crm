@@ -4,7 +4,7 @@ A buyer consultation is a call with one of our agents to plan your home search b
 
 ## What we cover
 
-We talk through the areas you are considering, the type of home you want, your timing and the price range you are comfortable with. We explain how offers, inspections and closing usually work in Georgia, and we set up listing alerts that match what you are looking for.
+We talk through the areas you are considering, the type of home you want, your timing and the price range you are comfortable with. We explain how offers, inspections and closing usually work in Georgia, and we agree on a shortlist of listings to see.
 
 ## How long it takes
 

@@ -42,6 +42,21 @@ const REJECTIONS: [string, (c: VerticalConfig) => void, string, string][] = [
   // Root
   ["unknown top-level key", (c) => set(c, ["theme"], "dark"), "(root)", "Unrecognized key"],
   ["non-slug key", (c) => set(c, ["key"], "Real Estate"), "key", "lowercase slug"],
+  // A demo or a client's site (1.13)
+  ["no site", (c) => set(c, ["site"], undefined, true), "site", "Invalid option"],
+  ["an unknown site", (c) => set(c, ["site"], "live"), "site", "Invalid option"],
+  [
+    "a demo without sample details",
+    (c) => set(c, ["sampleContact"], undefined, true),
+    "sampleContact",
+    "is required on a demo",
+  ],
+  [
+    "a business site with sample details",
+    (c) => set(c, ["site"], "business"),
+    "sampleContact",
+    "must be left out on a business site",
+  ],
   // Brand
   [
     "typo in a token name",

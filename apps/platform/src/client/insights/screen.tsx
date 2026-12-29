@@ -195,7 +195,11 @@ function Stat({
   failed?: ReactNode;
   /** Two short lines instead of four on a phone, with the value at the end of the line. */
   compact?: boolean;
-  notes: readonly { key: string; content: ReactNode }[];
+  /**
+   * `room` is the longest line in this place in either card: both keep its height, loading too.
+   * Side by side they keep two lines, so the assistant or the rail can take width and move nothing.
+   */
+  notes: readonly { key: string; content: ReactNode; room?: ReactNode }[];
 }) {
   return (
     <div
@@ -218,11 +222,21 @@ function Stat({
         notes.map((note, i) => (
           <p
             key={note.key}
-            className="m-0 flex min-h-6 items-center text-muted-foreground text-small"
+            className={cn(
+              "m-0 grid items-start text-muted-foreground text-small [&>*]:col-start-1 [&>*]:row-start-1",
+              note.room && "md:min-h-[2lh]",
+            )}
           >
-            <Held phase={phase} width={i === 0 ? "7rem" : "9rem"} missing={BLANK}>
-              {note.content}
-            </Held>
+            {note.room ? (
+              <span aria-hidden="true" className="invisible">
+                {note.room}
+              </span>
+            ) : null}
+            <span className="grid min-h-6 min-w-0 items-center">
+              <Held phase={phase} width={i === 0 ? "7rem" : "9rem"} missing={BLANK}>
+                {note.content}
+              </Held>
+            </span>
           </p>
         ))
       )}
@@ -307,6 +321,12 @@ function Loaded({
   };
   const name = term(brand, "booking");
   const nameStart = name.charAt(0).toLocaleUpperCase(brand.locale) + name.slice(1);
+  const recorded = (
+    <span className="flex items-center gap-2 text-balance">
+      <StatusBadge tone="replay">Replay</StatusBadge>
+      {numbers.count(current?.replayConversations ?? 10)} from recordings, not counted
+    </span>
+  );
   const booked = (n: number) => `${numbers.count(n)} ${lower(booking(n), brand)}`;
 
   return (
@@ -333,8 +353,23 @@ function Loaded({
                       the assistant had <strong>{talks(current.conversations)}</strong>
                     </>
                   )}
-                  , and {earlier ? "earlier ones" : current.conversations === 1 ? "it" : "they"} led
-                  to <strong>{booked(total)}</strong>.
+                  , and{" "}
+                  {total === 0 ? (
+                    <>
+                      <strong>no {lower(booking(1), brand)} was booked</strong>
+                      {current.conversations === 0
+                        ? ""
+                        : current.conversations === 1
+                          ? " from it"
+                          : " from them"}
+                    </>
+                  ) : (
+                    <>
+                      {earlier ? "earlier ones" : current.conversations === 1 ? "it" : "they"} led
+                      to <strong>{booked(total)}</strong>
+                    </>
+                  )}
+                  .
                 </p>
                 <p>
                   {current.replyMs.p50 === null ? (
@@ -378,12 +413,8 @@ function Loaded({
                 },
                 {
                   key: "replay",
-                  content: (
-                    <span className="flex items-center gap-2">
-                      <StatusBadge tone="replay">Replay</StatusBadge>
-                      {numbers.count(current?.replayConversations ?? 0)} more, not counted
-                    </span>
-                  ),
+                  content: recorded,
+                  room: recorded,
                 },
               ]}
             />
@@ -411,6 +442,7 @@ function Loaded({
                 {
                   key: "how",
                   content: `${numbers.count(current?.bookings.byAssistant ?? 0)} by the assistant, ${numbers.count(current?.bookings.picked ?? 0)} picked`,
+                  room: recorded,
                 },
               ]}
             />

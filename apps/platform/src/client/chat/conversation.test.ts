@@ -63,6 +63,7 @@ function harness(overrides: Partial<ConversationDeps> = {}): Harness {
     isOnline: () => online.value,
     humanCheck: async () => "test-token",
     replayLabel: "Recorded replies",
+    contact: { name: "", email: "", phone: "" },
     turnLimit: LIMITS.turnsPerConversation,
     ...overrides,
   });

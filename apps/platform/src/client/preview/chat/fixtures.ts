@@ -14,16 +14,16 @@ import { alternatives, freeSlots } from "../../mocks/availability";
 import { UNSPLASH_ORIGIN, WITHDRAWN_PHOTO } from "../../mocks/image-cache";
 import { catalogCard } from "../../mocks/routes";
 import { MockStore } from "../../mocks/store";
+import { PREVIEW_TIME } from "../gallery/types";
 
 /**
  * Deterministic sample conversations for the chat states (preview builds only; 1.8a). Everything
  * comes from the real-estate seed through the mock store at a fixed instant, so dates, prices and
- * slots render the same on every run (1.13 gallery and 1.14 baselines reuse them). The answers'
+ * slots render the same on every run. The answers'
  * wording matches the seed documents and listings they cite. Sample data, never live output.
  */
 
-/** Thursday 10 Dec 2026, 10:00 in Atlanta (`America/New_York`). */
-export const PREVIEW_NOW = Date.parse("2026-12-10T15:00:00.000Z");
+export const PREVIEW_NOW = Date.parse(PREVIEW_TIME);
 
 const config = realEstate;
 const store = new MockStore({ now: () => PREVIEW_NOW });
@@ -139,10 +139,13 @@ export const takenAlternatives = (alternatives(store, chosen, 100) ?? [])
   .slice(0, 3)
   .sort((a, b) => a.start.localeCompare(b.start));
 
+/** The demo's sample details, as its booking form opens (ADR-0023). */
+const sample = config.sampleContact;
+if (sample === undefined) throw new Error("preview fixtures: the vertical has no sample contact");
 export const contact: ContactDraft = {
-  name: "Jordan Ellis",
-  email: "jordan.ellis@example.com",
-  phone: "",
+  name: sample.name,
+  email: sample.email,
+  phone: sample.phone ?? "",
 };
 
 const bookingId = fixtureId(config.key, "booking", "preview-chat-booking");

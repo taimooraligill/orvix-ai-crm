@@ -127,6 +127,13 @@ describe("materializeSeed", () => {
         /555-0100 to 555-0199/,
       ],
       [
+        "a seed client with the sample visitor's address",
+        (s) => {
+          s.leads.leads[0] = { ...s.leads.leads[0], email: "Visitor@example.com" };
+        },
+        /sampleContact\.email: the seed client "ada-moss" has this address/,
+      ],
+      [
         "steering copy",
         (s) => {
           s.catalog.items[0] = { ...s.catalog.items[0], summary: "Perfect for families." };
@@ -231,6 +238,31 @@ describe("parseSeedDoc", () => {
       ],
     });
     expect(headingSlug("Rescheduling & cancellation")).toBe("rescheduling-cancellation");
+  });
+});
+
+describe("the sample details a demo's booking form opens with (1.13)", () => {
+  const errorsOf = (contact: { email?: string; phone?: string }) => {
+    const base = validVertical();
+    const sampleContact = { ...base.sampleContact, ...contact } as typeof base.sampleContact;
+    const result = materializeSeed({ ...base, sampleContact }, validSeedSource(), NOW);
+    return result.ok ? [] : result.errors;
+  };
+
+  it("must reach nobody, by the rules for seed clients", () => {
+    expect(errorsOf({})).toEqual([]);
+    expect(errorsOf({ email: "visitor@gmail.com" })).toEqual([
+      expect.stringMatching(/^sampleContact\.email: demo emails must use example\.com/),
+    ]);
+    expect(errorsOf({ phone: "+1 (312) 867-5309" })).toEqual([
+      expect.stringMatching(/^sampleContact\.phone: demo phones must use a 555-0100/),
+    ]);
+  });
+
+  it("aren't asked for on a business site", () => {
+    const { sampleContact: _sample, ...base } = validVertical();
+    const business = VerticalConfigSchema.parse({ ...base, site: "business" });
+    expect(materializeSeed(business, validSeedSource(), NOW).ok).toBe(true);
   });
 });
 

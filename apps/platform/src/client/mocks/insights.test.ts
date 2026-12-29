@@ -33,7 +33,8 @@ const count = (
   bookings: Parameters<typeof summarize>[0]["bookings"] = [],
   window: "7d" | "30d" = "7d",
   now = NOW,
-) => InsightsSummary.parse(summarize({ replies, bookings }, { window, now, zone: NY }));
+) =>
+  InsightsSummary.parse(summarize({ replies, bookings }, { window, now, zone: NY, scope: "demo" }));
 
 describe("what counts (ADR-0022)", () => {
   it("a conversation counts once, on the day of its first message", () => {
@@ -177,7 +178,9 @@ describe("the generated sample", () => {
     (scenario) => {
       const sample = sampleFor(NOW, NY, scenario);
       for (const window of ["7d", "30d"] as const) {
-        const got = InsightsSummary.parse(summarize(sample, { window, now: NOW, zone: NY }));
+        const got = InsightsSummary.parse(
+          summarize(sample, { window, now: NOW, zone: NY, scope: "demo" }),
+        );
         const total = (key: "conversations" | "bookings" | "replies") =>
           got.days.reduce((n, d) => n + (d[key] ?? 0), 0);
         const { bookings, replies, conversations } = got.current;
@@ -195,7 +198,7 @@ describe("the generated sample", () => {
 
   it("covers what each scenario is for", () => {
     const of = (scenario: (typeof scenarios)[number], window: "7d" | "30d" = "7d") =>
-      summarize(sampleFor(NOW, NY, scenario), { window, now: NOW, zone: NY });
+      summarize(sampleFor(NOW, NY, scenario), { window, now: NOW, zone: NY, scope: "demo" });
     expect(of(null).previous).not.toBeNull();
     expect(of(null, "30d").previous).not.toBeNull();
     expect(of("empty").countingSince).toBeNull();
@@ -209,7 +212,12 @@ describe("the generated sample", () => {
   it("few: on any date, enough replies for the typical one and too few for the slowest", () => {
     for (let i = 0; i < 60; i++) {
       const now = NOW + i * 24 * HOUR;
-      const got = summarize(sampleFor(now, NY, "few"), { window: "7d", now, zone: NY });
+      const got = summarize(sampleFor(now, NY, "few"), {
+        window: "7d",
+        now,
+        zone: NY,
+        scope: "demo",
+      });
       expect(got.current.replyMs.p50, `${i} days on`).not.toBeNull();
       expect(got.current.replyMs.p95, `${i} days on`).toBeNull();
     }

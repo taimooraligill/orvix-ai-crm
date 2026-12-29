@@ -1,6 +1,7 @@
-import type { ChatTerms } from "@orvix-ai-crm/ui";
+import type { ChatTerms, ContactDraft } from "@orvix-ai-crm/ui";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
+import { bookingContact, demoNotice } from "../shell/site";
 
 /**
  * The widget's words for a vertical (design-system §12 voice), from the build-time brand registry:
@@ -19,6 +20,11 @@ export interface ChatCopy {
   placeholder: string;
   /** Next to the Replay badge while answers are recorded replays (ADR-0006). */
   replayLabel: string;
+  /** The notice about personal details above the composer and in the booking form (ADR-0023). */
+  composerNotice: string | null;
+  contactNotice: string | null;
+  /** What the booking form opens with: a demo's sample details, or nothing. */
+  contact: ContactDraft;
 }
 
 export function chatCopy(brand: OrvixBrand): ChatCopy {
@@ -39,5 +45,8 @@ export function chatCopy(brand: OrvixBrand): ChatCopy {
     composerLabel: `Message the ${brand.name} assistant`,
     placeholder: `Ask about ${lower(terms.catalogItems)} or ${bookings}…`,
     replayLabel: "Recorded replies for this demo, not live answers",
+    composerNotice: demoNotice(brand, "chat"),
+    contactNotice: demoNotice(brand, "booking"),
+    contact: bookingContact(brand),
   };
 }

@@ -12,11 +12,11 @@ The assistant proposes; you decide. A showing is booked, moved or cancelled only
 
 ## What it won't do
 
-It does not give mortgage or financing advice, legal or contract advice, or home valuations, and it does not discuss neighborhood demographics or crime. For any of these, it can ask one of our agents to follow up with you.
+It does not give mortgage or financing advice, legal or contract advice, or home valuations, and it does not discuss neighborhood demographics or crime. For any of these, it can offer to book a call with one of our agents.
 
 ## Your information
 
-We keep the conversation and any contact details you share so an agent can follow up. We do not sell your information.
+Please don't share real personal details here: this website is a demo. Outside AI services answer your messages. They may keep them, let their staff read them and use them to improve their products. We delete conversations, contact details and bookings after 24 hours. We send no email, and nobody will contact you.
 
 ## About this demo
 

@@ -481,7 +481,7 @@
           },
           {
             "role": "assistant",
-            "text": "Your virtual showing with Priya Raman is confirmed. The video link goes to your email, and your reference is in the confirmation card.",
+            "text": "Your virtual showing with Priya Raman is confirmed. Your reference is in the confirmation card.",
             "citations": [],
             "toolCalls": [
               {

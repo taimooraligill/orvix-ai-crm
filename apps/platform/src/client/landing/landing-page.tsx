@@ -12,6 +12,7 @@ import Quote from "lucide-react/icons/quote";
 import { type ReactNode, useEffect, useState } from "react";
 import { AgencyLayout, SectionLink } from "../shell/agency";
 import { agencyBrand, brandByKey, term } from "../shell/brands";
+import { HERO_GRID } from "../shell/frame";
 import { useDocumentTitle } from "../shell/hooks";
 import { type LandingSection, SECTION_IDS } from "./anchors";
 import { ListingCard } from "./assistant-preview";
@@ -45,10 +46,7 @@ export function LandingPage() {
 
 function Hero({ children }: { children: ReactNode }) {
   return (
-    <section
-      aria-labelledby="hero-title"
-      className="grid items-center gap-10 pt-10 pb-16 md:pt-14 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-14 lg:pt-20 lg:pb-24"
-    >
+    <section aria-labelledby="hero-title" className={HERO_GRID}>
       <div className="grid content-start gap-6">
         {copy.hero.eyebrow ? <p className="eyebrow m-0 text-link">{copy.hero.eyebrow}</p> : null}
         <h1

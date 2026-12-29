@@ -3,6 +3,7 @@ import { type ComposerNotice, noticeReason } from "@orvix-ai-crm/ui";
 import { useSyncExternalStore } from "react";
 import { localWrites } from "../realtime/local-writes";
 import { Conversation, type ConversationSnapshot } from "./conversation";
+import type { ChatCopy } from "./copy";
 
 /**
  * The browser's conversations (ADR-0018 1.8b): one per host, kept at module level, so the
@@ -27,7 +28,10 @@ function previewHumanCheck(signal: AbortSignal): Promise<string | null> {
 
 const conversations = new Map<string, Conversation>();
 
-export function conversationFor(host: "hero" | "workspace", replayLabel: string): Conversation {
+export function conversationFor(
+  host: "hero" | "workspace",
+  { replayLabel, contact }: Pick<ChatCopy, "replayLabel" | "contact">,
+): Conversation {
   let conversation = conversations.get(host);
   if (conversation === undefined) {
     conversation = new Conversation({
@@ -38,6 +42,7 @@ export function conversationFor(host: "hero" | "workspace", replayLabel: string)
       isOnline: () => navigator.onLine !== false,
       humanCheck: previewHumanCheck,
       replayLabel,
+      contact,
       turnLimit: LIMITS.turnsPerConversation,
       // The workspace's bookings are this tab's writes: their realtime events don't toast again.
       ...(host === "workspace" ? { writes: localWrites } : {}),

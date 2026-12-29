@@ -48,6 +48,8 @@ const store = () => new MockStore({ now: () => T0 });
 const brand: OrvixBrand = {
   key: realEstate.key,
   name: realEstate.brand.name,
+  site: "demo",
+  sampleContact: null,
   locale: realEstate.locale,
   dir: "ltr",
   logo: { name: realEstate.brand.name, mark: "<svg></svg>", wordmark: { lead: "A" } },

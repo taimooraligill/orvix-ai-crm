@@ -42,6 +42,7 @@ export function HeroLog({
       locale={copy.locale}
       terms={copy.terms}
       formatCard={formatCard}
+      contactNotice={copy.contactNotice}
       onPickSlot={(id, slot) => conversation.pickSlot(id, slot)}
       onApprove={(id, contact) => conversation.approve(id, contact)}
       onDecline={(id) => conversation.decline(id)}

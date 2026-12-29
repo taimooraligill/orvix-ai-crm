@@ -15,6 +15,13 @@ import { pipeline, terminology } from "./terminology";
  */
 export default defineVertical({
   key: "real-estate",
+  // A client's site says "business" and has no `sampleContact` (docs/white-label.md).
+  site: "demo",
+  sampleContact: {
+    name: "Demo Visitor",
+    email: "visitor@example.com",
+    phone: "+1 (404) 555-0199",
+  },
   locale: "en-US",
   currency: "USD",
   brand,

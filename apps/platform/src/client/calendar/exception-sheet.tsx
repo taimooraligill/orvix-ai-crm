@@ -3,6 +3,7 @@ import {
   Avatar,
   Button,
   Checkbox,
+  DemoNotice,
   Field,
   FieldError,
   FieldLabel,
@@ -26,6 +27,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
+import { demoNotice } from "../shell/site";
 import { codePoints } from "../shell/text-rules";
 import { useEditorGuard } from "../shell/unsaved";
 import { useCalendarEnv } from "./api";
@@ -276,6 +278,7 @@ export default function ExceptionSheet(props: ExceptionSheetProps) {
         </Button>
       </EditorFooter>
     );
+    const notice = demoNotice(brand, "record");
     body = (
       <>
         {issues.length > 0 ? <ErrorSummary ref={summary} issues={issues} /> : null}
@@ -332,27 +335,31 @@ export default function ExceptionSheet(props: ExceptionSheetProps) {
             }
           />
         ))}
-        <Field invalid={issueFor((f) => f === "note") !== undefined}>
-          <FieldLabel className="flex items-center gap-2">
-            Note (optional)
-            <span
-              aria-hidden="true"
-              className={`ms-auto font-normal tabular-nums ${codePoints(draft.note) > NOTE_MAX ? "text-danger-text" : "text-muted-foreground"}`}
-            >
-              {codePoints(draft.note).toLocaleString(spec.locale)} /{" "}
-              {NOTE_MAX.toLocaleString(spec.locale)}
-            </span>
-          </FieldLabel>
-          <Input
-            id="field-note"
-            autoComplete="off"
-            value={draft.note}
-            onChange={(event) => change({ note: event.currentTarget.value }, (f) => f === "note")}
-          />
-          {issueFor((f) => f === "note") ? (
-            <FieldError match>{issueFor((f) => f === "note")?.message}</FieldError>
-          ) : null}
-        </Field>
+        <div className="grid gap-2">
+          {notice ? <DemoNotice id="note-notice">{notice}</DemoNotice> : null}
+          <Field invalid={issueFor((f) => f === "note") !== undefined}>
+            <FieldLabel className="flex items-center gap-2">
+              Note (optional)
+              <span
+                aria-hidden="true"
+                className={`ms-auto font-normal tabular-nums ${codePoints(draft.note) > NOTE_MAX ? "text-danger-text" : "text-muted-foreground"}`}
+              >
+                {codePoints(draft.note).toLocaleString(spec.locale)} /{" "}
+                {NOTE_MAX.toLocaleString(spec.locale)}
+              </span>
+            </FieldLabel>
+            <Input
+              id="field-note"
+              autoComplete="off"
+              value={draft.note}
+              onChange={(event) => change({ note: event.currentTarget.value }, (f) => f === "note")}
+              aria-describedby={notice ? "note-notice" : undefined}
+            />
+            {issueFor((f) => f === "note") ? (
+              <FieldError match>{issueFor((f) => f === "note")?.message}</FieldError>
+            ) : null}
+          </Field>
+        </div>
         {/* Last, so a late answer has nothing below it to move (B5). */}
         {n > 0 ? (
           list(false)

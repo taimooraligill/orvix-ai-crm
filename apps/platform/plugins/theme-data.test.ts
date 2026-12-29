@@ -62,6 +62,8 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
           "logo",
           "name",
           "qualification",
+          "sampleContact",
+          "site",
           "stages",
           "terminology",
         ].sort(),
@@ -69,6 +71,10 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
     const [agency, realEstate] = brands;
     expect(agency?.terminology).toBeNull();
     expect(agency?.stages).toBeNull();
+    expect(agency?.site).toBeNull();
+    expect(agency?.sampleContact).toBeNull();
+    expect(realEstate?.site).toBe("demo");
+    expect(realEstate?.sampleContact?.email).toMatch(/@example\.com$/);
     expect(agency?.logo.tile).toMatch(/^<svg[\s>]/);
     expect(realEstate?.dir).toBe("ltr");
     expect(realEstate?.terminology?.catalogItem.other).toBe("Properties");
@@ -91,10 +97,14 @@ describe("brand registry, virtual:orvix-brands (ADR-0017 U5)", () => {
     }
   });
 
-  it("carries no landing copy, prompts, seed paths or contact data", () => {
-    const json = JSON.stringify(brands);
+  it("carries no landing copy, prompts, seed paths or contact data but the demo's sample details", () => {
+    // The one address the browser may hold: what a demo's booking form opens with (1.13, ADR-0023).
+    const json = JSON.stringify(brands.map(({ sampleContact: _sample, ...rest }) => rest));
     for (const leak of ["seed/", "system.md", "headline", "faq", "persona", "escalation", "@"])
       expect(json.includes(leak), leak).toBe(false);
+    expect(brands.map((brand) => brand.sampleContact)).toEqual(
+      THEMED_BRANDS.map(({ vertical }) => vertical?.sampleContact ?? null),
+    );
   });
 
   it("carries each vertical's chat copy from its config (1.8b), none for the agency", () => {

@@ -1,6 +1,6 @@
 import type { DocumentDetail } from "@orvix-ai-crm/contracts";
 import { LIMITS } from "@orvix-ai-crm/contracts/values";
-import { Button, UploadCapsule, type UploadPhase, useToast } from "@orvix-ai-crm/ui";
+import { Button, DemoNotice, UploadCapsule, type UploadPhase, useToast } from "@orvix-ai-crm/ui";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import CircleAlert from "lucide-react/icons/circle-alert";
 import Plus from "lucide-react/icons/plus";
@@ -10,6 +10,7 @@ import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import { useDelayedDeletes } from "../shell/delayed-delete";
 import { useMediaQuery } from "../shell/hooks";
+import { demoNotice } from "../shell/site";
 import { toastTitle } from "../shell/text-rules";
 import { useKnowledgeEnv } from "./api";
 import type { DocumentEditorPreview } from "./editor";
@@ -322,6 +323,7 @@ export function KnowledgeScreen({
     );
   }
 
+  const notice = demoNotice(brand, "upload");
   return (
     <div data-knowledge="" className="grid gap-5">
       {header(
@@ -339,6 +341,7 @@ export function KnowledgeScreen({
         </Button>,
       )}
       <section aria-label="Add a file" data-slot="upload-area" className="grid gap-2">
+        {notice ? <DemoNotice id="upload-notice">{notice}</DemoNotice> : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <UploadCapsule
             ref={capsule}
@@ -350,7 +353,7 @@ export function KnowledgeScreen({
             unavailable={atLimit}
             onFiles={(files) => void onFiles(files)}
             onUnavailable={limitReached}
-            aria-describedby="upload-message"
+            aria-describedby={notice ? "upload-notice upload-message" : "upload-message"}
             previewDragOver={uploadPreview?.dragOver}
           />
           {/* The same words and width before and after the list arrives (tabular digits), so the

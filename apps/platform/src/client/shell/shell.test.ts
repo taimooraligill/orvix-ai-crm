@@ -19,6 +19,8 @@ import {
 const VERTICAL: OrvixBrand = {
   key: "real-estate",
   name: "Demo Realty",
+  site: "demo",
+  sampleContact: null,
   locale: "en-US",
   dir: "ltr",
   logo: { name: "Demo Realty", mark: "<svg></svg>", wordmark: { lead: "Demo", trail: "Realty" } },
@@ -40,6 +42,7 @@ const AGENCY: OrvixBrand = {
   ...VERTICAL,
   key: "agency",
   name: "Agency",
+  site: null,
   terminology: null,
   stages: null,
   chat: null,
@@ -220,8 +223,8 @@ describe("brands", () => {
 
   it("describes the guest's sandbox", () => {
     const now = Date.parse("2026-12-09T10:00:00Z");
-    expect(sandboxStatus(null, false, now)).toBe("Sample data · private to you");
-    expect(sandboxStatus("2026-12-10T09:30:00Z", true, now)).toBe("Private copy · resets in 24 h");
-    expect(sandboxStatus("2026-12-09T10:05:00Z", true, now)).toBe("Private copy · resets in 1 h");
+    expect(sandboxStatus(null, false, now)).toBe("Sample data · your own copy");
+    expect(sandboxStatus("2026-12-10T09:30:00Z", true, now)).toBe("Your copy · resets in 24 h");
+    expect(sandboxStatus("2026-12-09T10:05:00Z", true, now)).toBe("Your copy · resets in 1 h");
   });
 });

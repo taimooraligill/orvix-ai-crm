@@ -43,6 +43,10 @@ const POLICY =
   /\b(pets?|dogs?|cats?|animals?|deposits?|fees?|polic(?:y|ies)|lease|application|apply|credit|income|cancel\w*|reschedul\w*|commission|offers?|closing|inspection|accessib\w*|bring|how (?:does|do|long)|what happens)\b/i;
 const SEARCH =
   /\b(homes?|houses?|listings?|propert(?:y|ies)|condos?|apartments?|lofts?|townhouses?|bed(?:room)?s?|baths?|bathrooms?|garden|yard|porch|near|neighbou?rhoods?|for sale|for rent|buy|rent|rentals?)\b/i;
+/** Asking for a call with someone, and a plain "yes" to the assistant's offer of one (1.13). */
+const CALL = /\b(call|consultations?|(?:talk|speak) (?:to|with) (?:an?|one|some|your))\b/i;
+const YES =
+  /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|sounds good|i(?:'d| would) (?:like|love) (?:that|to))\b/i;
 const GREETING = /^\s*(hi|hello|hey|good (?:morning|afternoon|evening))\b/i;
 const STOP = new Set(
   "a an and any are about ask at be can could do does for from get have i i'm in is it me my near of on or our please show some tell than that the there this to want we what when where which with would you your homes home house houses listing listings property properties available".split(
@@ -240,6 +244,7 @@ function answerFromDocuments(store: MockStore, memory: ChatMemory, text: string)
   const search: Chunk[] = tool("search_knowledge_base", id, { query: text.slice(0, 200) }, output);
   const [best, second] = results;
   if (best === undefined) {
+    memory.callOffered = true;
     return turn([
       { kind: "chunks", chunks: search },
       { kind: "text", text: store.config.agent.escalationMessage },
@@ -291,6 +296,7 @@ function answerFromDocuments(store: MockStore, memory: ChatMemory, text: string)
 function offerSlots(
   store: MockStore,
   text: string,
+  call = false,
 ): {
   slots: SlotOffer[];
   serviceKey: string;
@@ -300,7 +306,9 @@ function offerSlots(
 } {
   const services = store.config.services;
   const remote = /\b(video|virtual|online|remote)\b/i.test(text);
+  const called = (s: (typeof services)[number]) => `${s.name} ${s.description}`;
   const service =
+    (call ? services.find((s) => /\bcall\b/i.test(called(s))) : undefined) ??
     (remote ? services.find((s) => /video|virtual/i.test(`${s.key} ${s.name}`)) : undefined) ??
     services[0];
   const zone = store.config.booking.timezone;
@@ -328,8 +336,13 @@ function offerSlots(
   };
 }
 
-function checkAvailability(store: MockStore, memory: ChatMemory, text: string): AgentTurn {
-  const { slots, serviceKey, resourceKey, from, to } = offerSlots(store, text);
+function checkAvailability(
+  store: MockStore,
+  memory: ChatMemory,
+  text: string,
+  call = false,
+): AgentTurn {
+  const { slots, serviceKey, resourceKey, from, to } = offerSlots(store, text, call);
   memory.slots = slots;
   const output: CheckAvailabilityOutput = {
     status: "ok",
@@ -348,7 +361,8 @@ function checkAvailability(store: MockStore, memory: ChatMemory, text: string): 
       { kind: "text", text: "There are no free times in the next two weeks. Ask for later dates." },
     ]);
   }
-  const listing = memory.listings[0];
+  // A call isn't about one listing, so it names none.
+  const listing = call ? undefined : memory.listings[0];
   const item = listing ? store.catalog.get(listing.id) : undefined;
   const citations: Citation[] = [];
   let about = "";
@@ -504,6 +518,15 @@ export function agentTurn(store: MockStore, request: ChatRequest): AgentTurn | n
   const bookingNouns = [t.booking.one, t.booking.other]
     .filter(Boolean)
     .map((n) => lower(store, n ?? ""));
+  // "Yes" to an offered call, or asking for one, shows the consultation's times (1.13).
+  const offered = memory.callOffered;
+  memory.callOffered = false;
+  if (
+    !EMAIL.test(text) &&
+    ((offered && YES.test(text)) || (CALL.test(text) && !POLICY.test(text)))
+  ) {
+    return checkAvailability(store, memory, text, true);
+  }
   const wantsBooking = BOOK.test(text) || bookingNouns.some((n) => lower(store, text).includes(n));
   if (EMAIL.test(text) && (wantsBooking || memory.slots.length > 0)) {
     return bookAppointment(store, memory, text);

@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { IconButton } from "../components/button";
+import { DemoNotice } from "../components/demo-notice";
 import { cn } from "../lib/cn";
 
 /**
@@ -50,6 +51,8 @@ export interface ComposerProps {
   /** Every edit, so a host can keep the draft when the composer unmounts. */
   onDraftChange?: (text: string) => void;
   handle?: Ref<ComposerHandle>;
+  /** A demo's notice about personal details: above the field, and read with it (ADR-0023). */
+  demoNotice?: string | null;
   className?: string;
 }
 
@@ -76,6 +79,7 @@ export function Composer({
   onStop,
   onDraftChange,
   handle,
+  demoNotice = null,
   className,
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
@@ -100,6 +104,7 @@ export function Composer({
   );
   const reasonId = useId();
   const counterId = useId();
+  const noticeId = useId();
   const canSend = blocked === null && !streaming;
   const showCounter = length >= Math.floor(maxLength * COUNTER_FROM);
 
@@ -124,11 +129,15 @@ export function Composer({
     }
   };
 
-  const describedBy = [blocked ? reasonId : null, showCounter ? counterId : null]
+  const describedBy = [
+    demoNotice ? noticeId : null,
+    blocked ? reasonId : null,
+    showCounter ? counterId : null,
+  ]
     .filter(Boolean)
     .join(" ");
 
-  return (
+  const form = (
     <form
       data-slot="composer"
       onSubmit={send}
@@ -193,5 +202,14 @@ export function Composer({
         </span>
       ) : null}
     </form>
+  );
+  if (!demoNotice) return form;
+  return (
+    <div className="grid gap-1.5">
+      <DemoNotice id={noticeId} className="max-w-none text-center text-caption">
+        {demoNotice}
+      </DemoNotice>
+      {form}
+    </div>
   );
 }

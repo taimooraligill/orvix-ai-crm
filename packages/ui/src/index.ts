@@ -119,6 +119,7 @@ export {
   commandMatches,
   groupCommands,
 } from "./components/command";
+export { DemoNotice } from "./components/demo-notice";
 export {
   Dialog,
   DialogClose,

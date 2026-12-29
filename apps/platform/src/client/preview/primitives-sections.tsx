@@ -600,7 +600,7 @@ export function OverlaysSection() {
             <DialogHeader>
               <DialogTitle>Book this showing?</DialogTitle>
               <DialogDescription>
-                Tue 10:30 at 14 Maple St with Maya Chen. We'll email the confirmation.
+                Tue 10:30 at 14 Maple St with Maya Chen. Your reference is CR-7K3M9Q.
               </DialogDescription>
             </DialogHeader>
             <Field>

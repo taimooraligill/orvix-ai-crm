@@ -19,6 +19,8 @@ import type { CalendarSearch } from "../../calendar/search";
 import { MOCK_ROUTES, type RouteContext } from "../../mocks/routes";
 import { MockStore, prepareSeed } from "../../mocks/store";
 import { PREVIEW_NOW } from "../chat/fixtures";
+import { CALENDAR, type CalendarId } from "../gallery/calendar";
+import { withBuilders } from "../gallery/types";
 
 /**
  * The calendar state registry (1.11a to 1.11c; ADR-0021 §24; design-system §15): one entry per week,
@@ -237,839 +239,401 @@ const V = (
   exception: ExceptionPreview = {},
 ): CalendarStateView => A({ view: "week", week, exception: exceptionId }, { exception });
 
-export const CALENDAR_STATES: readonly CalendarState[] = [
+const BUILDERS: Readonly<Record<CalendarId, CalendarState["build"]>> = {
   // ── The week view ──
-  {
-    id: "week",
-    title: "Week",
-    description:
-      "This week under All agents: the current-time line on Thursday, three showings, closed hours shaded where no agent is open.",
-    build: () => A({ view: "week" }),
-  },
-  {
-    id: "week-next",
-    title: "Next week",
-    description:
-      "Four showings; Priya Raman's time off under Tuesday's heading, as a button with their monogram.",
-    build: () => A({ view: "week", week: "2026-12-13" }),
-  },
-  {
-    id: "week-agent",
-    title: "One agent: extra hours",
-    description:
-      "Maya Chen chosen: the hours shaded, the Sunday open house drawn as a dashed extra-hours band, Christmas closed, and the hours summary with From demo.",
-    build: () => A({ view: "week", week: "2026-12-20", agent: "maya-chen" }),
-  },
-  {
-    id: "week-agent-split",
-    title: "One agent: lunch break and time off",
-    description:
-      "Priya Raman chosen: closed Sunday and Monday, a lunch break each weekday, and the closing appointment as hatched time off.",
-    build: () => A({ view: "week", week: "2026-12-13", agent: "priya-raman" }),
-  },
-  {
-    id: "week-holiday",
-    title: "Holiday week",
-    description:
-      "Christmas Day closed for everyone; Maya Chen's Sunday extra hours as a button under that day's heading.",
-    build: () => A({ view: "week", week: "2026-12-20" }),
-  },
-  {
-    id: "week-dst-spring",
-    title: "Clocks go forward",
-    description:
-      "The week of Sun 14 Mar 2027 (a 23-hour Sunday): Maya Chen's weekend time off runs across the switch, cut per day; showings sit at their wall-clock times. Sunday's header holds the clock note and the time-off button.",
-    build: () => ({
-      now: NOW_SPRING,
-      search: { view: "week", week: "2027-03-14", agent: "maya-chen" },
-      setup: (store) => {
-        addException(store, WEEKEND_OFF, {
-          resource: "maya-chen",
-          kind: "blackout",
-          from: "2027-03-13 18:00",
-          to: "2027-03-15 11:00",
-          note: "Family weekend",
-        });
+  week: () => A({ view: "week" }),
+  "week-next": () => A({ view: "week", week: "2026-12-13" }),
+  "week-agent": () => A({ view: "week", week: "2026-12-20", agent: "maya-chen" }),
+  "week-agent-split": () => A({ view: "week", week: "2026-12-13", agent: "priya-raman" }),
+  "week-holiday": () => A({ view: "week", week: "2026-12-20" }),
+  "week-dst-spring": () => ({
+    now: NOW_SPRING,
+    search: { view: "week", week: "2027-03-14", agent: "maya-chen" },
+    setup: (store) => {
+      addException(store, WEEKEND_OFF, {
+        resource: "maya-chen",
+        kind: "blackout",
+        from: "2027-03-13 18:00",
+        to: "2027-03-15 11:00",
+        note: "Family weekend",
+      });
+    },
+  }),
+  "week-dst-fall": () => ({ now: NOW_FALL, search: { view: "week", week: "2027-11-07" } }),
+  "week-overlap": () => A({ view: "week" }, { setup: besideNadia(2) }),
+  "week-overlap-two": () => A({ view: "week" }, { setup: besideNadia(1) }),
+  "week-overlap-list": () =>
+    A({ view: "week" }, { setup: besideNadia(2), width: 660, after: { kind: "more" } }),
+  "week-overlap-short": () =>
+    A(
+      { view: "week" },
+      {
+        setup: (store) =>
+          addShowings(store, "2026-12-11", [
+            ["13:00", "maya-chen", VIRTUAL, "Ruth Calloway"],
+            ["13:00", "daniel-ortiz", VIRTUAL, "Ben Okonkwo"],
+            ["13:00", "priya-raman", VIRTUAL, "Tom Whitaker"],
+            ["15:00", "maya-chen", VIRTUAL, "Ada Park"],
+            ["15:00", "daniel-ortiz", VIRTUAL, "Lee Moss"],
+            ["15:00", "priya-raman", VIRTUAL, "Ines Duarte"],
+            ["15:20", "maya-chen", VIRTUAL, "Sam Porter"],
+            ["15:20", "daniel-ortiz", VIRTUAL, "Kofi Mensah"],
+            ["15:20", "priya-raman", VIRTUAL, "Lena Fischer"],
+          ]),
       },
-    }),
-  },
-  {
-    id: "week-dst-fall",
-    title: "Clocks go back",
-    description: "The week of Sun 7 Nov 2027 (a 25-hour Sunday) under All agents.",
-    build: () => ({ now: NOW_FALL, search: { view: "week", week: "2027-11-07" } }),
-  },
-  {
-    id: "week-overlap",
-    title: "Three showings at once",
-    description:
-      "Three agents' showings at the same time on Friday share lanes. In narrower columns the ones that don't fit become “+2”, and where only one lane fits, one button names all three. Each showing leaves out what its lane can't hold.",
-    build: () => A({ view: "week" }, { setup: besideNadia(2) }),
-  },
-  {
-    id: "week-overlap-two",
-    title: "Two showings at once",
-    description: "Two agents' showings at the same time on Friday, side by side from 96 px a day.",
-    build: () => A({ view: "week" }, { setup: besideNadia(1) }),
-  },
-  {
-    id: "week-overlap-list",
-    title: "Showings at once: the list open",
-    description:
-      "A narrow calendar, as beside the assistant: one button for the three showings, with its list open. Where the columns are too narrow for “3 showings”, it shows the number and a chevron.",
-    build: () =>
-      A({ view: "week" }, { setup: besideNadia(2), width: 660, after: { kind: "more" } }),
-  },
-  {
-    id: "week-overlap-short",
-    title: "Short showings at once",
-    description:
-      "20-minute showings at the same time on Friday: at 1:00 PM they grow into the free time after them, buttons included. At 3:00 PM the next three start as they end, so the first row has one line.",
-    build: () =>
-      A(
-        { view: "week" },
-        {
-          setup: (store) =>
-            addShowings(store, "2026-12-11", [
-              ["13:00", "maya-chen", VIRTUAL, "Ruth Calloway"],
-              ["13:00", "daniel-ortiz", VIRTUAL, "Ben Okonkwo"],
-              ["13:00", "priya-raman", VIRTUAL, "Tom Whitaker"],
-              ["15:00", "maya-chen", VIRTUAL, "Ada Park"],
-              ["15:00", "daniel-ortiz", VIRTUAL, "Lee Moss"],
-              ["15:00", "priya-raman", VIRTUAL, "Ines Duarte"],
-              ["15:20", "maya-chen", VIRTUAL, "Sam Porter"],
-              ["15:20", "daniel-ortiz", VIRTUAL, "Kofi Mensah"],
-              ["15:20", "priya-raman", VIRTUAL, "Lena Fischer"],
-            ]),
+    ),
+  "week-back-to-back": () =>
+    A(
+      { view: "week" },
+      {
+        setup: (store) =>
+          addShowings(store, "2026-12-11", [
+            ["13:00", "maya-chen", VIRTUAL, "Ruth Calloway"],
+            ["13:20", "daniel-ortiz", VIRTUAL, "Ben Okonkwo"],
+            ["13:40", "priya-raman", VIRTUAL, "Tom Whitaker"],
+          ]),
+      },
+    ),
+  "week-past": () => A({ view: "week", week: "2026-11-22" }),
+  "week-empty": () => A({ view: "week", week: "2027-01-10" }),
+  "week-loading": () => A({ view: "week" }, { api: { week: "pending" } }),
+  "week-error": () => A({ view: "week" }, { api: { week: "error" } }),
+  "week-arrival": () =>
+    A(
+      { view: "week" },
+      {
+        highlight: [ARRIVAL],
+        setup: (store) =>
+          addShowing(store, ARRIVAL, {
+            resource: "daniel-ortiz",
+            service: "in-person-showing",
+            date: "2026-12-10",
+            time: "15:00",
+            client: "Jordan Okafor",
+          }),
+      },
+    ),
+  "week-moved-elsewhere": () =>
+    A(
+      { view: "week" },
+      {
+        highlight: [NADIA],
+        setup: (store) => {
+          const booking = store.bookings.get(NADIA);
+          if (!booking) return;
+          const start = zonedTimeToEpochMs("2026-12-11", "13:00", NY);
+          const end = start + 30 * 60_000;
+          store.bookings.set(NADIA, {
+            ...booking,
+            start: new Date(start).toISOString(),
+            end: new Date(end).toISOString(),
+            label: formatTimeRangeLabel(start, end, NY, store.config.locale),
+            version: booking.version + 1,
+          });
         },
-      ),
-  },
-  {
-    id: "week-back-to-back",
-    title: "Back to back, no room to grow",
-    description:
-      "Three 20-minute showings one right after another on Friday. The first two have one line: the client and the agent's initials, and the time only where all three fit.",
-    build: () =>
-      A(
-        { view: "week" },
-        {
-          setup: (store) =>
-            addShowings(store, "2026-12-11", [
-              ["13:00", "maya-chen", VIRTUAL, "Ruth Calloway"],
-              ["13:20", "daniel-ortiz", VIRTUAL, "Ben Okonkwo"],
-              ["13:40", "priya-raman", VIRTUAL, "Tom Whitaker"],
-            ]),
-        },
-      ),
-  },
-  {
-    id: "week-past",
-    title: "A past week",
-    description: "Omar Haddad's showing two weeks ago; no current-time line.",
-    build: () => A({ view: "week", week: "2026-11-22" }),
-  },
-  {
-    id: "week-empty",
-    title: "A week with no showings",
-    description: "Past the booking horizon: the hours, nothing booked.",
-    build: () => A({ view: "week", week: "2027-01-10" }),
-  },
-  {
-    id: "week-loading",
-    title: "Loading",
-    description: "Until the week arrives, a skeleton with the grid's own height (no shift).",
-    build: () => A({ view: "week" }, { api: { week: "pending" } }),
-  },
-  {
-    id: "week-error",
-    title: "Couldn't load",
-    description: "The week didn't load: the reason and Try again.",
-    build: () => A({ view: "week" }, { api: { week: "error" } }),
-  },
-  {
-    id: "week-arrival",
-    title: "Booked elsewhere",
-    description:
-      "A showing booked elsewhere, tinted (frozen at the start of its 1.6 s fade); the toast follows on the live page.",
-    build: () =>
-      A(
-        { view: "week" },
-        {
-          highlight: [ARRIVAL],
-          setup: (store) =>
-            addShowing(store, ARRIVAL, {
-              resource: "daniel-ortiz",
-              service: "in-person-showing",
-              date: "2026-12-10",
-              time: "15:00",
-              client: "Jordan Okafor",
-            }),
-        },
-      ),
-  },
-  {
-    id: "week-moved-elsewhere",
-    title: "Moved elsewhere",
-    description: "Nadia Brooks's showing moved elsewhere to 1:00 PM, tinted at its new place.",
-    build: () =>
-      A(
-        { view: "week" },
-        {
-          highlight: [NADIA],
-          setup: (store) => {
-            const booking = store.bookings.get(NADIA);
-            if (!booking) return;
-            const start = zonedTimeToEpochMs("2026-12-11", "13:00", NY);
-            const end = start + 30 * 60_000;
-            store.bookings.set(NADIA, {
-              ...booking,
-              start: new Date(start).toISOString(),
-              end: new Date(end).toISOString(),
-              label: formatTimeRangeLabel(start, end, NY, store.config.locale),
-              version: booking.version + 1,
-            });
-          },
-        },
-      ),
-  },
-  {
-    id: "week-other-zone",
-    title: "Viewed from another zone",
-    description:
-      "The same week for a viewer in Pakistan: every time stays in office time (Eastern), as the zone line says.",
-    build: () => A({ view: "week" }, { viewerZone: "Asia/Karachi" }),
-  },
-
+      },
+    ),
+  "week-other-zone": () => A({ view: "week" }, { viewerZone: "Asia/Karachi" }),
   // ── The agenda ──
-  {
-    id: "agenda",
-    title: "Agenda",
-    description:
-      "This week as a list: each day, “Today”, closed days in one line, showings as 44 px rows.",
-    build: () => A({ view: "agenda" }),
-  },
-  {
-    id: "agenda-agent",
-    title: "Agenda: one agent",
-    description: "Priya Raman's week: the hours each day, the time off, the showings.",
-    build: () => A({ view: "agenda", week: "2026-12-13", agent: "priya-raman" }),
-  },
-  {
-    id: "agenda-holiday",
-    title: "Agenda: holiday week",
-    description: "Christmas Day closed; Maya Chen's Sunday extra hours as a line.",
-    build: () => A({ view: "agenda", week: "2026-12-20" }),
-  },
-  {
-    id: "agenda-empty",
-    title: "Agenda: no showings",
-    description: "Every open day says “No showings”; closed days stay one line.",
-    build: () => A({ view: "agenda", week: "2027-01-10" }),
-  },
-  {
-    id: "agenda-loading",
-    title: "Agenda: loading",
-    description: "Until the week arrives, a skeleton.",
-    build: () => A({ view: "agenda" }, { api: { week: "pending" } }),
-  },
-  {
-    id: "agenda-error",
-    title: "Agenda: couldn't load",
-    description: "The week didn't load: the reason and Try again.",
-    build: () => A({ view: "agenda" }, { api: { week: "error" } }),
-  },
-  {
-    id: "agenda-arrival",
-    title: "Agenda: booked elsewhere",
-    description: "A showing booked elsewhere, tinted in its row.",
-    build: () =>
-      A(
-        { view: "agenda" },
-        {
-          highlight: [ARRIVAL],
-          setup: (store) =>
-            addShowing(store, ARRIVAL, {
-              resource: "daniel-ortiz",
-              service: "in-person-showing",
-              date: "2026-12-10",
-              time: "15:00",
-              client: "Jordan Okafor",
-            }),
-        },
-      ),
-  },
-
+  agenda: () => A({ view: "agenda" }),
+  "agenda-agent": () => A({ view: "agenda", week: "2026-12-13", agent: "priya-raman" }),
+  "agenda-holiday": () => A({ view: "agenda", week: "2026-12-20" }),
+  "agenda-empty": () => A({ view: "agenda", week: "2027-01-10" }),
+  "agenda-loading": () => A({ view: "agenda" }, { api: { week: "pending" } }),
+  "agenda-error": () => A({ view: "agenda" }, { api: { week: "error" } }),
+  "agenda-arrival": () =>
+    A(
+      { view: "agenda" },
+      {
+        highlight: [ARRIVAL],
+        setup: (store) =>
+          addShowing(store, ARRIVAL, {
+            resource: "daniel-ortiz",
+            service: "in-person-showing",
+            date: "2026-12-10",
+            time: "15:00",
+            client: "Jordan Okafor",
+          }),
+      },
+    ),
   // ── The booking sheet ──
-  {
-    id: "booking",
-    title: "Booking sheet",
-    description:
-      "Nadia Brooks's showing: when (office time), agent, client and property links, how it was booked, Change time and Cancel showing.",
-    build: () => A({ view: "week", booking: NADIA }),
-  },
-  {
-    id: "booking-no-property",
-    title: "Booking sheet: no property",
-    description: "Marcus Hill's buyer consultation: no property section.",
-    build: () => A({ view: "week", week: "2026-12-13", booking: MARCUS }),
-  },
-  {
-    id: "booking-past",
-    title: "Booking sheet: passed",
-    description: "Omar Haddad's showing two weeks ago: read only, no actions.",
-    build: () => A({ view: "week", week: "2026-11-22", booking: OMAR }),
-  },
-  {
-    id: "booking-cancelled",
-    title: "Booking sheet: cancelled",
-    description:
-      "Grace Holloway's cancelled showing, opened by its link (it isn't drawn in the grid): read only.",
-    build: () => A({ view: "week", week: "2026-12-13", booking: GRACE }),
-  },
-  {
-    id: "booking-loading",
-    title: "Booking sheet: loading",
-    description: "A showing from another week, still loading: the title's place kept.",
-    build: () => A({ view: "week", booking: OMAR }, { api: { booking: "pending" } }),
-  },
-  {
-    id: "booking-not-found",
-    title: "Booking sheet: not found",
-    description: "A link to a showing that doesn't exist.",
-    build: () => A({ view: "week", booking: MISSING }),
-  },
-  {
-    id: "booking-your-time",
-    title: "Booking sheet: your own time",
-    description:
-      "For a viewer in Pakistan, a second line with their own time under the office time (D8).",
-    build: () => A({ view: "week", booking: NADIA }, { viewerZone: "Asia/Karachi" }),
-  },
-  {
-    id: "booking-cancel-confirm",
-    title: "Cancel: confirm in place",
-    description:
-      "A press on Cancel showing swaps it for “Cancel the showing for Nadia Brooks?” with Keep showing and Cancel showing.",
-    build: () => A({ view: "week", booking: NADIA }, { sheet: { cancelConfirm: true } }),
-  },
-  {
-    id: "booking-cancel-undo",
-    title: "Cancelled, with Undo",
-    description:
-      "The sheet closed, the showing left the grid, and the toast offers Undo for 10 s (the request goes once it has gone).",
-    build: () => A({ view: "week", booking: NADIA }, { after: { kind: "cancel" } }),
-  },
-  {
-    id: "booking-cancel-failed",
-    title: "Cancel failed",
-    description: "The cancel didn't go through: the showing is back, with Retry.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { api: { cancel: "error" }, after: { kind: "cancel", flush: true } },
-      ),
-  },
-  {
-    id: "booking-cancel-stale",
-    title: "Cancel: changed meanwhile",
-    description:
-      "The showing changed before the cancel went: it's back, with “Open showing” instead of Retry.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { api: { cancel: "stale" }, after: { kind: "cancel", flush: true } },
-      ),
-  },
-  {
-    id: "booking-reschedule-days",
-    title: "Change time: days",
-    description:
-      "The 7-day strip: days too soon, past the horizon or closed say why and can't be picked.",
-    build: () => A({ view: "week", booking: NADIA }, { sheet: { mode: "days" } }),
-  },
-  {
-    id: "booking-reschedule-times",
-    title: "Change time: times",
-    description: "Monday's free times for Maya Chen, as the chat's slot chips.",
-    build: () =>
-      A({ view: "week", booking: NADIA }, { sheet: { mode: "times", day: "2026-12-14" } }),
-  },
-  {
-    id: "booking-reschedule-confirm",
-    title: "Change time: confirm",
-    description: "“Move to <the server's label>?” with Back and Move showing (the action last).",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "confirm", day: "2026-12-14", slot: 2 } },
-      ),
-  },
-  {
-    id: "booking-reschedule-taken",
-    title: "Change time: taken",
-    description: "That time was just taken: the nearest free times instead.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "times", day: "2026-12-14", error: "taken" } },
-      ),
-  },
-  {
-    id: "booking-reschedule-taken-none",
-    title: "Change time: taken, none near",
-    description:
-      "That time was just taken and no alternatives came back: “Pick another time” over the day's other times.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "times", day: "2026-12-14", error: "taken-none" } },
-      ),
-  },
-  {
-    id: "booking-reschedule-stale",
-    title: "Change time: changed meanwhile",
-    description:
-      "The showing changed since the sheet opened: the notice with Reload takes the confirm step's place, nothing retried.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "confirm", day: "2026-12-14", slot: 2, error: "stale" } },
-      ),
-  },
-  {
-    id: "booking-reschedule-failed",
-    title: "Change time: couldn't move",
-    description:
-      "Any other failure keeps the confirm step, with the notice under its buttons; Move showing is the retry.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "confirm", day: "2026-12-14", slot: 2, error: "failed" } },
-      ),
-  },
-  {
-    id: "booking-reschedule-expired",
-    title: "Change time: times out of date",
-    description:
-      "The offer had expired (inside the lead time, or left open too long): the day's times reloaded, with a sentence.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "times", day: "2026-12-14", error: "expired" } },
-      ),
-  },
-  {
-    id: "booking-rescheduled",
-    title: "Moved",
-    description:
-      "After Move showing: the toast with the new time; the sheet shows it, focus on the title.",
-    build: () =>
-      A(
-        { view: "week", booking: NADIA },
-        { sheet: { mode: "confirm", day: "2026-12-14", slot: 2 }, after: { kind: "move" } },
-      ),
-  },
+  booking: () => A({ view: "week", booking: NADIA }),
+  "booking-no-property": () => A({ view: "week", week: "2026-12-13", booking: MARCUS }),
+  "booking-past": () => A({ view: "week", week: "2026-11-22", booking: OMAR }),
+  "booking-cancelled": () => A({ view: "week", week: "2026-12-13", booking: GRACE }),
+  "booking-loading": () => A({ view: "week", booking: OMAR }, { api: { booking: "pending" } }),
+  "booking-not-found": () => A({ view: "week", booking: MISSING }),
+  "booking-your-time": () => A({ view: "week", booking: NADIA }, { viewerZone: "Asia/Karachi" }),
+  "booking-cancel-confirm": () =>
+    A({ view: "week", booking: NADIA }, { sheet: { cancelConfirm: true } }),
+  "booking-cancel-undo": () => A({ view: "week", booking: NADIA }, { after: { kind: "cancel" } }),
+  "booking-cancel-failed": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { api: { cancel: "error" }, after: { kind: "cancel", flush: true } },
+    ),
+  "booking-cancel-stale": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { api: { cancel: "stale" }, after: { kind: "cancel", flush: true } },
+    ),
+  "booking-reschedule-days": () => A({ view: "week", booking: NADIA }, { sheet: { mode: "days" } }),
+  "booking-reschedule-times": () =>
+    A({ view: "week", booking: NADIA }, { sheet: { mode: "times", day: "2026-12-14" } }),
+  "booking-reschedule-confirm": () =>
+    A({ view: "week", booking: NADIA }, { sheet: { mode: "confirm", day: "2026-12-14", slot: 2 } }),
+  "booking-reschedule-taken": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { sheet: { mode: "times", day: "2026-12-14", error: "taken" } },
+    ),
+  "booking-reschedule-taken-none": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { sheet: { mode: "times", day: "2026-12-14", error: "taken-none" } },
+    ),
+  "booking-reschedule-stale": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { sheet: { mode: "confirm", day: "2026-12-14", slot: 2, error: "stale" } },
+    ),
+  "booking-reschedule-failed": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { sheet: { mode: "confirm", day: "2026-12-14", slot: 2, error: "failed" } },
+    ),
+  "booking-reschedule-expired": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { sheet: { mode: "times", day: "2026-12-14", error: "expired" } },
+    ),
+  "booking-rescheduled": () =>
+    A(
+      { view: "week", booking: NADIA },
+      { sheet: { mode: "confirm", day: "2026-12-14", slot: 2 }, after: { kind: "move" } },
+    ),
   // ── Time off and extra hours on the page (1.11b) ──
-  {
-    id: "week-changes",
-    title: "One button per day",
-    description:
-      "All agents: Tuesday has Priya Raman's time off (one button with their monogram), Wednesday two agents' changes (one button for both).",
-    build: () => A({ view: "week", week: "2026-12-13" }, { setup: twoOnWednesday }),
-  },
-  {
-    id: "week-changes-list",
-    title: "A day's changes",
-    description: "“2 changes” opens the list: whose, when and the note; each opens its sheet.",
-    build: () =>
-      A({ view: "week", week: "2026-12-13" }, { setup: twoOnWednesday, openDay: "2026-12-16" }),
-  },
-  {
-    id: "week-agent-changes",
-    title: "One agent: the day's button",
-    description:
-      "Priya Raman chosen: the header's button says what it is, and the hatched band in the grid shows when.",
-    build: () => A({ view: "week", week: "2026-12-13", agent: "priya-raman" }),
-  },
-  {
-    id: "week-holiday-extra",
-    title: "Extra hours on a holiday",
-    description:
-      "Christmas Day is closed for everyone, and Maya Chen opens 12:00 – 3:00 PM (D3): the note and the button share the header, and only that time is open.",
-    build: () =>
-      A({ view: "week", week: "2026-12-20", agent: "maya-chen" }, { setup: onChristmas }),
-  },
-  {
-    id: "week-headers-full",
-    title: "The fullest header",
-    description:
-      "All agents on Christmas Day, with two agents' extra hours: the holiday's note and “2 changes”. Nothing is cut off, and quiet days have the same height.",
-    build: () =>
-      A(
-        { view: "week", week: "2026-12-20" },
-        {
-          setup: (store) => {
-            onChristmas(store);
-            addException(store, EXTRA_2, {
-              resource: "daniel-ortiz",
-              kind: "extra",
-              from: "2026-12-25 10:00",
-              to: "2026-12-25 12:00",
-              note: "Holiday cover",
+  "week-changes": () => A({ view: "week", week: "2026-12-13" }, { setup: twoOnWednesday }),
+  "week-changes-list": () =>
+    A({ view: "week", week: "2026-12-13" }, { setup: twoOnWednesday, openDay: "2026-12-16" }),
+  "week-agent-changes": () => A({ view: "week", week: "2026-12-13", agent: "priya-raman" }),
+  "week-holiday-extra": () =>
+    A({ view: "week", week: "2026-12-20", agent: "maya-chen" }, { setup: onChristmas }),
+  "week-headers-full": () =>
+    A(
+      { view: "week", week: "2026-12-20" },
+      {
+        setup: (store) => {
+          onChristmas(store);
+          addException(store, EXTRA_2, {
+            resource: "daniel-ortiz",
+            kind: "extra",
+            from: "2026-12-25 10:00",
+            to: "2026-12-25 12:00",
+            note: "Holiday cover",
+          });
+        },
+      },
+    ),
+  "edit-hours-agents": () => A({ view: "week" }, { openAgents: true }),
+  "agenda-changes": () => A({ view: "agenda", week: "2026-12-13" }, { setup: twoOnWednesday }),
+  "agent-line-held": () =>
+    A(
+      { view: "week", week: "2026-12-13", agent: "priya-raman" },
+      {
+        after: {
+          kind: "elsewhere",
+          change: (store) => {
+            const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
+            if (!priya) return;
+            store.resources.set(priya.id, {
+              ...priya,
+              origin: "own",
+              weeklyHours: {
+                ...priya.weeklyHours,
+                mon: [["09:00", "12:00"]],
+                tue: [
+                  ["07:00", "13:00"],
+                  ["14:00", "18:00"],
+                ],
+              },
             });
           },
         },
-      ),
-  },
-  {
-    id: "edit-hours-agents",
-    title: "Edit hours: whose?",
-    description: "Under All agents, Edit hours lists the agents first.",
-    build: () => A({ view: "week" }, { openAgents: true }),
-  },
-  {
-    id: "agenda-changes",
-    title: "Agenda: time off and extra hours",
-    description:
-      "Each change is a row of its own with its full line and its band's pattern, above the day's showings.",
-    build: () => A({ view: "agenda", week: "2026-12-13" }, { setup: twoOnWednesday }),
-  },
-  {
-    id: "agent-line-held",
-    title: "Changed elsewhere: the hours line waits",
-    description:
-      "Someone else just opened Priya Raman's Tuesday at 7:00 AM and gave them Monday mornings. The grid's shading already shows it; their hours line and the grid's first hour wait for your next click, so nothing on the page jumps.",
-    build: () =>
-      A(
-        { view: "week", week: "2026-12-13", agent: "priya-raman" },
-        {
-          after: {
-            kind: "elsewhere",
-            change: (store) => {
-              const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
-              if (!priya) return;
-              store.resources.set(priya.id, {
-                ...priya,
-                origin: "own",
-                weeklyHours: {
-                  ...priya.weeklyHours,
-                  mon: [["09:00", "12:00"]],
-                  tue: [
-                    ["07:00", "13:00"],
-                    ["14:00", "18:00"],
-                  ],
-                },
-              });
-            },
-          },
-        },
-      ),
-  },
+      },
+    ),
   // ── The hours editor (1.11b) ──
-  {
-    id: "hours",
-    title: "Hours: from the demo",
-    description:
-      "Priya Raman's week from Sunday, with the lunch breaks; the notice says saving makes your own copy.",
-    build: () => H(),
-  },
-  {
-    id: "hours-closed-day",
-    title: "Hours: a day switched off",
-    description: "Tuesday switched off: Closed, its times kept for when it's switched back on.",
-    build: () => H({ draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
-  },
-  {
-    id: "hours-four-ranges",
-    title: "Hours: four time ranges",
-    description: "The most a day can hold: Add a time range says so and does nothing.",
-    build: () =>
-      H({
-        draft: (d) => ({
-          ...d,
-          tue: {
-            open: true,
-            ranges: (
-              [
-                ["08:00", "10:00"],
-                ["10:30", "12:00"],
-                ["13:00", "15:00"],
-                ["16:00", "18:00"],
-              ] as const
-            ).map(([from, to]) => ({ ...emptyRange(), from, to })),
-          },
-        }),
+  hours: () => H(),
+  "hours-closed-day": () => H({ draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
+  "hours-four-ranges": () =>
+    H({
+      draft: (d) => ({
+        ...d,
+        tue: {
+          open: true,
+          ranges: (
+            [
+              ["08:00", "10:00"],
+              ["10:30", "12:00"],
+              ["13:00", "15:00"],
+              ["16:00", "18:00"],
+            ] as const
+          ).map(([from, to]) => ({ ...emptyRange(), from, to })),
+        },
       }),
-  },
-  {
-    id: "hours-time",
-    title: "Hours: choosing a time",
-    description: "Typing “2” leaves 2:00 to 2:45 PM, then AM; the first match is highlighted.",
-    build: () => ({
-      ...H(),
-      after: { kind: "type" as const, into: "field-hours-tue-0-from", text: "2" },
     }),
-  },
-  {
-    id: "hours-off-step",
-    title: "Hours: a stored time between the steps",
-    description:
-      "Saturday was stored as 10:10 AM – 2:05 PM. Both are choices of their own, nothing counts as changed, and a save keeps them.",
-    build: () => ({
-      ...H(),
-      after: { kind: "type" as const, into: "field-hours-sat-0-from", text: "10" },
-      setup: (store: MockStore) => {
-        const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
-        if (!priya) return;
-        store.resources.set(priya.id, {
-          ...priya,
-          weeklyHours: { ...priya.weeklyHours, sat: [["10:10", "14:05"]] },
-        });
-      },
-    }),
-  },
-  {
-    id: "hours-copy",
-    title: "Hours: copy to other days",
-    description: "Tuesday's times to Wednesday and Thursday, then Copy.",
-    // Wednesday and Thursday: the list leaves out Tuesday itself.
-    build: () => ({ ...H(), after: { kind: "copy" as const, day: "tue" as const, tick: [2, 3] } }),
-  },
-  {
-    id: "hours-invalid",
-    title: "Hours: things to fix",
-    description:
-      "After Save: an error summary that links to each time, and the messages in people's words.",
-    build: () =>
-      H({
-        check: true,
-        draft: (d) => ({
-          ...d,
-          tue: {
-            open: true,
-            ranges: [{ ...emptyRange(), from: "09:00", to: "09:00" }],
-          },
-          wed: {
-            open: true,
-            ranges: [
-              { ...emptyRange(), from: "09:00", to: "13:00" },
-              { ...emptyRange(), from: "12:00", to: "17:00" },
-            ],
-          },
-        }),
+  "hours-time": () => ({
+    ...H(),
+    after: { kind: "type" as const, into: "field-hours-tue-0-from", text: "2" },
+  }),
+  "hours-off-step": () => ({
+    ...H(),
+    after: { kind: "type" as const, into: "field-hours-sat-0-from", text: "10" },
+    setup: (store: MockStore) => {
+      const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
+      if (!priya) return;
+      store.resources.set(priya.id, {
+        ...priya,
+        weeklyHours: { ...priya.weeklyHours, sat: [["10:10", "14:05"]] },
+      });
+    },
+  }),
+  "hours-copy": () => ({
+    ...H(),
+    after: { kind: "copy" as const, day: "tue" as const, tick: [2, 3] },
+  }),
+  "hours-invalid": () =>
+    H({
+      check: true,
+      draft: (d) => ({
+        ...d,
+        tue: {
+          open: true,
+          ranges: [{ ...emptyRange(), from: "09:00", to: "09:00" }],
+        },
+        wed: {
+          open: true,
+          ranges: [
+            { ...emptyRange(), from: "09:00", to: "13:00" },
+            { ...emptyRange(), from: "12:00", to: "17:00" },
+          ],
+        },
       }),
-  },
-  {
-    id: "hours-unsaved",
-    title: "Hours: unsaved changes",
-    description: "Every way out asks first; Keep editing has the focus.",
-    build: () => H({ prompt: true, draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
-  },
-  {
-    id: "hours-changed",
-    title: "Hours: changed elsewhere",
-    description:
-      "The hours really are different from the ones this form opened with: the message line says so, with Reload. The form stays as it was.",
-    build: () => H({ openedWith: (hours) => ({ ...hours, sat: [["09:00", "12:00"]] }) }),
-  },
-  {
-    id: "hours-failed",
-    title: "Hours: not saved",
-    description: "A failed save, in the line kept for messages; nothing else moved.",
-    build: () => H({ failure: true, draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
-  },
-  {
-    id: "hours-saved",
-    title: "Hours: saved as your copy",
-    description:
-      "The same sheet after Save as my copy: the notice, the chip and the button changed in place.",
-    build: () => ({
-      ...H({ saved: true }),
-      setup: (store: MockStore) => {
-        const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
-        if (priya) store.resources.set(priya.id, { ...priya, origin: "own" });
-      },
     }),
-  },
+  "hours-unsaved": () =>
+    H({ prompt: true, draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
+  "hours-changed": () => H({ openedWith: (hours) => ({ ...hours, sat: [["09:00", "12:00"]] }) }),
+  "hours-failed": () =>
+    H({ failure: true, draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
+  "hours-saved": () => ({
+    ...H({ saved: true }),
+    setup: (store: MockStore) => {
+      const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
+      if (priya) store.resources.set(priya.id, { ...priya, origin: "own" });
+    },
+  }),
   // ── A new exception (1.11b) ──
-  {
-    id: "exception-new",
-    title: "Add time off",
-    description:
-      "From Priya Raman's week: the agent is chosen already, and the dates start on the shown week's first day.",
-    build: () => X({}, { agent: "priya-raman" }),
-  },
-  {
-    id: "exception-new-anyone",
-    title: "Add time off: whose?",
-    description:
-      "Under All agents nobody is chosen: a time off on the wrong calendar costs bookings. This week, so the dates start today.",
-    build: () => X({}, { week: "2026-12-06" }),
-  },
-  {
-    id: "exception-all-day",
-    title: "Add time off: whole days",
-    description: "All day, over three days: no times to choose.",
-    build: () =>
-      X(
-        {
-          draft: {
-            allDay: true,
-            start: partsOf("2026-12-21"),
-            end: partsOf("2026-12-23"),
-            note: "Out of office",
-          },
-        },
-        { agent: "daniel-ortiz" },
-      ),
-  },
-  {
-    id: "exception-extra",
-    title: "Add extra hours",
-    description: "Extra hours are always timed, and open the agent on a closed day or a holiday.",
-    build: () => ({
-      ...X(
-        {
-          draft: {
-            start: partsOf("2026-12-20"),
-            end: partsOf("2026-12-20"),
-            startTime: "12:00",
-            endTime: "15:00",
-            note: "Open house",
-          },
-        },
-        { agent: "maya-chen" },
-      ),
-      newKind: "extra" as const,
-    }),
-  },
-  {
-    id: "exception-invalid",
-    title: "Add time off: things to fix",
-    description: "After Save: no agent, a day that has passed, and an end before the start.",
-    build: () =>
-      X({
-        check: true,
+  "exception-new": () => X({}, { agent: "priya-raman" }),
+  "exception-new-anyone": () => X({}, { week: "2026-12-06" }),
+  "exception-all-day": () =>
+    X(
+      {
         draft: {
-          start: partsOf("2026-12-08"),
-          startTime: "14:00",
-          end: { day: "31", month: "2", year: "2027" },
-          endTime: "09:00",
-          note: "",
-        },
-      }),
-  },
-  {
-    id: "exception-warning",
-    title: "Add time off: showings booked",
-    description:
-      "Maya Chen has two showings in it: the warning lists them as text at the form's end, and the line beside Save sums it up. Saving isn't blocked.",
-    build: () =>
-      X(
-        {
-          draft: {
-            start: partsOf("2026-12-13"),
-            startTime: "09:00",
-            end: partsOf("2026-12-16"),
-            endTime: "18:00",
-          },
-        },
-        { agent: "maya-chen" },
-      ),
-  },
-  {
-    id: "exception-failed",
-    title: "Add time off: not saved",
-    description: "A failed save, in the line kept for messages.",
-    build: () =>
-      X(
-        { failure: true, draft: { startTime: "09:00", endTime: "10:00" } },
-        { agent: "priya-raman" },
-      ),
-  },
-  // ── A saved exception (1.11b) ──
-  {
-    id: "exception",
-    title: "Time off",
-    description:
-      "Read only: whose, when and the note, with Delete. To change it, delete it and add a new one.",
-    build: () => V(PRIYA_OFF),
-  },
-  {
-    id: "exception-booked",
-    title: "Time off over booked showings",
-    description: "Once it's saved, the showings in it are links that open their sheets.",
-    build: () => ({
-      ...V(EXTRA_1),
-      setup: (store: MockStore) =>
-        addException(store, EXTRA_1, {
-          resource: "maya-chen",
-          kind: "blackout",
-          from: "2026-12-13 09:00",
-          to: "2026-12-16 18:00",
-          note: "Conference",
-        }),
-    }),
-  },
-  {
-    id: "exception-ended",
-    title: "Time off that has ended",
-    description: "It can't be deleted any more.",
-    build: () => ({
-      ...V(EXTRA_1, "2026-12-06"),
-      setup: (store: MockStore) =>
-        addException(store, EXTRA_1, {
-          resource: "daniel-ortiz",
-          kind: "blackout",
-          from: "2026-12-07 13:00",
-          to: "2026-12-07 15:00",
-          note: "Dentist",
-        }),
-    }),
-  },
-  {
-    id: "exception-delete",
-    title: "Time off: delete?",
-    description: "The in-place confirm of hold-to-confirm: Keep has the focus.",
-    build: () => V(PRIYA_OFF, "2026-12-13", { confirmDelete: true }),
-  },
-  {
-    id: "exception-deleted",
-    title: "Time off deleted, with Undo",
-    description: "The sheet closed, its button and band left, and Undo waits for 10 seconds.",
-    build: () => ({ ...V(PRIYA_OFF), after: { kind: "delete" as const } }),
-  },
-  {
-    id: "exception-delete-failed",
-    title: "Time off: delete failed",
-    description: "It's back on the calendar, with Retry in the toast.",
-    build: () => ({
-      ...V(PRIYA_OFF),
-      api: { deleteException: "error" as const },
-      after: { kind: "delete" as const, flush: true },
-    }),
-  },
-  {
-    id: "exception-gone",
-    title: "Extra hours deleted elsewhere",
-    description: "The open sheet says so in place of its details.",
-    build: () => ({
-      ...V(MAYA_EXTRA, "2026-12-20"),
-      after: {
-        kind: "elsewhere" as const,
-        change: (store: MockStore) => {
-          store.exceptions.delete(MAYA_EXTRA);
+          allDay: true,
+          start: partsOf("2026-12-21"),
+          end: partsOf("2026-12-23"),
+          note: "Out of office",
         },
       },
+      { agent: "daniel-ortiz" },
+    ),
+  "exception-extra": () => ({
+    ...X(
+      {
+        draft: {
+          start: partsOf("2026-12-20"),
+          end: partsOf("2026-12-20"),
+          startTime: "12:00",
+          endTime: "15:00",
+          note: "Open house",
+        },
+      },
+      { agent: "maya-chen" },
+    ),
+    newKind: "extra" as const,
+  }),
+  "exception-invalid": () =>
+    X({
+      check: true,
+      draft: {
+        start: partsOf("2026-12-08"),
+        startTime: "14:00",
+        end: { day: "31", month: "2", year: "2027" },
+        endTime: "09:00",
+        note: "",
+      },
     }),
-  },
-  {
-    id: "exception-not-found",
-    title: "Time off not found",
-    description: "A link to something deleted, or to another week's.",
-    build: () => V(MISSING),
-  },
-];
+  "exception-warning": () =>
+    X(
+      {
+        draft: {
+          start: partsOf("2026-12-13"),
+          startTime: "09:00",
+          end: partsOf("2026-12-16"),
+          endTime: "18:00",
+        },
+      },
+      { agent: "maya-chen" },
+    ),
+  "exception-failed": () =>
+    X({ failure: true, draft: { startTime: "09:00", endTime: "10:00" } }, { agent: "priya-raman" }),
+  // ── A saved exception (1.11b) ──
+  exception: () => V(PRIYA_OFF),
+  "exception-booked": () => ({
+    ...V(EXTRA_1),
+    setup: (store: MockStore) =>
+      addException(store, EXTRA_1, {
+        resource: "maya-chen",
+        kind: "blackout",
+        from: "2026-12-13 09:00",
+        to: "2026-12-16 18:00",
+        note: "Conference",
+      }),
+  }),
+  "exception-ended": () => ({
+    ...V(EXTRA_1, "2026-12-06"),
+    setup: (store: MockStore) =>
+      addException(store, EXTRA_1, {
+        resource: "daniel-ortiz",
+        kind: "blackout",
+        from: "2026-12-07 13:00",
+        to: "2026-12-07 15:00",
+        note: "Dentist",
+      }),
+  }),
+  "exception-delete": () => V(PRIYA_OFF, "2026-12-13", { confirmDelete: true }),
+  "exception-deleted": () => ({ ...V(PRIYA_OFF), after: { kind: "delete" as const } }),
+  "exception-delete-failed": () => ({
+    ...V(PRIYA_OFF),
+    api: { deleteException: "error" as const },
+    after: { kind: "delete" as const, flush: true },
+  }),
+  "exception-gone": () => ({
+    ...V(MAYA_EXTRA, "2026-12-20"),
+    after: {
+      kind: "elsewhere" as const,
+      change: (store: MockStore) => {
+        store.exceptions.delete(MAYA_EXTRA);
+      },
+    },
+  }),
+  "exception-not-found": () => V(MISSING),
+};
+
+export const CALENDAR_STATES: readonly CalendarState[] = withBuilders<
+  (typeof CALENDAR)[number],
+  CalendarState["build"]
+>(CALENDAR, BUILDERS);
 
 export function calendarState(stateId: string): CalendarState | undefined {
   return CALENDAR_STATES.find((s) => s.id === stateId);

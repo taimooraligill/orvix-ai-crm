@@ -2,6 +2,7 @@ import type { CatalogItem } from "@orvix-ai-crm/contracts";
 import {
   Button,
   Checkbox,
+  DemoNotice,
   Field,
   FieldDescription,
   FieldError,
@@ -38,6 +39,7 @@ import { useKeyboardBox } from "../chat/viewport";
 import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
+import { demoNotice } from "../shell/site";
 import { type UnsavedPrompt, useEditorGuard } from "../shell/unsaved";
 import { useCatalogEnv } from "./api";
 import { blankDraft, changedFields, draftOf, fieldOfPath, sameDraft } from "./draft";
@@ -384,6 +386,7 @@ export default function ListingEditor(props: ListingEditorProps) {
               {issues.length > 0 ? <Summary ref={summary} issues={issues} /> : null}
               <Photos item={item} />
               <Form
+                notice={demoNotice(brand, "record")}
                 spec={spec}
                 draft={draft}
                 item={item}
@@ -633,7 +636,10 @@ function Form({
   issueOf,
   set,
   setAttribute,
+  notice,
 }: {
+  /** A demo's notice about personal data, read with the first text field (ADR-0023). */
+  notice: string | null;
   spec: CatalogSpec;
   draft: ItemDraft;
   item: CatalogItem | undefined;
@@ -667,6 +673,7 @@ function Form({
         value={draft[field]}
         onChange={(event) => set({ [field]: event.currentTarget.value })}
         autoComplete="off"
+        aria-describedby={notice && field === "title" ? "property-notice" : undefined}
       />
       {help ? <FieldDescription>{help}</FieldDescription> : null}
       {issueOf(field) ? <FieldError match>{issueOf(field)}</FieldError> : null}
@@ -674,6 +681,7 @@ function Form({
   );
   return (
     <div className="grid gap-4">
+      {notice ? <DemoNotice id="property-notice">{notice}</DemoNotice> : null}
       {text("title", "Title", ITEM_LIMITS.title)}
       {text("subtitle", "Subtitle (optional)", ITEM_LIMITS.subtitle)}
       <Field invalid={issueOf("category") !== undefined}>

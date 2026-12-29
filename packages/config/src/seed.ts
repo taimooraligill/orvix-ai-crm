@@ -282,14 +282,24 @@ export function materializeSeed(
         errors.push(`${at}.budget.minWholeUnits: must not exceed maxWholeUnits`);
       }
     }
-    if (lead.email !== null && !FICTIONAL_EMAIL.test(lead.email)) {
-      errors.push(`${at}.email: demo emails must use example.com, example.net or example.org`);
-    }
-    if (lead.phone !== null && !isFictionalPhone(lead.phone)) {
-      errors.push(`${at}.phone: demo phones must use a 555-0100 to 555-0199 number`);
-    }
+    fictionalContact(errors, at, lead);
     if (lead.updatedHoursAgo > lead.createdHoursAgo) {
       errors.push(`${at}.updatedHoursAgo: must not be earlier than createdHoursAgo`);
+    }
+  }
+
+  // The details a demo's booking form opens with (1.13): the same rules as a seed client's, and an
+  // address of their own, because bookings match clients by email.
+  const sample = config.sampleContact;
+  if (sample !== undefined) {
+    fictionalContact(errors, "sampleContact", sample);
+    const same = leadsFile.leads.find(
+      (lead) => lead.email?.toLowerCase() === sample.email.toLowerCase(),
+    );
+    if (same) {
+      errors.push(
+        `sampleContact.email: the seed client "${same.key}" has this address, so a visitor's booking would become theirs`,
+      );
     }
   }
 
@@ -567,7 +577,21 @@ function fullQualification(
   );
 }
 
-/** NANP numbers reserved for fiction: 555-0100 to 555-0199 (any area code). */
+/** Contacts in a demo reach nobody: reserved email domains and phone numbers only. */
+function fictionalContact(
+  errors: string[],
+  at: string,
+  { email, phone }: { email: string | null; phone: string | null },
+): void {
+  if (email !== null && !FICTIONAL_EMAIL.test(email)) {
+    errors.push(`${at}.email: demo emails must use example.com, example.net or example.org`);
+  }
+  if (phone !== null && !isFictionalPhone(phone)) {
+    errors.push(`${at}.phone: demo phones must use a 555-0100 to 555-0199 number`);
+  }
+}
+
+/** NANP numbers reserved for fiction: 555-0100 to 555-0199 (any area code). US only until 4.5. */
 function isFictionalPhone(phone: string): boolean {
   let digits = phone.replace(/\D/g, "");
   if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1);

@@ -28,6 +28,13 @@ import { RealtimeClient } from "../realtime/client";
 import type { OrvixBrand } from "./brand-types";
 import { agencyBrand, brandByKey } from "./brands";
 import { WorkspaceUnavailable } from "./errors";
+import {
+  ASSISTANT_WIDTH,
+  WORKSPACE_MAIN,
+  WORKSPACE_RAIL,
+  WORKSPACE_ROW,
+  WORKSPACE_STICKY,
+} from "./frame";
 import { MEDIA, useInstantFirstPaint, useMediaQuery, useRailCollapsed } from "./hooks";
 import { MobileDock, MobileTopBar } from "./mobile";
 import {
@@ -315,7 +322,6 @@ function WorkspaceFrame({
   // Preview builds only: another scope or right-to-left for the brand-switching gate.
   const scope = (__ORVIX_PREVIEW__ && search.preset) || brand.key;
   const dir = (__ORVIX_PREVIEW__ && search.dir) || brand.dir;
-  const sticky = "sticky top-3 h-[calc(100dvh-1.5rem)] self-start";
 
   return (
     <WorkspaceContext.Provider value={workspace}>
@@ -330,20 +336,20 @@ function WorkspaceFrame({
           <ToastProvider>
             <Realtime brand={brand} openClient={openClient} openBooking={openBooking}>
               <SkipLink />
-              <div className="flex min-h-dvh p-3">
-                {hasRail ? <WorkspaceRail className={`${sticky} me-3`} /> : null}
+              <div className={WORKSPACE_ROW}>
+                {hasRail ? <WorkspaceRail className={WORKSPACE_RAIL} /> : null}
                 {desktop ? (
                   <SidePanel
                     id={PANEL_IDS.ai}
                     side="start"
-                    width={384}
+                    width={ASSISTANT_WIDTH}
                     open={panels.ai}
                     onOpenChange={(open) => setPanel("ai", open)}
                     title="Assistant"
                     description={`${brand.name} · Demo`}
                     icon={<AssistantOrb />}
                     closeLabel="Close the assistant"
-                    className={sticky}
+                    className={WORKSPACE_STICKY}
                     footer={<AssistantFooter />}
                     headerActions={assistantUsed ? <AssistantHeaderActions /> : null}
                     bodyClassName="gap-0 overflow-hidden p-0"
@@ -355,7 +361,7 @@ function WorkspaceFrame({
                   id="main"
                   tabIndex={-1}
                   data-view=""
-                  className="min-w-0 flex-1 px-1 pt-1 pb-28 outline-none md:px-3 md:pb-8 lg:px-5"
+                  className={`${WORKSPACE_MAIN} outline-none`}
                 >
                   {hasRail ? null : <MobileTopBar />}
                   <RouteFade>
@@ -372,7 +378,7 @@ function WorkspaceFrame({
                     title="Appearance"
                     description="Saved on this device"
                     closeLabel="Close appearance"
-                    className={sticky}
+                    className={WORKSPACE_STICKY}
                   >
                     <AppearanceBody />
                   </SidePanel>

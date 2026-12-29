@@ -375,7 +375,7 @@ The real-estate demo vertical ships in **Brass & Pine**, so the white-label laye
 
 ### The notice about personal data (1.13; ADR-0023)
 - **Only on a demo** (`site`, `docs/white-label.md`), wherever free text is stored or sent to an AI provider: both chats, the booking form, the property and document editors, uploads, and the note on time off. Not at searches, dates, hours or filters.
-- **Look:** one caption-size line in the normal text colour, not the grey of the hints around it, because it's the only one people must read. No icon, no box, no close button.
+- **Look:** small text in the normal text colour, not the grey of the hints around it, because it's the only one people must read. Caption size and centred above a message box, `text-small` in forms. No icon, no box, no close button.
 - **Place:** before the field. In a chat it stands directly above the message box, one line at 390 px; in a form, before the first text field.
 - **Screen readers** hear it once per form, as the description of the first text field (in uploads, of "Choose a file").
 - **Toasts** clear it, as they clear the message box.
@@ -485,7 +485,7 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 - **Charts state their units and days.** Numbers, dates and units follow the brand's locale, and days are the business's.
 - **Time follows the reading direction,** as in the calendar.
 - **Plain words first.** p50, p95, tokens and model names stand in the last section.
-- **Nothing jumps:** each request loads, fails and retries at a fixed height, and the assistant panel changes no line count.
+- **Nothing jumps:** each request loads, fails and retries at a fixed height. Opening the assistant moves nothing: a line that may wrap beside it keeps its room.
 
 ## 15. Visual preview gate (Phase 1)
 
@@ -507,8 +507,8 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 **One registry (1.13, ADR-0023):** plain lists in `apps/platform/src/client/preview/gallery/` drive the `/__preview` gallery and the Playwright matrix.
 - An entry has an ID, a plain title, a description, an address, its sizes (390 and 1440 unless it says otherwise), and `picture: false` if it gets none.
 - **A new state** goes into the list and into its area's `states.ts`; typecheck and a test fail when one is missing. Titles are plain words, without step numbers.
-- **For a picture:** open the entry's address with `?bar=off` (no preview header), then wait for `data-preview-ready` on `<html>`. The value is the ID of the state that was drawn.
+- **For a picture:** fix the browser's clock at `PREVIEW_TIME`, open each of `pictureAddresses(entry)` (state pages with `?bar=off`, so without the preview header), then wait for `data-preview-ready` on `<html>` to be the entry's `key`. State pages report what they drew. A live page has only its address, so it's ready only when it shows the heading its entry names.
 - **Layout:** a workspace state stands in the live page's column, with empty room where the side bar and the phone's top bar are.
-- An unknown address is a red error page, never the index, and never ready.
+- An unknown address is a red error page, never the index, and never ready; so is a misspelt switch (`?bar=of`). A state whose own clicks fail isn't ready either.
 
 **Forced states (owner, 1.5b):** `data-force-state="hover"` or `"focus"` on a control renders its hover or keyboard-focus style statically (the `hover` and `focus-visible` variants and the base ring honour it), so galleries and baselines need no pointer or focus tricks.

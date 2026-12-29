@@ -78,6 +78,8 @@ export interface ChatPanelProps extends ChatLogProps {
   composerLabel: string;
   placeholder: string;
   draft?: string;
+  /** A demo's notice about personal details, above the composer (ADR-0023). */
+  demoNotice?: string | null;
   /** Hidden in production until 3.6 (ADR-0018 D4). */
   composer?: boolean;
   composerHandle?: Ref<ComposerHandle>;
@@ -105,6 +107,7 @@ export function ChatPanel(props: ChatPanelProps) {
     composerLabel,
     placeholder,
     draft,
+    demoNotice,
     composer = true,
     composerHandle,
     status,
@@ -135,7 +138,9 @@ export function ChatPanel(props: ChatPanelProps) {
       className={className}
       bottom={
         composer ? (
-          <div className="grid gap-2 px-3 pt-2 pb-3">
+          // Workspace toasts sit above all of it (`shell/toast-area.ts`): people must read the
+          // notices, so a toast never covers them.
+          <div data-slot="chat-foot" className="grid gap-2 px-3 pt-2 pb-3">
             <ChatNotice
               notice={notice}
               onRetry={props.onRetry}
@@ -151,6 +156,7 @@ export function ChatPanel(props: ChatPanelProps) {
               onStop={onStop}
               onDraftChange={onDraftChange}
               handle={composerHandle}
+              demoNotice={demoNotice}
             />
             {footer}
           </div>

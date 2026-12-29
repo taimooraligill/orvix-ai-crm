@@ -16,6 +16,7 @@ import Palette from "lucide-react/icons/palette";
 import Search from "lucide-react/icons/search";
 import Sparkles from "lucide-react/icons/sparkles";
 import { type ReactNode, useRef, useState } from "react";
+import { PHONE_TOP_BAR } from "./frame";
 import { NAV, type NavEntry } from "./nav";
 import { AgencyChip, BrandTile } from "./rail";
 import { sandboxStatus } from "./session";
@@ -29,7 +30,7 @@ import { useWorkspace } from "./workspace";
 export function MobileTopBar() {
   const { brand, openCommand, setPanel } = useWorkspace();
   return (
-    <div className="mb-5 flex items-center gap-2.5">
+    <div className={PHONE_TOP_BAR}>
       <BrandTile brand={brand} size={34} />
       <span className="min-w-0 flex-1 truncate font-[650] text-ui">{brand.name}</span>
       <IconButton label="Search" onClick={openCommand} aria-haspopup="dialog">

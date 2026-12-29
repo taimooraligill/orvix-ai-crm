@@ -30,7 +30,7 @@ export interface AssistantChatProps {
 
 function useWorkspaceConversation(brand: OrvixBrand) {
   const copy = useMemo(() => chatCopy(brand), [brand]);
-  return { copy, conversation: conversationFor("workspace", copy.replayLabel) };
+  return { copy, conversation: conversationFor("workspace", copy) };
 }
 
 export default function AssistantChat({
@@ -102,6 +102,8 @@ export default function AssistantChat({
       placeholder={copy.placeholder}
       composerHandle={composer}
       draft={conversation.draft}
+      demoNotice={copy.composerNotice}
+      contactNotice={copy.contactNotice}
       notice={snapshot.notice}
       messages={snapshot.messages}
       status={snapshot.status}
