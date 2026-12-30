@@ -491,16 +491,31 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 
 **Previews are local only** (owner rule, `CLAUDE.md`): self-contained HTML/CSS/JS in `/tmp/orvix-previews/<step>/`, outside the repo, served on `127.0.0.1` only. Nothing is published or uploaded.
 
+**One exception (owner, 2026-12-30, decision 54):** the throwaway branch `probe/1-14-pictures` puts pictures of sample data on GitHub once, and they're deleted as soon as they're downloaded. The rule stays.
+
+**Pictures are compared, not stored (1.14, ADR-0024).** CI and the laptop build the approved version and the new one, draw both on the same machine and compare them. `e2e/approved.json` names the approved commit and lists the approved changes, each with its reason.
+
 | Check | Scope |
 |---|---|
-| Full `toHaveScreenshot` baselines | every route × state at **390×844** and **1440×900**, primary light theme |
-| Smoke | tablet **768×1024** pass over the main routes; one **dark mode** pass over the main routes |
-| Accessibility | `@axe-core/playwright` on every route, with 0 serious or critical violations |
+| Pictures | every state in **dark** (what a new visitor sees) at **390×844** and **1440×900**; every state in light too if a gate run stays under 25 minutes and the CI job under 12, otherwise the main pages; the main pages at **768×1024** |
+| How much may differ | tolerance 0.1 with no differing pixel, and tolerance 0.01 with at most 40; a difference counts only if it comes back when both versions are drawn again |
+| Larger text | nothing cut or overlapping at Text size S, M and L and at Chrome's "Large", at 390, 768 and 1440 px |
+| Accessibility | axe on every entry, with 0 serious or critical findings; a 44 px tap area around every control on touch |
+| Movement (1.14c) | nothing jumps when data arrives, a message is sent, a sheet closes or a week changes |
+| Other browsers (1.14c) | WebKit on macOS and Firefox on Linux: the main pages and the booking flow, without errors, sideways scrolling or missing parts |
 | Performance | landing page Lighthouse mobile ≥95 in all categories; landing JS under 250 KB gzipped |
 
-**Procedure** (`/visual-preview` skill):
+**Rules for a step that changes the interface:**
+- The gate report lists every changed picture with its reason. After the owner's OK the list goes into `e2e/approved.json`.
+- A new state is listed as new, and one that disappears is listed too.
+- Before the commit, the final code's pictures are compared with the approved ones: no difference.
+- The approved commit may only move to a commit on `main` whose own picture job was green.
+- A Playwright update gets one full comparison on the laptop, old browser against new.
+- CI prints names and pixel counts only, and uses stand-ins for photos. The contact sheet on the laptop shows the real photos.
+
+**Procedure** (`/visual-preview` skill, once 1.14b has built the commands):
 1. Run `pnpm e2e:visual`.
-2. Run `pnpm preview:sheet` to build a contact sheet of all screenshots.
+2. Run `pnpm preview:sheet` to build the contact sheet: main pages first, then the states in folded groups, changes before and after.
 3. Serve the sheet locally on `127.0.0.1` for the owner.
 4. The owner signs off in `docs/design-signoff.md` (date, commit SHA, notes).
 

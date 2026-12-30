@@ -1077,44 +1077,92 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Done when:** the gallery index is complete (a test asserts the count matches the state registry).
 
 - [ ] **1.14 Visual test matrix (lean)**
-  - **First, before any picture (owner, 2026-12-30; 1.13's gate, decision 53).** The scripts named here are in `~/orvix-archive/gates/step-1-13/scripts/`.
-    1. **The page jump on a phone:** `overflow-anchor: none` on `#assistant-slot`. With the chat's top scrolled off screen, sending the first message moved the page about 400 px in 8 of 10 tries at 390 px, and in 0 of 10 with the fix (`found/scroll-many.mjs`, `found/scroll-fix.mjs`). Measure it at 768 and 1440 px too.
-    2. **Insights at 320 px:** room for one more line in the summary. Without it the page moves (0.017) when the numbers arrive, at Text size L or with real letter widths (`found/insights-shift.mjs`).
-    3. **The scrollbar's 15 px** (also from 1.11c's gate): keep its room on the workspace pages. Seen on Pipeline, Properties, the agenda and, since the notice, Knowledge at a window height of 900 px (`found/knowledge-scrollbar.mjs`). Base UI's scroll lock also sets `scrollbar-gutter` on `<html>` while a sheet is open, so measure a sheet opening and closing. See whether the toast's sideways jump (below) changes with it.
-    4. **Checks that don't depend on the Wi-Fi:** they keep the browser online themselves (`navigator.onLine` and the `offline` event), and each part logs the network's state beside the machine's load. Don't use Playwright's `setOffline` to imitate a Wi-Fi drop: it also cuts off `127.0.0.1` (`found/offline.mjs`).
-    5. **A mock that never starts:** `startMocks()` waits for the service worker without a time limit, so the page stays empty and says nothing. In preview builds, stop with a clear error instead.
-    6. **Hidden retries:** `open-all.mjs` opens a page once more when it throws, and doesn't print it. Print how many.
-    7. **The `ui` tests that depend on the machine's speed:** hold-to-confirm's early release ("an early release reverses the fill and opens the confirm"), the abandoned hold after it (from 1.10a, `PROGRESS.md` §4), and the collapsed rail's tooltip ("collapses to 72 px, hides labels visually only, and names items in a tooltip"). Wait for a state, not a duration.
-  - **Coverage:** `e2e/visual.spec.ts`:
-    - **Full baselines:** every route × state at **390×844** and **1440×900**, primary light theme, `toHaveScreenshot`.
-    - **Smoke:** one tablet (768×1024) pass over the main routes, plus one dark-mode pass over the main routes.
-    - Axe on every route, with zero serious or critical violations.
-  - **Contact sheet:** `pnpm preview:sheet` builds `e2e/.sheet/index.html` (the contact sheet).
+  - **Goal:** nothing changes how the app looks without the owner knowing it, and the hours of old gate scripts shrink to one normal gate.
+  - **Plan approved with changes, in three parts (owner, 2026-12-30; decision 54, ADR-0024, design-system §15).** 1.14a changes the app, 1.14b builds the pictures, 1.14c the movement checks and the other browsers. Each part has its own gate, commit and push. The plan and its measurements: `~/orvix-archive/gates/step-1-14/plan/` (`PLAN-1.14.md`, README).
+  - **A normal gate afterwards:** `pnpm verify`, `check:bundle`, one set of pictures with axe, and the step's own new checks. Pictures "five weeks later", `column` and the repeats at Text size S and L are run by hand, when a step touches dates or the preview layout.
+  - **Old gate scripts that move into the repo:**
+
+    | Script | Part | On every push | Only at a gate |
+    |---|---|---|---|
+    | `notice` | 1.14b | its words, the one field it describes, none on a client's own site; 390 and 1440 px | the other widths, right to left (its look is in the pictures) |
+    | `links` (malformed links) | 1.14b | all 16 | — |
+    | the showings, ten layouts | 1.14b | with a mouse and by touch | — |
+    | the showings, small steps from 768 to 1920 px | 1.14b | — | when a step touches the calendar, the side bar or the assistant's panel |
+    | `flow` (the booking) | 1.14c | 390 and 1440 px, in Chromium, WebKit and Firefox | 768 and 1024 px, Text size L, right to left, when a step touches the chat |
+
+- [ ] **1.14a What changes the look** (gate `127.0.0.1:4530`)
+  - **First: WebKit,** from GitHub's pictures (the laptop lacks four system packages, decision 54). Plain faults are fixed here. If something needs a design choice or makes this part much bigger, the list goes to the owner first.
+  - **Fixes** (measured on `62fb096`; numbers in the plan):
+    1. **The page jump on the first message:** `overflow-anchor: none` on `#assistant-slot` (415 px at 390, 104 px at 768, never at 1440).
+    2. **Insights at 320 px:** room for the longest text of the summary and of the two notes further down, by a hidden copy.
+    3. **The page's scrollbar:** `scrollbar-gutter: stable` keeps its 15 px, so nothing shifts when the data arrives.
+    4. **The toast that slides 152 to 192 px as a sheet closes:** a toast that is showing keeps its place unless something would cover it. Then `live-calendar`'s exception for it goes. Repeat the 112 px case.
+    5. **Larger text:** nothing cut or overlapping at Text size S, M and L and at Chrome's "Large", at 390, 768 and 1440 px, on every page. Hours and lanes grow with the text; at 768 px the side bar folds to icons.
+    6. **A one-digit hour** gets the room of a real second digit instead of `1ch` (ADR-0021 C10). Its check uses real letter widths and steps under 0.14 px, and fails on today's rule.
+    7. **The Properties table at 1440 px** is 54 px too wide. "Beds" and "Baths" can't be written into the page: the words come from the business settings (`verticals/real-estate/catalog.ts`), and the filters and the editor use them too. Look for the 54 px in the columns' minimum widths and the cells' padding first. If that isn't enough, pitch an optional short heading in the settings, with its check, its docs and an ADR-0013 revision.
+    8. **A faded edge in the shared `Table`** shows that there's more to the side, for both tables (Properties cuts off "Status" by 128 px at 1366 and by 214 px at 1280).
+    9. **The Pipeline table:** "Next showing" moves forward.
+    10. **Notices in the two editors:** one place above the buttons, for "changed since you opened it" and for a failed save. On a phone the first one is shorter (it's about 133 px tall today), so it can't hide the field someone types in. Tested at about 390 × 540 too, the room beside an open keyboard.
+    11. **Right to left:** times stand in order (isolated text in the slot chips and the rescheduling). Sentences wait for a real right-to-left language.
+    12. **The headings of three empty pages** aren't larger than the page's title, and the "Show" label on Properties stands in line (6 px).
+    13. **Tap areas:** a 44 px circle hit-tested around each control on touch, a label counting as its checkbox's target. Measured and fixed here; the lasting check is 1.14b's.
+    14. **`catalog/flip.ts` moves to `shell/`,** with a test for the nested case (probe 32) and its own first-load guard, so 1.14b and 1.14c leave production code alone.
+  - **To settle:** "the browser's hints stay" failed in Firefox in all four booking flows. The attributes are in `approval-card.tsx`, so it may only be how the check reads them.
+  - **Verify:** the full verification of 1.13 on the final code, with the rules of decisions 49 and 51, and one planted fault for each fix.
+  - **Did anything else move?** The 563 pictures of `62fb096` (`~/orvix-archive/gates/step-1-13/pictures/shots`) against the new build, made with the same script and settings. Every changed picture is listed with its reason. Then only the old gate scripts that these changes can affect; the report says which were left out.
+  - **Done when:** the owner signs off the gate. The signed-off commit is the first approved version (`e2e/approved.json`, 1.14b).
+
+- [ ] **1.14b The pictures** (gate `127.0.0.1:4531`; no change to production code)
+  - **How (ADR-0024): build both versions, store no picture.** CI and the laptop draw the approved version and the new one on the same machine and compare them. `e2e/approved.json` names the approved commit and lists the approved changes, each with its reason.
+    - After the first one (1.14a), it may only name a commit on `main` whose own picture job was green. A test checks that.
+    - A new state is listed as new. A state that disappears must be listed too.
+    - CI fails when an unlisted picture changes, or a listed one doesn't.
+    - **Before each commit,** the final code's pictures are compared with the ones the owner approved: no difference.
+    - **A Playwright update** gets one full comparison on the laptop, old browser against new, because this method can't see it.
+  - **Which:** every state in **dark**, the theme a new visitor sees (`APPEARANCE_DEFAULTS`), at **390×844** and **1440×900**. Every state in **light** too, if a gate run stays under 25 minutes and the CI job under 12; if not, light covers the main pages. One pass at **768×1024** over the main pages. Whole pages for the landing page, Insights, Knowledge and the Pipeline board; two screens of Properties.
+  - **How much may differ:** two rules together: tolerance 0.1 with no differing pixel, and tolerance 0.01 with at most 40.
+    - A picture that differs is drawn again in both versions. It counts only if the difference comes back. Every redraw is printed.
+    - The job only reports until the full set, compared with itself on GitHub, has passed five times in a row.
+  - **The set-up:** `@playwright/test` 1.65.2, the browser's clock at `PREVIEW_TIME`, the ready mark, `?bar=off`, still animations, clips as posters, real letter widths (`--font-render-hinting=none`).
+    - **Photos:** plain stand-ins in CI; the local Unsplash cache for the contact sheet on the laptop. No photo is stored in git or CI.
+    - **CI prints only names and pixel counts.** No picture leaves the laptop.
+  - **axe** on every entry, with no serious or critical finding; the notice, the links and the showings (table above); larger text at Text size S, M and L and Chrome's "Large", at 390, 768 and 1440 px; the 44 px tap areas beside axe's `target-size`.
+  - **The contact sheet** (`pnpm preview:sheet` → `e2e/.sheet/index.html`): main pages first, then the states in folded groups; changes before and after side by side with a "changed only" switch; a tick and a note per picture, and one button that copies the notes as text.
+  - **The checks themselves** (from 1.13's gate and after its push; the scripts named here are in `~/orvix-archive/gates/step-1-13/scripts/`):
+    1. They keep the browser online themselves (`navigator.onLine` and the `offline` event), and each part logs the network's state beside the machine's load. Not with Playwright's `setOffline`: it also cuts off `127.0.0.1` (`found/offline.mjs`).
+    2. **A mock that never starts:** `startMocks()` waits for the service worker without a time limit, so the page stays empty and says nothing. Preview builds stop with a clear error.
+    3. A page that is opened a second time is counted and printed (`open-all.mjs` hid it).
+    4. Every run keeps its own logs, so a later run never replaces a failed one.
+    5. The media tests remove their own `/tmp/orvix-media-*` folders.
+    6. **The `ui` tests that depend on the machine's speed** wait for a state, not a duration: hold-to-confirm's early release, the abandoned hold after it, and the collapsed rail's tooltip.
+    7. **Fonts:** the other nine Chromium test files that measure load the app's font (`PROGRESS.md` §4). The check names the font, because "Inter Fallback" also counts as loaded.
+    8. **The ready mark in Firefox:** it never arrives on the landing page and Insights, and once came before a sheet had opened.
   - **Verify:** `pnpm e2e:visual && pnpm preview:sheet`
-  - **Done when:** baselines are committed and the run is stable twice in a row.
-  - **Note (1.4b, owner-approved):** route `https://images.unsplash.com/**` to a local, git-ignored cache in Playwright (`page.route`, filled once per variant URL), so baselines don't depend on the CDN, its encoders or the network. Clips show their posters (no autoplay) in screenshots.
-  - **Motion checks (owner, 2026-12-27 and 2026-12-28):** bring in 1.11a's and 1.11b's, which exist only in their evidence folders (`~/orvix-archive/gates/step-1-11/`); the list is in `PROGRESS.md` §4. This step's plan decides which ones may fail CI. They depend on timing, so each must first pass several CI runs in a row.
-  - **From 1.11c's gate (owner, 2026-12-28; details in `PROGRESS.md` §4):**
-    - **Larger text on every page:** Text size S and L, and Chrome's "Large" font size, with the calendar's fix (lines and hours that grow with the text). Decide what gives way at 768 px with the rail open.
-    - The toast that jumps 8 or 112 px sideways when a sheet closes; then `live-calendar`'s exception for it goes.
-    - The 15 px shift when the page's scrollbar arrives with the data: now point 3 of the first part.
-    - The Properties table at 1440 px: "From demo" is cut off at the card's edge.
-  - **Letters and fonts (owner, 2026-12-28; decision 49):**
-    - The other nine Chromium test files that measure load the app's font too (the list is in `PROGRESS.md` §4). The check names the font, because "Inter Fallback" also counts as loaded.
-    - A one-digit hour gets the room of a real second digit instead of `1ch` (ADR-0021 C10). Its check uses real letter widths and steps under 0.14 px, and fails on today's rule.
-    - Its plan decides how the committed checks use real letter widths.
-  - **Other browsers (owner, 2026-12-29; 1.12's gate):** every automated check so far ran in Chromium, and iPhones use WebKit. The plan pitches a small run of the main pages in WebKit and Firefox before the design gate (1.16): which pages, where it runs and what it costs.
-  - **From 1.13 (owner, 2026-12-29; decision 52, ADR-0023):**
-    - Read the gallery's lists (`apps/platform/src/client/preview/gallery/`): plain Node can import them. `picture` and `sizes` say what gets a picture; this step decides which ones to keep. Two sizes of every state are about 75 to 170 MB a set, in a public repo, and every retake adds to it. Git LFS is free up to 10 GiB a month.
-    - Fix the browser's clock at `PREVIEW_TIME`, open each address of `pictureAddresses(entry)` (state pages come with `?bar=off`) and wait for `data-preview-ready` on `<html>` to equal the entry's `key`. Images outside the first view load late and aren't waited for, so a full-page picture has to scroll first.
-    - The clock matters for live pages, the landing page's, the frame's and the error pages' states; the other state pages don't read it. Settled, 14 of 16 live views still differed faintly between runs (at most 6 of 255 in a channel), so compare with a tolerance and not byte for byte. The assistant's running "thinking" dots differ between runs too, so stop animations for the picture.
-  - **This step carries a lot by now: its plan proposes a split.**
+  - **Done when** (this replaces "baselines are committed"): `e2e/approved.json` names the signed-off commit of 1.14a; the full set of the new code differs from it in nothing, twice in a row on the laptop; the same set, compared with itself on GitHub, has passed five times in a row; each planted change is caught (a word, an icon, 1 px, a font, a colour step, an unlisted change, a listed one that didn't happen, a state that disappeared, a small button); and the owner has signed off the contact sheet.
+
+- [ ] **1.14c Movement and other browsers** (gate `127.0.0.1:4532`; no change to production code)
+  - **Movement checks,** from the evidence folders of 1.10 to 1.13:
+
+    | May fail CI later | Only report |
+    |---|---|
+    | Nothing moves when data arrives | A second change during a glide |
+    | No jump on the first message | Cards and rows gliding after a move or delete |
+    | Toasts cover nothing and keep their place | Layout held while loading |
+    | Sheets don't move the page, and focus returns | Fast Tab presses |
+    | Day headers stay put through week and panel changes | The 60 sheet-flow repeats |
+
+    - **Proof:** 20 machines with 15 repeats each. All of them only report until 1.16.
+    - `?latency=` is their method. Tab checks press at 150 ms or slower and count a Base UI focus guard as in transit.
+  - **Fast Tab presses, compared once with 1.10a's build** (`51e1ee0`; carried from 1.10b): at 50 ms, on the laptop, to settle whether the workspace's toast-area observer slows Base UI's hand-back. Only its result is kept.
+  - **WebKit (macOS) and Firefox (Linux) on every push:** the main pages and the booking flow (`flow`). They look for errors, sideways scrolling and missing parts, not for equal pictures, and only report until 1.16.
+  - **Done when:** the 300 repeats are in the gate report with each check's failures, the browser jobs have run on GitHub, a removed fix and a check that fails now and then are both caught, and the owner has signed off.
 
 - [ ] **1.15 Performance budget**
   - **Targets:** landing Lighthouse mobile ≥95 (Performance, Accessibility, Best Practices, SEO); landing JS under 250 KB gzipped.
   - **Verify:** `pnpm lighthouse:landing && pnpm check:bundle`
   - **Note (0.11):** `check:bundle` already reports client JS gzip; this step turns the landing JS line into a failing budget (250 KB gzip) in `apps/platform/scripts/check-bundle-size.ts`. **Done in 1.7 (U1):** "landing JS gzip (entry + /)" fails above 250 KiB (142.04 KiB at 1.7); 1.15 adds Lighthouse.
   - **Note (1.4b):** the Lighthouse run hits the live Unsplash CDN. Measured in 1.4b: the 960 px AVIF cover is 35–73 KB and the 1920 px WebP fallback 310–510 KB, so `sizes` must let mobile pick the 960 px variant.
+  - **Unknown files in `dist` (owner, 2026-12-30; after 1.13's push):** `check:bundle` fails on them. Turbo's replay once brought back an old folder.
   - **Done when:** both budgets pass and are recorded.
 
 - [ ] **1.16 DESIGN GATE (G1)**
@@ -1229,11 +1277,13 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 - [ ] **2.12 Swap MSW for the real API**
   - **Goal:** admin surfaces use the real API, while MSW stays for `/__preview`.
   - **A page that loses the connection while it loads (owner, 2026-12-30; 1.13's gate):** decide here what it says. Tested on 1.13's build: a request that starts after the drop waits (TanStack Query pauses it), so the placeholders stay and nothing says why. The page fills by itself when the connection returns, and a request already on its way still finishes (`~/orvix-archive/gates/step-1-13/scripts/found/offline-pages.mjs`). The chat already says "You're offline. Your message wasn't sent."
+    Decide the wording of "Reconnecting…" together with it (owner, 2026-12-30; also 2.13).
   - **Verify:** `pnpm e2e:journeys && pnpm e2e:visual`
-  - **Done when:** visual baselines are unchanged (or changes are approved).
+  - **Done when:** no picture changes that isn't in `e2e/approved.json` (1.14b).
 
 - [ ] **2.13 Realtime**
   - **Goal:** TenantHub DO (or the polling fallback from 0.10) and board live updates.
+  - **"Reconnecting…" (owner, 2026-12-30):** its wording is decided in 2.12, together with what a page says when it loses the connection.
   - **From 0.10 (U1, U2; ADR-0011):** TenantHub is its own broadcast-only class. The booking path calls its `publish` RPC in `ctx.waitUntil` with a thin event (`{type, id}`), and the board refetches the affected TanStack Query data, plus a full refetch on every (re)connect. Heartbeats use `setWebSocketAutoResponse`; they detect dead connections, since the edge kept a silent socket open for 6.5 minutes in 0.10. The Worker checks `Upgrade` and `Origin` before forwarding.
   - **R1 (0.10):** `publish` calls retry once on `e.retryable` (not `e.overloaded`) with a fresh stub.
   - **Test note (0.10):** the two browser contexts must share one guest session (the same storage state), because sandboxes are isolated and separate guests never see each other's bookings.
