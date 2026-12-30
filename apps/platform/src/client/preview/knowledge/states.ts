@@ -273,7 +273,7 @@ const BUILDERS: Readonly<Record<KnowledgeId, KnowledgeState["build"]>> = {
       },
     },
   }),
-  "doc-new": () => ({ search: { doc: "new" } }),
+  "doc-new": () => ({ search: { doc: "new" }, editor: edit }),
   "doc-new-at-limit": () => ({ search: { doc: "new" }, setup: atLimit }),
   "doc-errors": () => ({ search: { doc: "new" }, editor: { tab: "edit", check: true } }),
   "doc-hidden-characters": () => ({

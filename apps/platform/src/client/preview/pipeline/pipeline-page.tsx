@@ -11,7 +11,7 @@ import { term } from "../../shell/brands";
 import { clientCommand, clientSearchQuery, clientSearchTerm } from "../../shell/client-search";
 import { workspaceCommands } from "../../shell/commands";
 import { usePaintedMode } from "../../shell/hooks";
-import { typeInto, waitFor } from "../actions";
+import { sheetUp, typeInto, waitFor } from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -77,6 +77,7 @@ export function PipelinePreview({ state, ...page }: StateProps & { state: Pipeli
     [],
   );
   useEffect(() => {
+    if (view.search.lead) void during(sheetUp());
     if (view.after) void during(run(view.after));
   }, [view]);
   return (

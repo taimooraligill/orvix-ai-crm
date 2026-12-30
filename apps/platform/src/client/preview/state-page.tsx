@@ -20,7 +20,7 @@ import { useToastArea } from "../shell/toast-area";
 import { UnsavedGuardProvider, useNoGuard } from "../shell/unsaved";
 import type { GalleryEntry, Look } from "./gallery";
 import { PreviewBar } from "./preview-bar";
-import { drawn } from "./ready";
+import { drawn, watchQueries } from "./ready";
 
 /**
  * What every state page shares (ADR-0023): the preview header, the brand's scope, the providers and
@@ -50,12 +50,14 @@ export function useDrawn(entry: GalleryEntry): void {
   }, [entry]);
 }
 
-/** A query client that keeps what a state's own API gave it. */
+/** A query client that keeps what a state's own API gave it. The pages' own queries still try twice. */
 export function useStateQueries(): QueryClient {
-  return useMemo(
+  const client = useMemo(
     () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }),
     [],
   );
+  useEffect(() => watchQueries(client), [client]);
+  return client;
 }
 
 /** The page's background and header; `children` is what the picture is of. */

@@ -14,6 +14,21 @@ import {
   MockStore,
 } from "./store";
 
+/** A service worker that never answers would leave the page empty without a word (1.14b). */
+const START_LIMIT_MS = 15_000;
+
+/** Says on the page that nothing here can work, then fails, so no test takes it for a page. */
+function stop(cause: unknown): never {
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  const note = document.createElement("p");
+  note.setAttribute("role", "alert");
+  note.dataset.slot = "mocks-failed";
+  note.style.cssText = "padding: 2rem; font: 1rem/1.5 sans-serif; color: #b91c1c; background: #fff";
+  note.textContent = `Preview: the mock API didn't start, so this page can't load. ${reason}`;
+  document.body.replaceChildren(note);
+  throw new Error(note.textContent, { cause });
+}
+
 /**
  * MSW in the browser (ADR-0017 U3): dev and `ORVIX_PREVIEW=1` builds only (`main.tsx` imports this
  * behind `__ORVIX_PREVIEW__`; `check:bundle` fails if MSW reaches a production build). The service
@@ -66,7 +81,7 @@ export async function startMocks(): Promise<void> {
     ...createHandlers(store, { delayMs: 30, latencyMs }),
     ...imageCacheHandlers,
   );
-  await worker.start({
+  const started = worker.start({
     quiet: true,
     onUnhandledFrame({ frame, defaults }) {
       const request = (frame.data as { request?: Request } | undefined)?.request;
@@ -75,4 +90,11 @@ export async function startMocks(): Promise<void> {
       if (url.origin === location.origin && url.pathname.startsWith("/api/")) defaults.error();
     },
   });
+  const tooLate = new Promise<never>((_, fail) => {
+    setTimeout(
+      () => fail(new Error(`Its service worker gave no answer in ${START_LIMIT_MS / 1000} s.`)),
+      START_LIMIT_MS,
+    );
+  });
+  await Promise.race([started, tooLate]).catch(stop);
 }

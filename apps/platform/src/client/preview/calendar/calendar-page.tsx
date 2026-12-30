@@ -5,7 +5,7 @@ import { CalendarScreen } from "../../calendar/screen";
 import type { CalendarSearch } from "../../calendar/search";
 import type { MockStore } from "../../mocks/store";
 import { delayedDeletes } from "../../shell/delayed-delete";
-import { confirmHold, failThenChange, focusMovedOn, typeInto, waitFor } from "../actions";
+import { confirmHold, failThenChange, focusMovedOn, sheetUp, typeInto, waitFor } from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -91,6 +91,12 @@ async function run(
   }
 }
 
+/** The sheet, and what an editor opened with older hours has to say about it. */
+async function opened(changed: boolean) {
+  await sheetUp();
+  if (changed) await waitFor('[data-slot="message-line"] [role="status"] button');
+}
+
 const withoutSheet = ({
   booking: _booking,
   hours: _hours,
@@ -115,6 +121,10 @@ export function CalendarPreview({ state, ...page }: StateProps & { state: Calend
   const [search, setSearch] = useState<CalendarSearch>(view.search);
   const highlight = useMemo(() => new Set(view.highlight ?? []), [view]);
   useEffect(() => {
+    const { booking, hours, exception } = view.search;
+    if (booking || hours || exception) {
+      void during(opened(view.hours?.openedWith !== undefined));
+    }
     if (!view.after) return;
     const refresh = () => client.invalidateQueries({ queryKey: ["calendar"] });
     void during(run(view.after, { search: view.search, store, refresh }));

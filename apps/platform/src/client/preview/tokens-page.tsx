@@ -422,7 +422,7 @@ const STEPS = ["Background", "", "Fill", "", "", "Border", "", "", "Solid", "", 
 );
 
 function Scales({ scope, htmlVersion }: { scope: PreviewScope; htmlVersion: number }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement>(null);
   const names = SCALE_NAMES.flatMap((s) => [
     ...Array.from({ length: 12 }, (_, i) => `--${s}-${i + 1}`),
     `--${s}-contrast`,
@@ -436,7 +436,14 @@ function Scales({ scope, htmlVersion }: { scope: PreviewScope; htmlVersion: numb
       title="Twelve steps for every brand colour"
       lede="Primary, secondary and a neutral from the tint, generated separately for light and dark. Steps 8, 11 and 12 are fitted to their contrast targets."
     >
-      <div ref={ref} data-preset={scope.key} className="card grid gap-6 overflow-x-auto p-6">
+      <section
+        ref={ref}
+        data-preset={scope.key}
+        aria-label="Brand colour steps"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontally scrolling region must take keyboard focus to be scrolled (WCAG 2.1.1).
+        tabIndex={0}
+        className="card grid gap-6 overflow-x-auto p-6"
+      >
         <div className="grid min-w-[760px] grid-cols-[6rem_repeat(12,minmax(0,1fr))] gap-1.5 text-caption text-muted-foreground">
           <span />
           {STEPS.map(({ step, role }) => (
@@ -480,7 +487,7 @@ function Scales({ scope, htmlVersion }: { scope: PreviewScope; htmlVersion: numb
             </span>
           ))}
         </div>
-      </div>
+      </section>
     </Section>
   );
 }

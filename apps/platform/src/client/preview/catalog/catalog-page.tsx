@@ -13,7 +13,15 @@ import { workspaceCommands } from "../../shell/commands";
 import { delayedDeletes, useDelayedDeletes } from "../../shell/delayed-delete";
 import { usePaintedMode } from "../../shell/hooks";
 import { propertyCommand, propertySearchQuery } from "../../shell/property-search";
-import { confirmHold, failThenChange, focusMovedOn, typeInto, waitFor } from "../actions";
+import {
+  confirmHold,
+  failThenChange,
+  focusInView,
+  focusMovedOn,
+  sheetUp,
+  typeInto,
+  waitFor,
+} from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -62,6 +70,8 @@ async function run(action: StateAction, store: MockStore, refresh: () => Promise
       if (action.flush) {
         await focusMovedOn();
         await delayedDeletes.flush(action.id);
+      } else {
+        await focusInView();
       }
       return;
     }
@@ -86,6 +96,7 @@ export function CatalogPreview({ state, ...page }: StateProps & { state: Catalog
     [],
   );
   useEffect(() => {
+    if (view.search.item) void during(sheetUp());
     if (view.after) void during(run(view.after, store, () => refetchCatalog(client)));
   }, [view, store, client]);
   if (!spec) throw new Error(`Preview: no catalog for ${VERTICAL}.`);

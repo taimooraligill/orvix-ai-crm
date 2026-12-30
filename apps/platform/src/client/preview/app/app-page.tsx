@@ -4,7 +4,7 @@ import { App, createAppRouter } from "../../router";
 import { RootErrorBoundary } from "../../shell/root-error";
 import { withLook } from "../gallery";
 import { PreviewBar } from "../preview-bar";
-import { during } from "../ready";
+import { during, watchQueries } from "../ready";
 import { type StateProps, useDrawn } from "../state-page";
 import type { AppState } from "./states";
 
@@ -16,6 +16,7 @@ export function AppPreview({ state, entry, look }: StateProps & { state: AppStat
     const start = withLook(state.path, { dir: look.dir ?? null });
     const made = createAppRouter(createMemoryHistory({ initialEntries: [start] }));
     state.prepare?.(made);
+    watchQueries(made.options.context.queryClient);
     return made;
   });
   useEffect(() => {

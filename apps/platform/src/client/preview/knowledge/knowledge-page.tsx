@@ -5,7 +5,7 @@ import { KnowledgeScreen } from "../../knowledge/screen";
 import type { KnowledgeSearch } from "../../knowledge/search";
 import type { MockStore } from "../../mocks/store";
 import { delayedDeletes } from "../../shell/delayed-delete";
-import { confirmHold, failThenChange, focusMovedOn } from "../actions";
+import { confirmHold, failThenChange, focusMovedOn, sheetUp, waitFor } from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -42,6 +42,12 @@ async function run(action: StateAction, store: MockStore, refresh: () => Promise
   }
 }
 
+/** The sheet, and in its form the size that screen readers hear a second after the last key. */
+async function opened(form: boolean) {
+  await sheetUp();
+  if (form) await waitFor('[data-slot="byte-counter-status"]:not(:empty)');
+}
+
 export function KnowledgePreview({
   state,
   site,
@@ -57,6 +63,9 @@ export function KnowledgePreview({
   const client = useStateQueries();
   const [search, setSearch] = useState<KnowledgeSearch>(view.search);
   useEffect(() => {
+    // A delete closes the sheet before its size is read out.
+    const form = view.editor?.tab === "edit" && view.after?.kind !== "delete";
+    if (view.search.doc) void during(opened(form));
     if (view.after) void during(run(view.after, store, () => refetchDocuments(client)));
   }, [view, store, client]);
   return (

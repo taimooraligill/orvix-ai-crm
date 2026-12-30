@@ -509,7 +509,8 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 - The gate report lists every changed picture with its reason. After the owner's OK the list goes into `e2e/approved.json`.
 - A new state is listed as new, and one that disappears is listed too.
 - Before the commit, the final code's pictures are compared with the approved ones: no difference.
-- The approved commit may only move to a commit on `main` whose own picture job was green.
+- The approved commit may only move to a commit on `main` whose own picture job was green. Without a network that is "not checked", never "passed".
+- Each version is installed from its own lockfile, so an updated package shows up as a change.
 - A Playwright update gets one full comparison on the laptop, old browser against new.
 - CI prints names and pixel counts only, and uses stand-ins for photos in every browser; a job that asks for a real photo fails. The contact sheet on the laptop shows the real photos.
 
@@ -522,7 +523,7 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 **One registry (1.13, ADR-0023):** plain lists in `apps/platform/src/client/preview/gallery/` drive the `/__preview` gallery and the Playwright matrix.
 - An entry has an ID, a plain title, a description, an address, its sizes (390 and 1440 unless it says otherwise), and `picture: false` if it gets none.
 - **A new state** goes into the list and into its area's `states.ts`; typecheck and a test fail when one is missing. Titles are plain words, without step numbers.
-- **For a picture:** fix the browser's clock at `PREVIEW_TIME`, open each of `pictureAddresses(entry)` (state pages with `?bar=off`, so without the preview header), then wait for `data-preview-ready` on `<html>` to be the entry's `key`. State pages report what they drew. A live page has only its address, so it's ready only when it shows the heading its entry names.
+- **For a picture:** fix the browser's clock at `PREVIEW_TIME`, open each of `pictureAddresses(entry)` (state pages with `?bar=off`, so without the preview header), then wait for `data-preview-ready` on `<html>` to be the entry's `key`. It waits for a failed request's second try, for code that loads late and for the sheet a state opens (1.14b). State pages report what they drew. A live page has only its address, so it's ready only when it shows the heading its entry names.
 - **Layout:** a workspace state stands in the live page's column, with empty room where the side bar and the phone's top bar are.
 - An unknown address is a red error page, never the index, and never ready; so is a misspelt switch (`?bar=of`). A state whose own clicks fail isn't ready either.
 

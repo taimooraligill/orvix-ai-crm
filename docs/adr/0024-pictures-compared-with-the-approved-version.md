@@ -1,6 +1,6 @@
 # ADR-0024: Pictures are compared with the approved version, built again, and never stored
 
-- **Status:** Accepted (owner, 2026-12-30, decision 54: the plan with changes). To be verified at the gates of 1.14b and 1.14c.
+- **Status:** Accepted (owner, 2026-12-30, decision 54: the plan with changes; 2026-12-31, decision 56: the first approved commit, an install for each version). To be verified at the gates of 1.14b and 1.14c.
 - **Date:** 2026-12-30
 - **Plan step:** 1.14a, 1.14b, 1.14c. Later: 1.16 (the design gate), 2.12, and every step that changes the interface
 
@@ -16,8 +16,12 @@
 
 ### Pictures (1.14b)
 1. **Both versions are built and drawn on the same machine,** in the same run, and compared there. Nothing is stored in git or on GitHub. CI prints names and pixel counts only.
+   - **Each version has its own install, from its own lockfile** (owner, 2026-12-31). With one shared `node_modules`, an update of a package would change both versions and stay hidden.
+   - **The laptop keeps the approved set** and draws it again when the approved commit, the browser or the drawing script changes.
 2. **`e2e/approved.json` is the only thing in git:** the approved commit, and the approved changes with a reason each. CI fails when an unlisted picture changes, when a listed one doesn't, and when a state disappears without being listed. A new state has no "before"; it's listed as new.
-3. **The approved commit can't move by mistake.** The first one is 1.14a's, once the owner has signed it off. After that it may only be a commit on `main` whose own picture job was green.
+3. **The approved commit can't move by mistake.** After the first one it may only be a commit on `main` whose own picture job was green. GitHub has to be asked for that: without a network the answer is "not checked", never "passed".
+   - **The first one is 1.14b's first commit, not 1.14a's `bcc5d6e`** (owner, 2026-12-31). The ready mark that says when to take a picture is built into each version, and `bcc5d6e` has the old one, which comes too early on eight error pages. The first commit changes only what is built into the review build. **The proof that it's the look the owner approved:** its production build has the same files as `bcc5d6e`'s, byte for byte.
+   - **From then on, a change to the ready mark or to a state page** is a change like any other: listed, with its reason.
 4. **A later edit can't hide behind an approved change.** Before each commit, the final code's pictures are compared with the ones the owner approved: no difference.
 5. **Dark first:** every state in dark at 390×844 and 1440×900. Every state in light too, as long as the measured times stay under 25 minutes for a gate run and 12 for the CI job (owner, 2026-12-30, decision 55). One pass at 768×1024 over the main pages.
 6. **Two rules together,** both with Playwright's own comparison:
@@ -73,4 +77,7 @@ To learn how GitHub's machines behave, one throwaway branch (`probe/1-14-picture
   - The branch, the stored files and the pictures on GitHub were deleted the same day.
 - **1.14a's gate (2026-12-30), the method by hand:** the 563 pictures of `62fb096` against the new build. 359 the same, 72 with at most 40 faint pixels, 15 that didn't come back, 117 with a known reason, 0 unexplained.
   - **Two rules weren't enough on their own:** a page that says it's ready too early gives the same wrong picture each time, so drawing it again can't catch it (the error pages, 1.14b).
+- **1.14b's first commit (2026-12-31):**
+  - **Builds repeat:** the same commit built in two folders gives the same 105 production files, except `worker/wrangler.json`, which holds the folder's own path. The first commit against `bcc5d6e`: the same, with that one exception.
+  - **The mark, on every page and both sizes (569 page loads of `bcc5d6e`, each watched for 2.5 s after its mark):** eight error pages, not five, came while a failed request waited for its second try. It now waits for that, for code that loads late, for a state's own sheet, and for what screen readers hear a second later; and it ignores what a closed `<details>` never draws, which kept it away in Firefox. The same watch on the new build: nothing that a picture shows changes after the mark, also with every script 500 ms late and in Firefox.
 - **To do:** the gates of 1.14b and 1.14c.

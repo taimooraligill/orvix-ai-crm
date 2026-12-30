@@ -2,11 +2,14 @@
 
 export const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
 
+/** How long a state waits for its next step before it fails. Long enough for a busy test machine. */
+const PATIENCE_MS = 10_000;
+
 /**
  * The element, once it's there. It throws when the element doesn't come: the state then isn't the
  * one its title promises, so the page must fail and never count as ready.
  */
-export async function waitFor(selector: string, timeout = 6000): Promise<HTMLElement> {
+export async function waitFor(selector: string, timeout = PATIENCE_MS): Promise<HTMLElement> {
   const start = performance.now();
   while (performance.now() - start < timeout) {
     const found = document.querySelector<HTMLElement>(selector);
@@ -16,8 +19,14 @@ export async function waitFor(selector: string, timeout = 6000): Promise<HTMLEle
   throw new Error(`Preview: ${selector} didn't appear.`);
 }
 
+/**
+ * The sheet a state opens is up. Its code and its data come late, and nothing on the page says so: it
+ * looks finished without its sheet.
+ */
+export const sheetUp = () => waitFor('[role="dialog"][data-open]');
+
 /** Clicks the visible button or option with this name. */
-export async function press(name: RegExp, timeout = 6000): Promise<void> {
+export async function press(name: RegExp, timeout = PATIENCE_MS): Promise<void> {
   const start = performance.now();
   while (performance.now() - start < timeout) {
     const found = [...document.querySelectorAll<HTMLElement>('button, [role="radio"]')].find(
@@ -34,7 +43,7 @@ export async function press(name: RegExp, timeout = 6000): Promise<void> {
 }
 
 /** Waits until this text can be seen: what a state is about has to be in its picture. */
-export async function see(text: RegExp, timeout = 6000): Promise<void> {
+export async function see(text: RegExp, timeout = PATIENCE_MS): Promise<void> {
   const start = performance.now();
   while (performance.now() - start < timeout) {
     const found = [...document.querySelectorAll<HTMLElement>("p, span, strong")].some(
@@ -61,6 +70,26 @@ export async function confirmHold(within = ""): Promise<void> {
 export async function focusMovedOn(): Promise<void> {
   await waitFor("main :focus");
   scrollTo({ top: 0, behavior: "instant" });
+}
+
+/**
+ * After a listing's delete that still shows its Undo: the focus is on the page, and in view. On a phone
+ * that is a race: the browser scrolls to the focus only if the closing sheet has let go of the page.
+ * Mostly it has, so the picture shows that. The calendar's never has, so it doesn't use this.
+ */
+export async function focusInView(): Promise<void> {
+  const next = await waitFor("main :focus");
+  const start = performance.now();
+  while (performance.now() - start < PATIENCE_MS) {
+    const { top, bottom } = next.getBoundingClientRect();
+    const inView = top >= 0 && bottom <= innerHeight;
+    if (document.querySelector('[role="dialog"]:not([data-slot="toast"])') === null) {
+      if (inView) return;
+      next.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    await frame();
+  }
+  throw new Error("Preview: the focus isn't in view after the delete.");
 }
 
 /**
