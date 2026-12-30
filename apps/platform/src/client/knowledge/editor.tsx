@@ -27,7 +27,6 @@ import Trash2 from "lucide-react/icons/trash-2";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { useKeyboardBox } from "../chat/viewport";
-import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import { EditorFooter, MessageLine, saveMessage, useFieldInView } from "../shell/editor-footer";
 import { demoNotice } from "../shell/site";
@@ -175,10 +174,8 @@ export default function DocumentEditor(props: DocumentEditorProps) {
     })();
   useEffect(() => {
     if (!doc || isNew) return;
-    const moved =
-      base === null || changedSince({ ...base, updatedAt: base.updatedAt ?? doc.updatedAt }, doc);
     // A refetch never overwrites unsaved changes (D9); a clean form follows the latest version.
-    if (base === null || (moved && !dirty)) {
+    if (base === null || (!dirty && changedSince(base, doc))) {
       const fresh = baseOf(doc);
       setBase(fresh);
       const opened = draftOf(fresh);
@@ -195,17 +192,12 @@ export default function DocumentEditor(props: DocumentEditorProps) {
   }, [doc, isNew, base, dirty, preview?.draft]);
 
   // "Changed since you opened it": someone else's save, never the indexing flip (it changes neither
-  // the title nor the text; A12) and never this tab's own: not while it runs, and not once the server
-  // has taken it (LocalWrites). A failed one counts for nothing, so it can't hide someone else's (1.14a).
+  // the title nor the text; A12) and never this tab's own: not while it runs, and afterwards the form
+  // holds its version (1.14a).
   const [saving, setSaving] = useState(false);
   const changedElsewhere =
     preview?.changed === true ||
-    (dirty &&
-      doc !== undefined &&
-      base !== null &&
-      changedSince({ ...base, updatedAt: base.updatedAt ?? doc.updatedAt }, doc) &&
-      !saving &&
-      localWrites.kindOf(doc.id) === undefined);
+    (dirty && doc !== undefined && base !== null && changedSince(base, doc) && !saving);
 
   const [issues, setIssues] = useState<DocumentIssue[]>([]);
   const [failure, setFailure] = useState<string | null>(preview?.failure ?? null);
@@ -342,7 +334,6 @@ export default function DocumentEditor(props: DocumentEditorProps) {
       } else {
         saved = await env.api.update(id, patchOf(draft));
       }
-      localWrites.add("tab", [saved.id]);
       writeDocument(client, saved);
       const fresh = baseOf(saved);
       setBase(fresh);

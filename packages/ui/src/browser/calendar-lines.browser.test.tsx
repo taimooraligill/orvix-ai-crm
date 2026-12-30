@@ -250,8 +250,9 @@ describe("a showing's lines (1.11c, ADR-0021)", { timeout: 30_000 }, () => {
       let rooms: number[] = [];
       let found = [ROOMS.filter((_, i) => i % 5 === 0 || i === ROOMS.length - 1)];
       for (const step of [1, 0.1]) {
-        const all = await at(content, height, found.flat());
-        rooms = found.flat();
+        // Two changes side by side share a width.
+        rooms = [...new Set(found.flat())];
+        const all = await at(content, height, rooms);
         found = rooms.flatMap((room, i) => {
           const from = rooms[i - 1];
           if (from === undefined || all[i] === all[i - 1]) return [];

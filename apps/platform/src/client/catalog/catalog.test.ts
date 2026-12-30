@@ -19,7 +19,7 @@ import { CATALOG_STATES } from "../preview/catalog/states";
 import type { OrvixBrand } from "../shell/brand-types";
 import { DelayedDeletes, type DeleteToasts } from "../shell/delayed-delete";
 import { PROPERTY_PREFIX, propertyCommand, propertySearchQuery } from "../shell/property-search";
-import { blankDraft, changedFields, draftOf, fieldOfPath } from "./draft";
+import { blankDraft, changedFields, changedSince, draftOf, fieldOfPath } from "./draft";
 import { cardFacts, countText, filterChips, rangeText, toastTitle } from "./format";
 import {
   availableSorts,
@@ -489,6 +489,16 @@ describe("drafts", () => {
       "priceCents",
       "summary",
     ]);
+  });
+
+  it("counts only a newer version as changed since you opened it (D9)", () => {
+    const at = (ms: number) => ({ updatedAt: new Date(T0 + ms).toISOString() });
+    // Someone else's change, however soon after this tab's own save.
+    expect(changedSince(at(0), at(1))).toBe(true);
+    expect(changedSince(at(0), at(0))).toBe(false);
+    // The version before a save, from the database's read cache (ADR-0002).
+    expect(changedSince(at(0), at(-1))).toBe(false);
+    expect(changedSince({ updatedAt: null }, at(0))).toBe(false);
   });
 
   it("explains each problem with the field's own label and limits", () => {

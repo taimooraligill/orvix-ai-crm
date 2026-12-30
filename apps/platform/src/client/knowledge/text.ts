@@ -94,14 +94,20 @@ export function joinDocument(parts: DocumentParts, title: string, view: string):
 }
 
 /**
- * "This document changed since you opened it" (A12): the title or the text moved. A status flip
- * (indexing finished) or an `updatedAt` that moved alone isn't a change, whoever caused it.
+ * "This document changed since you opened it" (A12): a newer version with another title or text. A
+ * status flip (indexing finished) or an `updatedAt` that moved alone isn't a change, whoever caused
+ * it. Nor is an older version: writes don't clear the database's read cache (ADR-0002), so a refetch
+ * after a save can bring back the one before it. `Instant` has one format, so text compares.
  */
 export function changedSince(
-  opened: Pick<DocumentSummary, "title" | "updatedAt"> & { content: string },
+  opened: Pick<DocumentSummary, "title"> & { content: string; updatedAt: string | null },
   latest: Pick<DocumentSummary, "title" | "updatedAt"> & { content: string },
 ): boolean {
-  return latest.title !== opened.title || latest.content !== opened.content;
+  return (
+    opened.updatedAt !== null &&
+    latest.updatedAt > opened.updatedAt &&
+    (latest.title !== opened.title || latest.content !== opened.content)
+  );
 }
 
 /** What the counter counts (A6): the UTF-8 bytes of exactly the text Save sends, title line included. */

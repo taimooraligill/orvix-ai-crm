@@ -6,7 +6,6 @@ import CircleAlert from "lucide-react/icons/circle-alert";
 import Plus from "lucide-react/icons/plus";
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
-import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import { useDelayedDeletes } from "../shell/delayed-delete";
 import { useMediaQuery } from "../shell/hooks";
@@ -188,7 +187,6 @@ export function KnowledgeScreen({
         return;
       }
       const created = await env.api.create({ title: read.title, content: read.content });
-      localWrites.add("tab", [created.id]);
       writeDocument(client, created);
       await refetchDocuments(client);
       setPhase("done");

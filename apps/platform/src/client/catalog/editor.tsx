@@ -36,14 +36,13 @@ import Trash2 from "lucide-react/icons/trash-2";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { useKeyboardBox } from "../chat/viewport";
-import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
 import { EditorFooter, MessageLine, saveMessage, useFieldInView } from "../shell/editor-footer";
 import { demoNotice } from "../shell/site";
 import { type UnsavedPrompt, useEditorGuard } from "../shell/unsaved";
 import { useCatalogEnv } from "./api";
-import { blankDraft, changedFields, draftOf, fieldOfPath, sameDraft } from "./draft";
+import { blankDraft, changedFields, changedSince, draftOf, fieldOfPath, sameDraft } from "./draft";
 import { noun } from "./format";
 import { catalogItemQuery, refetchCatalog, writeItem } from "./queries";
 import type { PriceInterval } from "./search";
@@ -129,7 +128,7 @@ export default function ListingEditor(props: ListingEditorProps) {
     if (
       base === null ||
       draft === null ||
-      (sameDraft(draft, base.draft) && base.updatedAt !== item.updatedAt)
+      (sameDraft(draft, base.draft) && changedSince(base, item))
     ) {
       const fresh = draftOf(item, spec);
       setBase({ draft: fresh, updatedAt: item.updatedAt });
@@ -139,17 +138,10 @@ export default function ListingEditor(props: ListingEditorProps) {
 
   const [saving, setSaving] = useState(false);
   const dirty = draft !== null && base !== null && !sameDraft(draft, base.draft);
-  // Never this tab's own save: not while it runs, and not once the server has taken it. A failed one
-  // counts for nothing, so it can't hide someone else's (1.14a).
+  // Never this tab's own save: not while it runs, and afterwards the form holds its version (1.14a).
   const changedElsewhere =
     preview?.changed === true ||
-    (dirty &&
-      item !== undefined &&
-      base?.updatedAt !== null &&
-      base?.updatedAt !== undefined &&
-      item.updatedAt !== base.updatedAt &&
-      !saving &&
-      localWrites.kindOf(item.id) === undefined);
+    (dirty && item !== undefined && base !== null && changedSince(base, item) && !saving);
 
   const [issues, setIssues] = useState<FormIssue[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -235,7 +227,6 @@ export default function ListingEditor(props: ListingEditorProps) {
         }
         saved = await env.api.update(id, patch);
       }
-      localWrites.add("tab", [saved.id]);
       writeItem(client, saved);
       const fresh = draftOf(saved, spec);
       setBase({ draft: fresh, updatedAt: saved.updatedAt });

@@ -61,6 +61,16 @@ export function blankDraft(spec: CatalogSpec): ItemDraft {
 
 export const sameDraft = (a: ItemDraft, b: ItemDraft) => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * "Changed since you opened it" (D9): a newer version than the one the form holds. An older one is
+ * never a change: writes don't clear the database's read cache (ADR-0002), so a refetch after a save
+ * can bring back the one before it. `Instant` has one format, so text compares.
+ */
+export const changedSince = (
+  opened: { updatedAt: string | null },
+  latest: Pick<CatalogItem, "updatedAt">,
+): boolean => opened.updatedAt !== null && latest.updatedAt > opened.updatedAt;
+
 /** The fields that differ between two valid bodies (a patch of the changed ones only). */
 export function changedFields(
   base: Record<string, unknown>,

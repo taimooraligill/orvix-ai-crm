@@ -850,8 +850,17 @@ describe("A12: changed since you opened it", () => {
     expect(changedSince(opened, { ...opened })).toBe(false);
     // Indexing finished (3.2's server may move updated_at when the status flips).
     expect(changedSince(opened, { ...opened, updatedAt: "2026-12-10T15:00:20.000Z" })).toBe(false);
-    expect(changedSince(opened, { ...opened, content: `${opened.content} More.` })).toBe(true);
-    expect(changedSince(opened, { ...opened, title: "Pet policy" })).toBe(true);
+    // Someone else's change, however soon after this tab's own save.
+    const newer = { ...opened, updatedAt: "2026-12-10T15:00:00.001Z" };
+    expect(changedSince(opened, { ...newer, content: `${opened.content} More.` })).toBe(true);
+    expect(changedSince(opened, { ...newer, title: "Pet policy" })).toBe(true);
+  });
+
+  it("is never the version before a save, which the database's read cache can bring back", () => {
+    const saved = { title: "Pets", content: "New.", updatedAt: "2026-12-10T15:00:20.000Z" };
+    const before = { title: "Pet policy", content: "Old.", updatedAt: "2026-12-10T15:00:19.999Z" };
+    expect(changedSince(saved, before)).toBe(false);
+    expect(changedSince({ ...saved, updatedAt: null }, before)).toBe(false);
   });
 });
 
