@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { KnowledgeEnvProvider } from "../../knowledge/api";
+import { refetchDocuments } from "../../knowledge/queries";
 import { KnowledgeScreen } from "../../knowledge/screen";
 import type { KnowledgeSearch } from "../../knowledge/search";
+import type { MockStore } from "../../mocks/store";
 import { delayedDeletes } from "../../shell/delayed-delete";
-import { confirmHold, focusMovedOn } from "../actions";
+import { confirmHold, failThenChange, focusMovedOn } from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -25,7 +27,14 @@ import {
  * deletes work locally, so the review can click through.
  */
 
-async function run(action: StateAction) {
+async function run(action: StateAction, store: MockStore, refresh: () => Promise<unknown>) {
+  if (action.kind === "fail-then-change") {
+    await failThenChange(() => {
+      action.change(store);
+      return refresh();
+    });
+    return;
+  }
   await confirmHold();
   if (action.flush) {
     await focusMovedOn();
@@ -40,17 +49,19 @@ export function KnowledgePreview({
 }: StateProps & { state: Pick<KnowledgeState, "build">; site?: "business" }) {
   const [brand] = useState(() => previewBrand(site));
   const view = useMemo(() => state.build(), [state]);
-  const env = useMemo(() => {
-    const store = previewStore(view);
-    return { api: previewKnowledgeApi(store, view), now: () => PREVIEW_NOW };
-  }, [view]);
+  const store = useMemo(() => previewStore(view), [view]);
+  const env = useMemo(
+    () => ({ api: previewKnowledgeApi(store, view), now: () => PREVIEW_NOW }),
+    [store, view],
+  );
+  const client = useStateQueries();
   const [search, setSearch] = useState<KnowledgeSearch>(view.search);
   useEffect(() => {
-    if (view.after) void during(run(view.after));
-  }, [view]);
+    if (view.after) void during(run(view.after, store, () => refetchDocuments(client)));
+  }, [view, store, client]);
   return (
     <KnowledgeEnvProvider value={env}>
-      <WorkspaceState {...page} client={useStateQueries()}>
+      <WorkspaceState {...page} client={client}>
         <KnowledgeScreen
           brand={brand}
           search={search}

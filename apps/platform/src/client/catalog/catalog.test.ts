@@ -20,7 +20,6 @@ import type { OrvixBrand } from "../shell/brand-types";
 import { DelayedDeletes, type DeleteToasts } from "../shell/delayed-delete";
 import { PROPERTY_PREFIX, propertyCommand, propertySearchQuery } from "../shell/property-search";
 import { blankDraft, changedFields, draftOf, fieldOfPath } from "./draft";
-import { type Listed, listOf, nextList } from "./flip";
 import { cardFacts, countText, filterChips, rangeText, toastTitle } from "./format";
 import {
   availableSorts,
@@ -743,87 +742,6 @@ async function route<K extends "catalog.create" | "catalog.update">(
     delayMs: 0,
   } as never);
 }
-
-describe("what glides when the listings change (1.11c, ADR-0021 C8)", () => {
-  /** Whether each list in turn glides, from the first one. */
-  const glides = (first: Listed, ...next: [ids: string, question?: string][]) => {
-    let at = first;
-    return next.map(([ids, question]) => {
-      at = nextList(at, [...ids], question);
-      return at.glides;
-    });
-  };
-
-  it("a table's rows glide for a delete, its Undo and a failed delete coming back", () => {
-    const first = listOf([..."abcd"], "newest");
-    expect(glides(first, ["acd", "newest"], ["abcd", "newest"])).toEqual([true, true]);
-    // Two deletes, then one comes back while another row leaves.
-    expect(
-      glides(first, ["acd", "newest"], ["ad", "newest"], ["abd", "newest"], ["bd", "newest"]),
-    ).toEqual([true, true, true, true]);
-    // A commit that changes nothing in between.
-    expect(glides(first, ["acd", "newest"], ["acd", "newest"], ["abcd", "newest"])).toEqual([
-      true,
-      false,
-      true,
-    ]);
-  });
-
-  it("the answer to a filter, a search or a sort is there at once", () => {
-    const first = listOf([..."abcd"], "newest");
-    // The last rows stay until the answer comes: they still answer the old question.
-    expect(glides(first, ["abcd", "newest"], ["bd", "condos"], ["abcd", "newest"])).toEqual([
-      false,
-      false,
-      false,
-    ]);
-    // The same rows answer the new question too; a delete right after it glides.
-    expect(glides(first, ["abcd", "price"], ["abd", "price"])).toEqual([false, true]);
-    // A row that left before the question changed is new to it.
-    expect(glides(first, ["bcd", "newest"], ["bcd", "price"], ["abcd", "price"])).toEqual([
-      true,
-      false,
-      false,
-    ]);
-  });
-
-  it("a new row, more rows and a new order are there at once", () => {
-    const first = listOf([..."abcd"], "price");
-    expect(glides(first, ["xabcd", "price"])).toEqual([false]);
-    expect(glides(first, ["abcdef", "price"])).toEqual([false]);
-    // An edited price moves its row past others: see-through rows would cross.
-    expect(glides(first, ["bcda", "price"])).toEqual([false]);
-    // Saving a demo listing swaps its ID for the copy's.
-    expect(glides(first, ["aXcd", "price"])).toEqual([false]);
-  });
-
-  it("cards glide on every change", () => {
-    const first = listOf([..."abcd"]);
-    expect(glides(first, ["bd"], ["bd"], ["xdb"], ["abcd"])).toEqual([true, false, true, true]);
-  });
-
-  it("whatever leaves and comes back glides; one new row or one swap stops it (property)", () => {
-    const lists = fc.uniqueArray(
-      fc.string({ minLength: 1, maxLength: 4, unit: "grapheme-ascii" }),
-      {
-        minLength: 3,
-        maxLength: 30,
-      },
-    );
-    fc.assert(
-      fc.property(lists, fc.infiniteStream(fc.boolean()), (raw, coin) => {
-        const all = raw.map((s, i) => `${i}-${s.replaceAll(",", "")}`);
-        const some = all.filter(() => coin.next().value);
-        const fewer = nextList(listOf(all, "q"), some, "q");
-        expect(fewer.glides).toBe(some.length !== all.length);
-        expect(nextList(fewer, all, "q").glides).toBe(some.length !== all.length);
-        expect(nextList(fewer, ["new", ...all], "q").glides).toBe(false);
-        const [a, b, ...rest] = all as [string, string, ...string[]];
-        expect(nextList(listOf(all, "q"), [b, a, ...rest], "q").glides).toBe(false);
-      }),
-    );
-  });
-});
 
 describe("U4: the mock checks attributes against the vertical", () => {
   const farmhouse = fixtureId("real-estate", "catalog", "decatur-modern-farmhouse");

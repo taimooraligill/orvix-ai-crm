@@ -71,6 +71,8 @@ export type StateAction =
   | { kind: "copy"; day: WeekdayKey; tick: readonly number[] }
   /** Someone else's change, after the page has shown the data before it. */
   | { kind: "elsewhere"; change: (store: MockStore) => void }
+  /** A save that fails, then someone else's change to the same hours. */
+  | { kind: "fail-then-change"; change: (store: MockStore) => void }
   /** The list behind "3 showings" or "+2" opened. */
   | { kind: "more" };
 
@@ -525,6 +527,19 @@ const BUILDERS: Readonly<Record<CalendarId, CalendarState["build"]>> = {
   "hours-changed": () => H({ openedWith: (hours) => ({ ...hours, sat: [["09:00", "12:00"]] }) }),
   "hours-failed": () =>
     H({ failure: true, draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
+  "hours-failed-changed": () => ({
+    ...H({ draft: (d) => ({ ...d, tue: { ...d.tue, open: false } }) }),
+    api: { setHours: "error" },
+    after: {
+      kind: "fail-then-change",
+      change: (store) => {
+        const priya = [...store.resources.values()].find((r) => r.key === "priya-raman");
+        if (!priya) return;
+        const weeklyHours = { ...priya.weeklyHours, sat: [["09:00", "12:00"]] };
+        store.resources.set(priya.id, { ...priya, origin: "own", weeklyHours } as typeof priya);
+      },
+    },
+  }),
   "hours-saved": () => ({
     ...H({ saved: true }),
     setup: (store: MockStore) => {

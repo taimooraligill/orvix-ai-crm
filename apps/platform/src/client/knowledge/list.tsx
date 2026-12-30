@@ -9,9 +9,9 @@ import {
 import FileText from "lucide-react/icons/file-text";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { ApiError } from "../api/client";
-import { useFlip } from "../catalog/flip";
 import { absoluteTime, relativeTime } from "../pipeline/format";
 import type { OrvixBrand } from "../shell/brand-types";
+import { useFlip } from "../shell/flip";
 import { chunksText, kilobytes, sourceLabel } from "./text";
 
 /**
@@ -254,7 +254,9 @@ export function DocumentListEmpty({ onNew, canAdd }: { onNew: () => void; canAdd
       data-slot="documents-empty"
       className="card grid justify-items-center gap-2 px-6 py-12 text-center"
     >
-      <p className="m-0 font-[620] text-foreground text-section">No documents yet</p>
+      <p className="m-0 font-[620] text-[1.375rem] text-foreground leading-snug">
+        No documents yet
+      </p>
       <p className="m-0 max-w-[48ch] text-muted-foreground text-ui">
         Add one with New document, or choose a Markdown or text file. The assistant answers from
         what you add here.
@@ -276,7 +278,9 @@ export function DocumentListError({ error, onRetry }: { error: unknown; onRetry:
       data-slot="documents-error"
       className="card grid justify-items-center gap-2 px-6 py-12 text-center"
     >
-      <p className="m-0 font-[620] text-foreground text-section">We couldn't load your documents</p>
+      <p className="m-0 font-[620] text-[1.375rem] text-foreground leading-snug">
+        We couldn't load your documents
+      </p>
       <p className="m-0 text-muted-foreground text-ui">
         {offline ? "Check your connection and try again." : "Try again in a moment."}
       </p>

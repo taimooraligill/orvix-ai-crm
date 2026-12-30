@@ -176,7 +176,7 @@ async function blocks(
   content: ReactNode,
   height: number,
   o: { lanes?: number; wider?: number },
-  rooms = ROOMS,
+  rooms: readonly number[] = ROOMS,
 ) {
   const root = await render(
     rooms.map((room) => (
@@ -203,9 +203,14 @@ beforeEach(() => {
   installThemes();
   resetPage();
 });
-afterEach(cleanup);
+afterEach(() => {
+  html.style.removeProperty("text-rendering");
+  html.style.removeProperty("font-size");
+  return cleanup();
+});
 
-describe("a showing's lines (1.11c, ADR-0021)", () => {
+// Hundreds of blocks a test: on a busy machine the slowest took 9 of the usual 15 s.
+describe("a showing's lines (1.11c, ADR-0021)", { timeout: 30_000 }, () => {
   it("two lines: AM/PM gives way first, then the icon, then the initials; time and client stay", async () => {
     const all = await sweep(<Two />, TWO.height);
     expect(steps(all)).toEqual([
@@ -232,6 +237,70 @@ describe("a showing's lines (1.11c, ADR-0021)", () => {
     expect(await sweep(<Two />, TWO.height, 3)).toEqual(all);
     html.dir = "rtl";
     expect(await sweep(<Two />, TWO.height)).toEqual(all);
+  });
+
+  it("answers the same for a one-digit hour at true letter widths, 0.1 px at a time", async () => {
+    // Browsers that don't round letters to whole pixels (macOS, phones, high-density screens) differ
+    // by 0.14 px between the font's plain zero and the even-width digits (1.14a).
+    html.style.setProperty("text-rendering", "geometricPrecision");
+    const at = async (content: ReactNode, height: number, rooms: readonly number[]) =>
+      [...(await blocks(content, height, {}, rooms))].map(shows);
+    /** Every 0.1 px around the widths where a two-digit hour's answer changes: found 5 px, then 1 px at a time. */
+    const changes = async (content: ReactNode, height: number) => {
+      let rooms: number[] = [];
+      let found = [ROOMS.filter((_, i) => i % 5 === 0 || i === ROOMS.length - 1)];
+      for (const step of [1, 0.1]) {
+        const all = await at(content, height, found.flat());
+        rooms = found.flat();
+        found = rooms.flatMap((room, i) => {
+          const from = rooms[i - 1];
+          if (from === undefined || all[i] === all[i - 1]) return [];
+          const [start, end] = step === 1 ? [from, room] : [room - 1.2, room + 0.2];
+          return [
+            Array.from(
+              { length: Math.round((end - start) / step) + 1 },
+              (_, n) => start + n * step,
+            ),
+          ];
+        });
+      }
+      return found;
+    };
+    for (const [content, height, shorts] of [
+      [
+        <Two key="2" agent={false} />,
+        TWO.height,
+        [<Two key="1" agent={false} clock="1:00" />, <Two key="9" agent={false} clock="9:05" />],
+      ],
+      [
+        <Two key="2" agent={false} period="오전" before />,
+        TWO.height,
+        [<Two key="1" agent={false} clock="1:00" period="오전" before />],
+      ],
+      [<One key="2" />, ONE.height, [<One key="1" clock="1:00" />]],
+    ] as const) {
+      const rooms = await changes(content, height);
+      expect(rooms.map((around) => around.length)).toEqual([15, 15]);
+      const all = await at(content, height, rooms.flat());
+      for (const short of shorts) expect(await at(short, height, rooms.flat())).toEqual(all);
+    }
+  });
+
+  it("the lines grow with larger text and never shrink below today's (1.14a)", async () => {
+    for (const [root, line, second] of [
+      ["15px", 16, 15],
+      ["16px", 16, 15],
+      ["17px", 17, 15.9375],
+      ["20px", 20, 18.75],
+    ] as const) {
+      html.style.fontSize = root;
+      const [block] = await blocks(<Two />, 60, {}, [150]);
+      const lines = [...(block as Element).querySelectorAll(".cal-line")];
+      expect(lines.map((el) => el.getBoundingClientRect().height)).toEqual([line, second]);
+      expect((block as Element).querySelector(".cal-time")?.getBoundingClientRect().height).toBe(
+        line,
+      );
+    }
   });
 
   it("keeps the clock where AM/PM comes first", async () => {

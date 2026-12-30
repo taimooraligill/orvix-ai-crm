@@ -39,6 +39,7 @@ import { useKeyboardBox } from "../chat/viewport";
 import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
+import { EditorFooter, MessageLine, saveMessage, useFieldInView } from "../shell/editor-footer";
 import { demoNotice } from "../shell/site";
 import { type UnsavedPrompt, useEditorGuard } from "../shell/unsaved";
 import { useCatalogEnv } from "./api";
@@ -111,6 +112,7 @@ export default function ListingEditor(props: ListingEditorProps) {
   const detail = useQuery({ ...catalogItemQuery(env, id), enabled: open && !isNew });
   const item = detail.data;
   const one = noun(brand, 1);
+  const removed = `This ${one} was removed, so your changes couldn't be saved.`;
   const title = useRef<HTMLHeadingElement>(null);
   const [popup, setPopup] = useState<HTMLElement | null>(null);
   const keyboard = useKeyboardBox(popup, phone && open);
@@ -135,7 +137,10 @@ export default function ListingEditor(props: ListingEditorProps) {
     }
   }, [item, isNew, base, draft, spec, preview?.draft]);
 
+  const [saving, setSaving] = useState(false);
   const dirty = draft !== null && base !== null && !sameDraft(draft, base.draft);
+  // Never this tab's own save: not while it runs, and not once the server has taken it. A failed one
+  // counts for nothing, so it can't hide someone else's (1.14a).
   const changedElsewhere =
     preview?.changed === true ||
     (dirty &&
@@ -143,12 +148,12 @@ export default function ListingEditor(props: ListingEditorProps) {
       base?.updatedAt !== null &&
       base?.updatedAt !== undefined &&
       item.updatedAt !== base.updatedAt &&
+      !saving &&
       localWrites.kindOf(item.id) === undefined);
 
   const [issues, setIssues] = useState<FormIssue[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [status, setStatus] = useState("");
-  const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const summary = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
@@ -228,7 +233,6 @@ export default function ListingEditor(props: ListingEditorProps) {
           setSaving(false);
           return;
         }
-        localWrites.add("tab", [id]);
         saved = await env.api.update(id, patch);
       }
       localWrites.add("tab", [saved.id]);
@@ -271,7 +275,7 @@ export default function ListingEditor(props: ListingEditorProps) {
         error instanceof ApiError && error.code === "NETWORK"
           ? "Your changes weren't saved: check your connection and try again."
           : error instanceof ApiError && error.code === "NOT_FOUND"
-            ? `This ${one} was removed, so your changes couldn't be saved.`
+            ? removed
             : "Your changes weren't saved. Try again in a moment.",
       );
     }
@@ -283,12 +287,19 @@ export default function ListingEditor(props: ListingEditorProps) {
     setBase({ draft: fresh, updatedAt: item.updatedAt });
     setDraft(fresh);
     setIssues([]);
+    setFailure(null);
   };
 
   const heading = isNew
     ? `New ${one}`
     : (item?.title ?? draft?.title ?? `${term(brand, "catalogItem", 1)}`);
   const inherited = item?.origin === "inherited";
+
+  // One place above the buttons, for a failed save, a change made elsewhere or both (1.14a). There's
+  // nothing to reload once it's gone.
+  const changed = changedElsewhere && !prompt && failure !== removed;
+  const message = saveMessage({ failure, changed, what: one, onReload: reload });
+  useFieldInView(failure, changed);
 
   return (
     <Sheet
@@ -356,19 +367,6 @@ export default function ListingEditor(props: ListingEditorProps) {
           className="relative grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain bg-surface px-5 py-5"
         >
           {prompt ? <PromptBar prompt={prompt} /> : null}
-          {changedElsewhere && !prompt ? (
-            <Notice
-              tone="info"
-              action={
-                <Button size="sm" variant="smoked" onClick={reload}>
-                  Reload
-                </Button>
-              }
-            >
-              This {one} changed since you opened it. Reload to see the latest version (your changes
-              here will be lost).
-            </Notice>
-          ) : null}
           {!isNew && !item ? (
             detail.isError ? (
               <Missing error={detail.error} one={one} onRetry={() => void detail.refetch()} />
@@ -428,10 +426,7 @@ export default function ListingEditor(props: ListingEditorProps) {
           ) : null}
         </div>
         {draft && (isNew || item) ? (
-          <div
-            data-toast-footer=""
-            className="flex flex-wrap items-center gap-2 border-hairline border-t bg-surface px-5 py-3"
-          >
+          <EditorFooter line={<MessageLine message={message} />}>
             <Button onClick={() => void save()} loading={saving} data-slot="editor-save">
               {inherited ? "Save as my copy" : isNew ? `Add ${one}` : "Save"}
             </Button>
@@ -441,16 +436,7 @@ export default function ListingEditor(props: ListingEditorProps) {
             <p role="status" className="m-0 ms-auto text-muted-foreground text-small">
               {failure ? "" : status}
             </p>
-            {failure ? (
-              <p
-                role="alert"
-                className="m-0 flex basis-full items-start gap-1.5 font-[520] text-danger-text text-small"
-              >
-                <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {failure}
-              </p>
-            ) : null}
-          </div>
+          </EditorFooter>
         ) : null}
       </SheetContent>
     </Sheet>
@@ -492,15 +478,7 @@ function PromptBar({ prompt }: { prompt: UnsavedPrompt }) {
   );
 }
 
-function Notice({
-  children,
-  action,
-  tone,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-  tone: "info";
-}) {
+function Notice({ children, tone }: { children: ReactNode; tone: "info" }) {
   return (
     <div
       data-slot="editor-notice"
@@ -508,7 +486,6 @@ function Notice({
       className="grid gap-2 rounded-control border border-border bg-soft p-3 text-soft-foreground text-small"
     >
       <p className="m-0">{children}</p>
-      {action ? <div>{action}</div> : null}
     </div>
   );
 }
@@ -537,7 +514,7 @@ function Summary({ issues, ref }: { issues: FormIssue[]; ref: React.Ref<HTMLDivE
                 event.preventDefault();
                 document.getElementById(`field-${issue.field}`)?.focus();
               }}
-              className="text-link underline underline-offset-2"
+              className="hit-area inline-flex min-h-6 items-center text-link underline underline-offset-2 pointer-coarse:min-h-11"
             >
               {issue.message}
             </a>
@@ -552,7 +529,7 @@ function Missing({ error, one, onRetry }: { error: unknown; one: string; onRetry
   const gone = error instanceof ApiError && error.code === "NOT_FOUND";
   return (
     <div role="alert" className="grid gap-2 py-6 text-center">
-      <p className="m-0 font-[620] text-foreground text-section">
+      <p className="m-0 font-[620] text-[1.0625rem] text-foreground">
         {gone ? `This ${one} isn't in your catalog` : `We couldn't load this ${one}`}
       </p>
       <p className="m-0 text-muted-foreground text-ui">

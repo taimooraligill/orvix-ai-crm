@@ -29,6 +29,7 @@ import {
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../components/tabs";
 import { cn } from "../lib/cn";
 import { prefersReducedMotion, springEasing } from "../lib/motion";
+import { useOverflowEdges } from "../lib/overflow-edges";
 
 /**
  * The pipeline board (ADR-0019 U1, D3, D5; design-system §11 "Pipeline"): columns of cards that
@@ -245,7 +246,7 @@ function ColumnsBoard<T>({
           data-slot="board-scroller"
           data-overflow-start={overflow.start ? "" : undefined}
           data-overflow-end={overflow.end ? "" : undefined}
-          className="board-scroller flex items-start gap-3 overflow-x-auto pt-0.5 pb-3 outline-none"
+          className="board-scroller edge-fade flex items-start gap-3 overflow-x-auto pt-0.5 pb-3 outline-none"
         >
           {columns.map((column) => (
             <Column
@@ -543,38 +544,6 @@ function rise(item: HTMLElement) {
     },
   );
   settleAnimation(item, animation, true);
-}
-
-/** Which sides of a horizontal scroller hide content (logical: start and end, RTL-aware). */
-function useOverflowEdges(ref: React.RefObject<HTMLElement | null>) {
-  const [edges, setEdges] = useState({ start: false, end: false });
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      // RTL scrolls with negative `scrollLeft`; its magnitude is the distance from the start.
-      const offset = Math.abs(el.scrollLeft);
-      const start = offset > 1;
-      const end = offset + el.clientWidth < el.scrollWidth - 1;
-      setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
-    };
-    const schedule = () => {
-      if (frame === 0) frame = requestAnimationFrame(measure);
-    };
-    measure();
-    el.addEventListener("scroll", schedule, { passive: true });
-    const observer = new ResizeObserver(schedule);
-    observer.observe(el);
-    for (const child of Array.from(el.children)) observer.observe(child);
-    return () => {
-      el.removeEventListener("scroll", schedule);
-      observer.disconnect();
-      if (frame !== 0) cancelAnimationFrame(frame);
-    };
-  }, [ref]);
-  return edges;
 }
 
 // ── Tabs layout (phones) ────────────────────────────────────────────────────────────────────────

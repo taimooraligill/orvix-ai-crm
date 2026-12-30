@@ -15,3 +15,14 @@
 @source not "../../../../packages/ui/src/browser";
 @source not "../../../../packages/ui/src/test";
 @source not "../../../../packages/ui/src/**/*.test.ts";
+
+/*
+ * A workspace page keeps its scrollbar's room from the start (1.14a): its data makes it longer than
+ * the window, and the scrollbar that appears then would take 15 px and move every line's end. With a
+ * mouse only: on a phone the scrollbar floats over the page and takes no room.
+ */
+@media (pointer: fine) {
+  html:has(.workspace-row) {
+    scrollbar-gutter: stable;
+  }
+}

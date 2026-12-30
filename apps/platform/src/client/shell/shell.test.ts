@@ -1,8 +1,11 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import routeTreeSource from "../routeTree.gen.ts?raw";
 import type { OrvixBrand } from "./brand-types";
 import { agencyBrand, brandByKey, term } from "./brands";
 import { workspaceCommands } from "./commands";
+import { MessageLine, saveMessage } from "./editor-footer";
 import { NAV } from "./nav";
 import { parseWorkspaceSearch } from "./search";
 import { sandboxStatus } from "./session";
@@ -13,6 +16,7 @@ import {
   shortcutKeys,
   shortcutPlatform,
 } from "./shortcuts";
+import { mayStay } from "./toast-area";
 
 /** The shell's pure parts (ADR-0017): routes ↔ nav, search params, shortcuts, commands, brands. */
 
@@ -226,5 +230,63 @@ describe("brands", () => {
     expect(sandboxStatus(null, false, now)).toBe("Sample data · your own copy");
     expect(sandboxStatus("2026-12-10T09:30:00Z", true, now)).toBe("Your copy · resets in 24 h");
     expect(sandboxStatus("2026-12-09T10:05:00Z", true, now)).toBe("Your copy · resets in 1 h");
+  });
+});
+
+describe("a toast that is showing keeps its place (1.14a)", () => {
+  // Beside an open sheet at 1440 px: the sheet is 464 px wide, the toast stands left of it.
+  const toast = { left: 393, right: 809, top: 780, bottom: 841 };
+  const column = { left: 265, right: 1425, top: 0, bottom: 900 };
+
+  it("stays when a sheet closes, though the middle is now elsewhere", () => {
+    expect(mayStay(toast, null, [])).toBe(true);
+  });
+
+  it("moves away from what it may never cover: a sheet, a message box, the dock", () => {
+    const sheet = { left: 600, right: 1064, top: 12, bottom: 888 };
+    expect(mayStay(toast, null, [sheet])).toBe(false);
+    expect(mayStay(toast, null, [{ ...sheet, left: 809 }])).toBe(true);
+    expect(mayStay(toast, null, [{ left: 0, right: 390, top: 780, bottom: 841 }])).toBe(true);
+    expect(mayStay(toast, null, [{ left: 0, right: 1440, top: 841, bottom: 900 }])).toBe(true);
+    expect(mayStay(toast, null, [{ left: 0, right: 1440, top: 840, bottom: 900 }])).toBe(false);
+  });
+
+  it("goes with its column when a side panel takes the room it stands in", () => {
+    expect(mayStay(toast, column, [])).toBe(true);
+    expect(mayStay(toast, { ...column, right: 800 }, [])).toBe(false);
+    expect(mayStay(toast, { ...column, left: 400 }, [])).toBe(false);
+  });
+});
+
+describe("the editors' line after a failed save and a change made elsewhere (1.14a)", () => {
+  const failure = "Your changes weren't saved. Try again in a moment.";
+  /** What the line says, by the role that announces it. */
+  const line = (failed: string | null, changed: boolean) => {
+    const message = saveMessage({ failure: failed, changed, what: "property", onReload: () => {} });
+    const markup = renderToStaticMarkup(createElement(MessageLine, { message }));
+    const said = (role: string) =>
+      (markup.match(new RegExp(`role="${role}"[^>]*>(.*?)</div>`))?.[1] ?? "?")
+        .replace(/<[^>]+>/g, "|")
+        .replace(/\|+/g, "|")
+        .replaceAll("&#x27;", "'")
+        .replace(/^\||\|$/g, "");
+    return { status: said("status"), alert: said("alert") };
+  };
+
+  it("says both in one alert, with Reload: a failure never hides the change", () => {
+    expect(line(failure, true)).toEqual({
+      status: "",
+      alert:
+        "Your changes weren't saved, and this property changed since you opened it. Reloading drops your edits.|Reload",
+    });
+  });
+
+  it("says one of them alone, and nothing without either", () => {
+    expect(line(failure, false)).toEqual({ status: "", alert: failure });
+    expect(line(null, true)).toEqual({
+      status: "This property changed since you opened it. Reloading drops your edits.|Reload",
+      alert: "",
+    });
+    expect(line(null, false)).toEqual({ status: "", alert: "" });
   });
 });

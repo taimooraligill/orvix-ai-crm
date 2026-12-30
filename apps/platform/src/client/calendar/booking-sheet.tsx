@@ -759,7 +759,9 @@ function Reschedule({
           data-slot="confirm-move"
           className="grid gap-3 rounded-[12px] border border-border bg-surface-2 p-4"
         >
-          <p className="m-0 font-[560] text-foreground text-ui">Move to {picked.label}?</p>
+          <p className="m-0 font-[560] text-foreground text-ui">
+            Move to <bdi>{picked.label}</bdi>?
+          </p>
           <p className="m-0 text-muted-foreground text-small">
             {booking.resource.name} keeps the {lowerNoun}; the old time becomes free.
           </p>

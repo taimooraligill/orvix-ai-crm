@@ -27,21 +27,18 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
-import { demoNotice } from "../shell/site";
-import { codePoints } from "../shell/text-rules";
-import { useEditorGuard } from "../shell/unsaved";
-import { useCalendarEnv } from "./api";
 import {
   EditorFooter,
-  EditorSheet,
-  ErrorSummary,
-  type FormIssue,
   IconMessage,
   type LineMessage,
   MessageLine,
   SaveButton,
-  SheetEmpty,
-} from "./editor-parts";
+} from "../shell/editor-footer";
+import { demoNotice } from "../shell/site";
+import { codePoints } from "../shell/text-rules";
+import { useEditorGuard } from "../shell/unsaved";
+import { useCalendarEnv } from "./api";
+import { EditorSheet, ErrorSummary, type FormIssue, SheetEmpty } from "./editor-parts";
 import {
   blankException,
   checkException,

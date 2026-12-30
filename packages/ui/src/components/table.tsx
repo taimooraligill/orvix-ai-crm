@@ -2,12 +2,14 @@ import ArrowDown from "lucide-react/icons/arrow-down";
 import ArrowUp from "lucide-react/icons/arrow-up";
 import ArrowUpDown from "lucide-react/icons/arrow-up-down";
 import type { ComponentProps, ReactNode } from "react";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { cn } from "../lib/cn";
+import { useOverflowEdges } from "../lib/overflow-edges";
 
 /**
  * A data table (design-system §11 "Pipeline", 1.9a): a real `<table>` in a card that scrolls
- * sideways when it must (the scroller takes keyboard focus and is named by the caption). Sortable
+ * sideways when it must (the scroller takes keyboard focus and is named by the caption); the edge
+ * that hides more columns fades, as the board's does, inside a frame that stays whole. Sortable
  * headers are buttons; the sorted column carries `aria-sort`. Rows stay 44 px tall at comfortable
  * density.
  */
@@ -19,32 +21,39 @@ export function Table({
   ...props
 }: ComponentProps<"table"> & { caption: ReactNode; captionVisible?: boolean }) {
   const id = useId();
+  const scroller = useRef<HTMLElement>(null);
+  const overflow = useOverflowEdges(scroller);
   return (
-    <section
-      aria-labelledby={id}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontally scrolling region must take keyboard focus to be scrolled (WCAG 2.1.1).
-      tabIndex={0}
-      data-slot="table-scroller"
-      className="card min-w-0 overflow-x-auto overflow-y-hidden p-0"
-    >
-      <table
-        data-slot="table"
-        className={cn("w-full border-collapse text-start text-ui", className)}
-        {...props}
+    <div className="card min-w-0 overflow-hidden p-0 outline-ring has-[[data-slot=table-scroller]:focus-visible]:outline-2 has-[[data-slot=table-scroller]:focus-visible]:outline-offset-2 has-[[data-slot=table-scroller]:focus-visible]:outline-solid">
+      <section
+        ref={scroller}
+        aria-labelledby={id}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a horizontally scrolling region must take keyboard focus to be scrolled (WCAG 2.1.1).
+        tabIndex={0}
+        data-slot="table-scroller"
+        data-overflow-start={overflow.start ? "" : undefined}
+        data-overflow-end={overflow.end ? "" : undefined}
+        className="edge-fade overflow-x-auto overflow-y-hidden outline-none"
       >
-        <caption
-          id={id}
-          className={cn(
-            captionVisible
-              ? "px-4 pt-3 pb-1 text-start text-muted-foreground text-small"
-              : "sr-only",
-          )}
+        <table
+          data-slot="table"
+          className={cn("w-full border-collapse text-start text-ui", className)}
+          {...props}
         >
-          {caption}
-        </caption>
-        {children}
-      </table>
-    </section>
+          <caption
+            id={id}
+            className={cn(
+              captionVisible
+                ? "px-4 pt-3 pb-1 text-start text-muted-foreground text-small"
+                : "sr-only",
+            )}
+          >
+            {caption}
+          </caption>
+          {children}
+        </table>
+      </section>
+    </div>
   );
 }
 

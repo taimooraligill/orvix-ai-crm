@@ -1,12 +1,4 @@
-import {
-  Button,
-  type ButtonProps,
-  cn,
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetTitle,
-} from "@orvix-ai-crm/ui";
+import { Button, cn, Sheet, SheetContent, SheetDescription, SheetTitle } from "@orvix-ai-crm/ui";
 import CircleAlert from "lucide-react/icons/circle-alert";
 import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useKeyboardBox } from "../chat/viewport";
@@ -276,97 +268,6 @@ export function SwapNotice({ texts, shown }: { texts: readonly string[]; shown: 
         </p>
       ))}
     </div>
-  );
-}
-
-export interface LineMessage {
-  text: ReactNode;
-  tone: "status" | "alert";
-}
-
-/**
- * The footer's message line (B10): the hint until there's something to say. `reserve` holds every
- * message it may show, invisible in the same cell, so the line is as tall as the longest from the
- * start and neither the form nor the buttons move when one lands.
- */
-export function MessageLine({
-  hint,
-  message,
-  reserve,
-}: {
-  hint: ReactNode;
-  message: LineMessage | null;
-  reserve: readonly ReactNode[];
-}) {
-  const cell = "col-start-1 row-start-1 m-0 self-center";
-  return (
-    <div data-slot="message-line" className="grid text-small">
-      {reserve.map((text, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of possible messages.
-        <div key={i} aria-hidden="true" className={cn(cell, "invisible")} inert>
-          {text}
-        </div>
-      ))}
-      <p className={cn(cell, "text-muted-foreground", message !== null && "invisible")}>{hint}</p>
-      <div role="status" className={cn(cell, "text-foreground")}>
-        {message?.tone === "status" ? message.text : null}
-      </div>
-      <div role="alert" className={cn(cell, "font-[520] text-danger-text")}>
-        {message?.tone === "alert" ? message.text : null}
-      </div>
-    </div>
-  );
-}
-
-/** A message with its icon, as the line shows it (and reserves it). */
-export function IconMessage({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex items-start gap-1.5">
-      <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0">{children}</span>
-    </span>
-  );
-}
-
-export function EditorFooter({ line, children }: { line: ReactNode; children: ReactNode }) {
-  return (
-    <div
-      data-toast-footer=""
-      className="grid gap-2.5 border-hairline border-t bg-surface px-5 pt-3 pb-3.5"
-    >
-      {line}
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-    </div>
-  );
-}
-
-/**
- * Save, as wide as its widest label, with the spinner inside its own padding: neither a new label
- * ("Save as my copy" → "Save") nor the spinner coming and going moves Cancel beside it.
- */
-export function SaveButton({
-  labels,
-  label,
-  ...props
-}: Omit<ButtonProps, "children"> & { labels: readonly string[]; label: string }) {
-  return (
-    <Button
-      {...props}
-      data-slot="editor-save"
-      className="px-7 [&>.animate-spin]:absolute [&>.animate-spin]:start-2.5"
-    >
-      <span className="grid">
-        {labels.map((text) => (
-          <span
-            key={text}
-            aria-hidden={text === label ? undefined : true}
-            className={cn("col-start-1 row-start-1 text-center", text !== label && "invisible")}
-          >
-            {text}
-          </span>
-        ))}
-      </span>
-    </Button>
   );
 }
 

@@ -179,11 +179,11 @@ export function TableView(props: TableViewProps) {
           <TableRow className="hover:bg-transparent">
             {head("name", "Name")}
             <TableHead>Stage</TableHead>
+            {head("next_showing", "Next showing")}
             <TableHead className="min-w-56">Intent</TableHead>
             <TableHead>Budget</TableHead>
             <TableHead>Urgency</TableHead>
             {head("score", "Score")}
-            {head("next_showing", "Next showing")}
             {head("recent", "Updated")}
           </TableRow>
         </TableHeader>
@@ -263,6 +263,9 @@ function Row({
           </MoveMenu>
         </span>
       </TableCell>
+      <TableCell className="whitespace-nowrap text-small">
+        {card.nextBooking?.label ?? "—"}
+      </TableCell>
       <TableCell className="max-w-72 text-muted-foreground text-small">
         <span className="block truncate" title={card.intent ?? undefined}>
           {card.intent ?? "—"}
@@ -275,9 +278,6 @@ function Row({
         {card.urgency ? URGENCY_OPTION_LABELS[card.urgency] : "—"}
       </TableCell>
       <TableCell className="tabular-nums">{card.score ?? "—"}</TableCell>
-      <TableCell className="whitespace-nowrap text-small">
-        {card.nextBooking?.label ?? "—"}
-      </TableCell>
       <TableCell className="whitespace-nowrap text-muted-foreground text-small">
         <time dateTime={card.updatedAt} title={absoluteTime(brand.locale, card.updatedAt)}>
           {relativeTime(brand.locale, card.updatedAt, now)}

@@ -15,6 +15,7 @@ import {
   emulateTouch,
   hexOf,
   hitsCircle,
+  html,
   installThemes,
   nextFrame,
   PRESET_KEYS,
@@ -691,6 +692,51 @@ describe("table and transcript", () => {
     expect(sorts).toEqual(["name"]);
     expect(q('[data-slot="table-scroller"]').getAttribute("aria-labelledby")).toBe(q("caption").id);
     expect(await seriousAxe()).toEqual([]);
+  });
+
+  it("fades the edge that hides more columns, inside a frame that stays whole (1.14a)", async () => {
+    const table = (width: number) => (
+      <div style={{ width }}>
+        <Table caption="Clients">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="min-w-64">Client</TableHead>
+              <TableHead className="min-w-64">Next showing</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow>
+              <TableCell>Nadia Brooks</TableCell>
+              <TableCell>Fri, Dec 11</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    );
+    const scroller = () => q('[data-slot="table-scroller"]');
+    const edges = () =>
+      ["start", "end"].filter((side) => scroller().hasAttribute(`data-overflow-${side}`)).join();
+    const mask = () => getComputedStyle(scroller()).maskImage;
+    for (const dir of ["ltr", "rtl"] as const) {
+      html.dir = dir;
+      await render(table(300));
+      await until(() => edges() === "end");
+      expect(mask()).toContain(dir === "ltr" ? "to right" : "to left");
+      const frame = scroller().parentElement as HTMLElement;
+      expect(getComputedStyle(frame).maskImage).toBe("none");
+      expect(getComputedStyle(frame).borderInlineEndWidth).toBe("1px");
+      const way = dir === "ltr" ? 1 : -1;
+      scroller().scrollLeft = 60 * way;
+      await until(() => edges() === "start,end");
+      scroller().scrollLeft = 2000 * way;
+      await until(() => edges() === "start");
+      cleanup();
+    }
+    html.dir = "ltr";
+    await render(table(700));
+    await nextFrame();
+    expect(edges()).toBe("");
+    expect(mask()).toBe("none");
   });
 
   it("renders a finished conversation read-only: numbered chips, sources, no live region", async () => {

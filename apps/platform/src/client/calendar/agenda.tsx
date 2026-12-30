@@ -2,9 +2,9 @@ import type { AvailabilityException, Booking, Resource } from "@orvix-ai-crm/con
 import { Avatar, cn, Skeleton, StatusBadge } from "@orvix-ai-crm/ui";
 import Video from "lucide-react/icons/video";
 import { Fragment, useRef } from "react";
-import { useFlip } from "../catalog/flip";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
+import { useFlip } from "../shell/flip";
 import { clientName, clockRange, dayHeading, kindLabel, officeRange, spanText } from "./format";
 import type { CalendarSpec } from "./spec";
 import {

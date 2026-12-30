@@ -19,7 +19,7 @@
 2. **`e2e/approved.json` is the only thing in git:** the approved commit, and the approved changes with a reason each. CI fails when an unlisted picture changes, when a listed one doesn't, and when a state disappears without being listed. A new state has no "before"; it's listed as new.
 3. **The approved commit can't move by mistake.** The first one is 1.14a's, once the owner has signed it off. After that it may only be a commit on `main` whose own picture job was green.
 4. **A later edit can't hide behind an approved change.** Before each commit, the final code's pictures are compared with the ones the owner approved: no difference.
-5. **Dark first:** every state in dark at 390×844 and 1440×900. Every state in light too, if a gate run stays under 25 minutes and the CI job under 12; if not, light covers the main pages. One pass at 768×1024 over the main pages.
+5. **Dark first:** every state in dark at 390×844 and 1440×900. Every state in light too, as long as the measured times stay under 25 minutes for a gate run and 12 for the CI job (owner, 2026-12-30, decision 55). One pass at 768×1024 over the main pages.
 6. **Two rules together,** both with Playwright's own comparison:
 
    | Rule | Catches | Most noise (78 pairs) | Smallest planted change it must catch |
@@ -30,7 +30,7 @@
 7. **A difference must come back.** A picture that differs is drawn again in both versions, and counts only if it differs again. Every redraw is printed, so noise stays visible.
 8. **The job only reports at first.** 78 pairs without a false alarm only show a rate below about 4% per picture, and a push compares more than 560. It may fail a push once the full set, compared with itself on GitHub, has passed five times in a row.
 9. **Real letter widths everywhere** (`--font-render-hinting=none`): Chrome on Linux rounds each letter to whole pixels, and that hid faults in the calendar and on Insights.
-10. **Photos:** plain stand-ins in CI. The contact sheet on the laptop uses the local cache, so the owner reviews real photos. No photo is stored in git or CI: Unsplash asks for its own addresses.
+10. **Photos:** plain stand-ins in CI, in every browser; a job that asks for a real photo fails (owner, decision 55). The contact sheet on the laptop uses the local cache, so the owner reviews real photos. No photo is stored in git or CI: Unsplash asks for its own addresses.
 11. **A Playwright update** gets one full comparison on the laptop, old browser against new. This method draws both versions with the same browser, so it can't see one.
 
 ### Movement and other browsers (1.14c)
@@ -65,4 +65,12 @@ To learn how GitHub's machines behave, one throwaway branch (`probe/1-14-picture
 
 ## Verification
 - **Plan round (2026-12-30), outside the repo** (`~/orvix-archive/gates/step-1-14/plan/`, each probe with its output): 20 pictures, 78 pairs of noise, 72 planted changes, 61 caught. With and without real letter widths all 20 pictures differ. Stand-ins answered all 78 photo requests. 17 pages at two sizes in Firefox without page errors.
-- **To do:** GitHub's noise and time (the probe), then the gates of 1.14b and 1.14c.
+- **The probe on GitHub (2026-12-30; two runs on `62fb096`, `~/orvix-archive/gates/step-1-14/probe/`):**
+  - **Noise:** two pictures of the same page differ by at most 16 px at tolerance 0.01 and by none at 0.1, so both rules stay.
+  - **Time:** 20 pictures take 8 to 12 s. For the full set in both themes that points to under 12 minutes on four machines, and about 19 on the laptop. An estimate, so 1.14b measures it.
+  - **What went wrong:** one picture hung for 30 s and stopped its job after 109 pictures. 5 of 48 WebKit pages on macOS stayed blank, most likely because the review build waits for its mock server. In the first run some WebKit and Firefox pictures showed real photos, because those browsers load them through the mock's service worker, which Playwright's `route` doesn't see. They were on GitHub for about two minutes; the owner accepted it as a mistake.
+  - **WebKit:** no plain fault. Glass isn't blurred there; the owner leaves it (1.14c looks for a check).
+  - The branch, the stored files and the pictures on GitHub were deleted the same day.
+- **1.14a's gate (2026-12-30), the method by hand:** the 563 pictures of `62fb096` against the new build. 359 the same, 72 with at most 40 faint pixels, 15 that didn't come back, 117 with a known reason, 0 unexplained.
+  - **Two rules weren't enough on their own:** a page that says it's ready too early gives the same wrong picture each time, so drawing it again can't catch it (the error pages, 1.14b).
+- **To do:** the gates of 1.14b and 1.14c.

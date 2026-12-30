@@ -3,15 +3,17 @@ import { CommandMenu, type CommandRecordGroup } from "@orvix-ai-crm/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CatalogEnvProvider, useCatalogEnv } from "../../catalog/api";
+import { refetchCatalog } from "../../catalog/queries";
 import { CatalogScreen } from "../../catalog/screen";
 import { type CatalogPatch, type CatalogSearch, patchSearch } from "../../catalog/search";
+import type { MockStore } from "../../mocks/store";
 import type { OrvixBrand } from "../../shell/brand-types";
 import { term } from "../../shell/brands";
 import { workspaceCommands } from "../../shell/commands";
 import { delayedDeletes, useDelayedDeletes } from "../../shell/delayed-delete";
 import { usePaintedMode } from "../../shell/hooks";
 import { propertyCommand, propertySearchQuery } from "../../shell/property-search";
-import { confirmHold, focusMovedOn, typeInto, waitFor } from "../actions";
+import { confirmHold, failThenChange, focusMovedOn, typeInto, waitFor } from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -34,8 +36,15 @@ import {
  * deletes work locally, so the review can click through.
  */
 
-async function run(action: StateAction) {
+async function run(action: StateAction, store: MockStore, refresh: () => Promise<unknown>) {
   switch (action.kind) {
+    case "fail-then-change": {
+      await failThenChange(() => {
+        action.change(store);
+        return refresh();
+      });
+      return;
+    }
     case "save": {
       (await waitFor('[data-slot="editor-save"]')).click();
       return;
@@ -63,10 +72,12 @@ export function CatalogPreview({ state, ...page }: StateProps & { state: Catalog
   const [brand] = useState(() => previewBrand());
   const spec = catalogSpecs[VERTICAL];
   const view = useMemo(() => state.build(), [state]);
-  const env = useMemo(() => {
-    const store = previewStore(view);
-    return { api: previewCatalogApi(store, view), now: () => PREVIEW_NOW };
-  }, [view]);
+  const store = useMemo(() => previewStore(view), [view]);
+  const env = useMemo(
+    () => ({ api: previewCatalogApi(store, view), now: () => PREVIEW_NOW }),
+    [store, view],
+  );
+  const client = useStateQueries();
   const [search, setSearch] = useState<CatalogSearch>(() =>
     view.after?.kind === "delete" ? { ...view.search, item: view.after.id } : view.search,
   );
@@ -75,14 +86,14 @@ export function CatalogPreview({ state, ...page }: StateProps & { state: Catalog
     [],
   );
   useEffect(() => {
-    if (view.after) void during(run(view.after));
-  }, [view]);
+    if (view.after) void during(run(view.after, store, () => refetchCatalog(client)));
+  }, [view, store, client]);
   if (!spec) throw new Error(`Preview: no catalog for ${VERTICAL}.`);
   return (
     <CatalogEnvProvider value={env}>
       <WorkspaceState
         {...page}
-        client={useStateQueries()}
+        client={client}
         aside={
           view.command ? (
             <PropertySearchState

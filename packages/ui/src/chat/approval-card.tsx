@@ -221,7 +221,9 @@ function Pending({
                   onClick={() => onPickAlternative?.(alt)}
                   className="inline-flex h-8 items-center rounded-capsule border border-border bg-surface px-3 font-[560] text-foreground text-small tabular-nums transition-[background-color,border-color,color] duration-(--d1) ease-standard hover:border-primary-7 hover:bg-primary-2 pointer-coarse:h-11"
                 >
-                  {alt.label.split(" · ")[0]} · {timeOfSlot(alt, locale)}
+                  <bdi>
+                    {alt.label.split(" · ")[0]} · {timeOfSlot(alt, locale)}
+                  </bdi>
                 </button>
               </li>
             ))}
@@ -232,7 +234,7 @@ function Pending({
           <ul className="m-0 grid list-none gap-2.5 p-0">
             <Detail icon={<CalendarClock aria-hidden="true" />} term="When">
               {slot ? (
-                <span className="tabular-nums">{slot.label}</span>
+                <bdi className="tabular-nums">{slot.label}</bdi>
               ) : (
                 <span className="text-muted-foreground">Not verified</span>
               )}
@@ -393,7 +395,7 @@ function Booked({ flow, terms, locale, onUndo, titleId, statusRef }: Part<"booke
       </div>
       <ul className="m-0 grid list-none gap-2.5 p-0">
         <Detail icon={<CalendarClock aria-hidden="true" />} term="When">
-          <span className="tabular-nums">{booking.label}</span>
+          <bdi className="tabular-nums">{booking.label}</bdi>
         </Detail>
         <Detail
           icon={<Avatar name={booking.resource.name} src={booking.resource.avatarUrl} size="sm" />}

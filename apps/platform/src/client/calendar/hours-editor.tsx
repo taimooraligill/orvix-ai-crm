@@ -24,19 +24,17 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
-import { useEditorGuard } from "../shell/unsaved";
-import { useCalendarEnv } from "./api";
 import {
   EditorFooter,
-  EditorSheet,
-  ErrorSummary,
   IconMessage,
   type LineMessage,
   MessageLine,
+  ReloadMessage,
   SaveButton,
-  SheetEmpty,
-  SwapNotice,
-} from "./editor-parts";
+} from "../shell/editor-footer";
+import { useEditorGuard } from "../shell/unsaved";
+import { useCalendarEnv } from "./api";
+import { EditorSheet, ErrorSummary, SheetEmpty, SwapNotice } from "./editor-parts";
 import { clockText, zoneLine } from "./format";
 import {
   checkHours,
@@ -218,8 +216,18 @@ export default function HoursEditor(props: HoursEditorProps) {
       </Button>
     </span>
   );
+  // Both at once, in the room the line has anyway: a failure never hides the change, or the next Save
+  // would replace someone's hours unseen (1.14a).
+  const bothText = (onReload?: () => void) => (
+    <ReloadMessage onReload={onReload}>
+      <IconMessage>Not saved, and these hours changed since you opened them.</IconMessage>
+    </ReloadMessage>
+  );
   const message: LineMessage | null = failure
-    ? { tone: "alert", text: <IconMessage>{failure}</IconMessage> }
+    ? {
+        tone: "alert",
+        text: changed ? bothText(reload) : <IconMessage>{failure}</IconMessage>,
+      }
     : changed
       ? { tone: "status", text: changedText(true) }
       : status
@@ -254,7 +262,11 @@ export default function HoursEditor(props: HoursEditorProps) {
               <MessageLine
                 hint={zoneLine(spec.locale, zone, env.now())}
                 message={message}
-                reserve={[changedText(false), <IconMessage key="offline">{OFFLINE}</IconMessage>]}
+                reserve={[
+                  changedText(false),
+                  <IconMessage key="offline">{OFFLINE}</IconMessage>,
+                  bothText(),
+                ]}
               />
             }
           >

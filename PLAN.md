@@ -1090,7 +1090,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     | the showings, small steps from 768 to 1920 px | 1.14b | — | when a step touches the calendar, the side bar or the assistant's panel |
     | `flow` (the booking) | 1.14c | 390 and 1440 px, in Chromium, WebKit and Firefox | 768 and 1024 px, Text size L, right to left, when a step touches the chat |
 
-- [ ] **1.14a What changes the look** (gate `127.0.0.1:4530`)
+- [x] **1.14a What changes the look** (done 2026-12-30; gate `127.0.0.1:4530` signed off with small changes, decision 55)
   - **First: WebKit,** from GitHub's pictures (the laptop lacks four system packages, decision 54). Plain faults are fixed here. If something needs a design choice or makes this part much bigger, the list goes to the owner first.
   - **Fixes** (measured on `62fb096`; numbers in the plan):
     1. **The page jump on the first message:** `overflow-anchor: none` on `#assistant-slot` (415 px at 390, 104 px at 768, never at 1440).
@@ -1111,26 +1111,31 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** the full verification of 1.13 on the final code, with the rules of decisions 49 and 51, and one planted fault for each fix.
   - **Did anything else move?** The 563 pictures of `62fb096` (`~/orvix-archive/gates/step-1-13/pictures/shots`) against the new build, made with the same script and settings. Every changed picture is listed with its reason. Then only the old gate scripts that these changes can affect; the report says which were left out.
   - **Done when:** the owner signs off the gate. The signed-off commit is the first approved version (`e2e/approved.json`, 1.14b).
+  - **Owner decisions at the gate (2026-12-30; decision 55):** glass in WebKit stays as it is. The landing page's switcher at 320 px (its words overlapped) is accepted, and so are the two rules for noise. Small changes before the commit: a failed save never hides "changed since you opened it" (one message says both, with Reload; ADR-0020 "The 1.14a gate"), the slow one-digit test, and the full name on hover in the Properties table.
+  - **Result (2026-12-30):** all 14 fixes. Firefox's failed check was wrong, not the page: it read the property `autocomplete`, which Firefox leaves empty, and the attribute is there. `pnpm verify --force` 21/21, 0 cached (Biome 481 files, boundaries 414 files in 10 packages; platform **659**, ui **361**, contracts 774, config 283, core 65, real estate 20, agency 3, ai/db/evals 1 each: **2,168** tests, 2,166 at the gate). `check:bundle` **24/24** (Worker 23.18 / 9.01 KiB, startup median 16.3 ms, max 17.4 ms, initial JS 121.44 KiB, landing JS 150.93, CSS 23.05, fonts 166.62; lazy: Properties 42.05, Knowledge 13.08, Pipeline 61.32, Insights 13.05, the calendar page 43.94; on intent: the listing editor 15.82, the document editor 18.52 KiB). The 563 pictures of `62fb096` against the gate's build: 359 the same, 72 with at most 40 faint pixels, 15 that didn't come back, 117 with a known reason, 0 unexplained. After the last edits: all 308 pictures of the three changed pages (Properties, Knowledge, the calendar) against the approved ones, none with a difference that comes back; the only new ones are the three new states at both sizes. The gates of 1.11c, 1.12 and 1.13 again, without the parts the pictures cover (listed on the review page). One planted fault for each fix, and 11 planted faults for the last edits, all caught.
 
 - [ ] **1.14b The pictures** (gate `127.0.0.1:4531`; no change to production code)
+  - **First of all: the ready mark on error pages (owner, 2026-12-30, decision 55).** All five pages whose data fails to load (`calendar/week-error`, `calendar/agenda-error`, `catalog/error`, `knowledge/list-error`, `pipeline/error`) say they're ready while they still show placeholders, in all but one of 28 tries at 1440 px. Eight of their ten pictures from 1.14a's gate show placeholders instead of the error, all five on phones. The cause: a failed load is tried once more after a second (`shouldRetry` in the pages' own queries, which overrides the state pages' `retry: false`), and nothing changes meanwhile, so `preview/ready.ts` takes the page as settled. `knowledge/doc-errors` is also marked before its "0 KB of 20 KB used" shows, and `calendar/hours-changed` once was before its message line existed. The same wrong picture comes back each time, so drawing it again can't catch it. Fix it before any comparison counts.
   - **How (ADR-0024): build both versions, store no picture.** CI and the laptop draw the approved version and the new one on the same machine and compare them. `e2e/approved.json` names the approved commit and lists the approved changes, each with its reason.
     - After the first one (1.14a), it may only name a commit on `main` whose own picture job was green. A test checks that.
     - A new state is listed as new. A state that disappears must be listed too.
     - CI fails when an unlisted picture changes, or a listed one doesn't.
     - **Before each commit,** the final code's pictures are compared with the ones the owner approved: no difference.
     - **A Playwright update** gets one full comparison on the laptop, old browser against new, because this method can't see it.
-  - **Which:** every state in **dark**, the theme a new visitor sees (`APPEARANCE_DEFAULTS`), at **390×844** and **1440×900**. Every state in **light** too, if a gate run stays under 25 minutes and the CI job under 12; if not, light covers the main pages. One pass at **768×1024** over the main pages. Whole pages for the landing page, Insights, Knowledge and the Pipeline board; two screens of Properties.
+  - **Which:** every state in **dark**, the theme a new visitor sees (`APPEARANCE_DEFAULTS`), at **390×844** and **1440×900**. Every state in **light** too, as long as the measured times stay under 25 minutes for a gate run and 12 for the CI job (owner, decision 55; the probe's estimate is about 19 and under 12, on four machines). One pass at **768×1024** over the main pages. Whole pages for the landing page, Insights, Knowledge and the Pipeline board; two screens of Properties.
   - **How much may differ:** two rules together: tolerance 0.1 with no differing pixel, and tolerance 0.01 with at most 40.
     - A picture that differs is drawn again in both versions. It counts only if the difference comes back. Every redraw is printed.
     - The job only reports until the full set, compared with itself on GitHub, has passed five times in a row.
   - **The set-up:** `@playwright/test` 1.65.2, the browser's clock at `PREVIEW_TIME`, the ready mark, `?bar=off`, still animations, clips as posters, real letter widths (`--font-render-hinting=none`).
-    - **Photos:** plain stand-ins in CI; the local Unsplash cache for the contact sheet on the laptop. No photo is stored in git or CI.
+    - **Photos:** plain stand-ins in CI, in every browser, and a job that asks for a real photo fails (owner, decision 55). WebKit and Firefox load photos through the mock's service worker, which Playwright's `route` doesn't see, so some of the probe's first pictures showed real ones. The contact sheet on the laptop uses the local Unsplash cache. No photo is stored in git or CI.
+    - **Scrollbars:** desktop pictures show real ones, as a visitor with a mouse sees them (owner, decision 55). Headless Chromium hides them but keeps their 15 px, so a workspace page would be 1,425 px wide in a 1,440 px picture (1.14a's own pictures were drawn without that room, to compare with 1.13's). If there's a reason against it, this part's plan says so.
+    - **A stuck picture** is tried again and printed, and doesn't end its job. In the probe one hung for 30 s and stopped its job after 109 pictures.
     - **CI prints only names and pixel counts.** No picture leaves the laptop.
   - **axe** on every entry, with no serious or critical finding; the notice, the links and the showings (table above); larger text at Text size S, M and L and Chrome's "Large", at 390, 768 and 1440 px; the 44 px tap areas beside axe's `target-size`.
   - **The contact sheet** (`pnpm preview:sheet` → `e2e/.sheet/index.html`): main pages first, then the states in folded groups; changes before and after side by side with a "changed only" switch; a tick and a note per picture, and one button that copies the notes as text.
   - **The checks themselves** (from 1.13's gate and after its push; the scripts named here are in `~/orvix-archive/gates/step-1-13/scripts/`):
     1. They keep the browser online themselves (`navigator.onLine` and the `offline` event), and each part logs the network's state beside the machine's load. Not with Playwright's `setOffline`: it also cuts off `127.0.0.1` (`found/offline.mjs`).
-    2. **A mock that never starts:** `startMocks()` waits for the service worker without a time limit, so the page stays empty and says nothing. Preview builds stop with a clear error.
+    2. **A mock that never starts:** `startMocks()` waits for the service worker without a time limit, so the page stays empty and says nothing. Preview builds stop with a clear error. This is also the likely reason why 5 of the probe's 48 WebKit pages on macOS stayed blank.
     3. A page that is opened a second time is counted and printed (`open-all.mjs` hid it).
     4. Every run keeps its own logs, so a later run never replaces a failed one.
     5. The media tests remove their own `/tmp/orvix-media-*` folders.
@@ -1155,6 +1160,9 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - `?latency=` is their method. Tab checks press at 150 ms or slower and count a Base UI focus guard as in transit.
   - **Fast Tab presses, compared once with 1.10a's build** (`51e1ee0`; carried from 1.10b): at 50 ms, on the laptop, to settle whether the workspace's toast-area observer slows Base UI's hand-back. Only its result is kept.
   - **WebKit (macOS) and Firefox (Linux) on every push:** the main pages and the booking flow (`flow`). They look for errors, sideways scrolling and missing parts, not for equal pictures, and only report until 1.16.
+  - **The glass in Safari (owner, 2026-12-30, decision 55).** GitHub's WebKit pictures show it without its blur. A look on a real iPhone isn't possible as things stand: 1.14's plan found no way to open a review page on one, and there's no public version before 1.16. Find a check that works before 1.16.
+    - **The owner's idea, not verified:** in the macOS job, open a real window, capture the screen with macOS's own `screencapture`, and print only whether the text behind a sheet is sharp or blurred. Store no picture.
+    - If that can't work, tell the owner, who will see whether an iPhone can be borrowed.
   - **Done when:** the 300 repeats are in the gate report with each check's failures, the browser jobs have run on GitHub, a removed fix and a check that fails now and then are both caught, and the owner has signed off.
 
 - [ ] **1.15 Performance budget**
@@ -1162,6 +1170,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Verify:** `pnpm lighthouse:landing && pnpm check:bundle`
   - **Note (0.11):** `check:bundle` already reports client JS gzip; this step turns the landing JS line into a failing budget (250 KB gzip) in `apps/platform/scripts/check-bundle-size.ts`. **Done in 1.7 (U1):** "landing JS gzip (entry + /)" fails above 250 KiB (142.04 KiB at 1.7); 1.15 adds Lighthouse.
   - **Note (1.4b):** the Lighthouse run hits the live Unsplash CDN. Measured in 1.4b: the 960 px AVIF cover is 35–73 KB and the 1920 px WebP fallback 310–510 KB, so `sizes` must let mobile pick the 960 px variant.
+  - **The headline at 768 px (owner, 2026-12-30, decision 55):** when its font arrives late, it grows from two lines to three and the text below moves 48 px (layout shift 0.0339). The same on `62fb096`.
   - **Unknown files in `dist` (owner, 2026-12-30; after 1.13's push):** `check:bundle` fails on them. Turbo's replay once brought back an old folder.
   - **Done when:** both budgets pass and are recorded.
 

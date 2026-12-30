@@ -41,6 +41,8 @@
  * UI's combobox under it, and none of the page's sheets has code in the page's own chunks.
  * 1.12 (ADR-0022 §23): the Insights page is one lazy chunk, at most 20 KiB gzip over the workspace's
  * first load, and none of it (bar the route tree's `?window=` parser) reaches either first load.
+ * 1.14a: the two shell modules only the workspace's pages use (`shell/flip.ts`, the glide of cards and
+ * rows, and `shell/editor-footer.tsx`, the editors' notices and buttons) stay off both first loads.
  * 1.13 (ADR-0023): the preview pages' ready mark (`data-preview-ready`) is preview code too: live
  * pages of a preview build carry it, production must not.
  * 1.15 adds Lighthouse.
@@ -568,6 +570,11 @@ const KNOWLEDGE_ONLY = [
   /^apps\/platform\/src\/client\/shell\/text-rules\.ts$/,
   /^packages\/ui\/src\/components\/upload-capsule\.tsx$/,
 ];
+/** Shell modules that only lazy pages use (1.14a): the glide, and the editors' notices and buttons. */
+const SHARED_LAZY = [
+  /^apps\/platform\/src\/client\/shell\/flip\.ts$/,
+  /^apps\/platform\/src\/client\/shell\/editor-footer\.tsx$/,
+];
 
 /**
  * Insights code that must load with its page only (1.12; ADR-0022 §23): all of it but the `?window=`
@@ -673,6 +680,14 @@ function landingReport() {
   );
   const rulesLazy = [...catalogModules, ...knowledgeModules].some((m) =>
     /^apps\/platform\/src\/client\/shell\/text-rules\.ts$/.test(m),
+  );
+  // 1.14a: the shell modules several lazy pages share are lazy too: they lived in a page's folder,
+  // where that page's own rule covered them.
+  const sharedInFirstLoad = [...new Set([...modules, ...workspaceModules])].filter((m) =>
+    SHARED_LAZY.some((p) => p.test(m)),
+  );
+  const sharedLazy = SHARED_LAZY.every((p) =>
+    [...catalogModules, ...knowledgeModules].some((m) => p.test(m)),
   );
   // 1.12 (ADR-0022 §23): so does Insights, and it stays small: its charts are our own.
   const { insights, insightsModules } = report.chunks;
@@ -803,6 +818,8 @@ function landingReport() {
     calendarSpec: calendarSpec ?? null,
     calendarSpecLazy,
     rulesLazy,
+    sharedInFirstLoad,
+    sharedLazy,
     landingModules: modules.length,
     htmlGzip: gzipSync(html).length,
     h1,
@@ -984,6 +1001,17 @@ const checks: Check[] = [
       landing.rulesLazy &&
       landing.knowledgeFiles.length > 0 &&
       landing.knowledgeEditorFiles.length > 0,
+    kind: "own",
+  },
+  {
+    name: "shared page parts off the first load",
+    value: landing.sharedInFirstLoad.length
+      ? landing.sharedInFirstLoad.join(", ")
+      : landing.sharedLazy
+        ? `${SHARED_LAZY.length} lazy module(s)`
+        : "not in the lazy chunks",
+    limit: "lazy only",
+    ok: landing.sharedInFirstLoad.length === 0 && landing.sharedLazy,
     kind: "own",
   },
   {

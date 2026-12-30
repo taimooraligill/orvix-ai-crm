@@ -49,11 +49,11 @@ export function Segmented<T extends string>({
     const g = group.getBoundingClientRect();
     const i = item.getBoundingClientRect();
     const rtl = getComputedStyle(group).direction === "rtl";
-    const border = rtl
-      ? Number.parseFloat(getComputedStyle(group).borderInlineStartWidth)
-      : Number.parseFloat(getComputedStyle(group).borderInlineStartWidth);
+    const border = Number.parseFloat(getComputedStyle(group).borderInlineStartWidth);
+    // The lens scrolls with the items, so what is scrolled away counts too (negative in RTL).
+    const from = group.scrollLeft;
     setLens({
-      offset: rtl ? i.right - g.right + border : i.left - g.left - border,
+      offset: from + (rtl ? i.right - g.right + border : i.left - g.left - border),
       width: i.width,
     });
   }, []);
@@ -106,7 +106,8 @@ export function Segmented<T extends string>({
           disabled={o.disabled}
           data-slot="segmented-item"
           className={cn(
-            "relative z-[1] inline-flex cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-capsule font-[560] text-muted-foreground transition-[color,background-color,border-color] duration-(--d1) ease-standard",
+            // Never narrower than its words: a group without the room scrolls, if its host lets it.
+            "relative z-[1] inline-flex shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-capsule font-[560] text-muted-foreground transition-[color,background-color,border-color] duration-(--d1) ease-standard",
             "hover:text-foreground data-checked:text-foreground data-disabled:cursor-not-allowed data-disabled:opacity-50 [&_svg]:size-4",
             size === "sm"
               ? "h-7 min-w-7 px-3 text-small pointer-coarse:min-h-11 pointer-coarse:min-w-11"

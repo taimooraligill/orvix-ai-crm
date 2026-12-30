@@ -112,6 +112,12 @@ export const CATALOG = [
     description: "Someone saved this listing while changes were open: Reload or keep typing.",
   },
   {
+    id: "editor-failed-changed",
+    title: "Editor, save failed and changed elsewhere",
+    description:
+      "The save didn't go through, then someone else's did: one message says both, with Reload.",
+  },
+  {
     id: "editor-copy-new-id",
     title: "Editor, the copy gets a new ID",
     description:

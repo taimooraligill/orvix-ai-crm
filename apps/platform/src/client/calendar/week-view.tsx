@@ -24,7 +24,7 @@ import {
   officeTimeParts,
   spanText,
 } from "./format";
-import { useSettledWidth } from "./settled";
+import { useSettledWidth, useTextScale } from "./settled";
 import type { CalendarSpec } from "./spec";
 import {
   type AgentDay,
@@ -113,7 +113,8 @@ export function WeekView({
   onOpenException,
   openDay,
 }: WeekViewProps) {
-  const hourPx = coarse ? HOUR_PX.coarse : HOUR_PX.fine;
+  const scale = useTextScale();
+  const hourPx = (coarse ? HOUR_PX.coarse : HOUR_PX.fine) * scale;
   const perMin = hourPx / 60;
   const height = (range.to - range.from) * perMin;
   const clientNoun = term(brand, "lead", 1);
@@ -121,7 +122,7 @@ export function WeekView({
   // The headers and the lanes follow the columns' settled width (measured before paint), so they
   // change once when a side panel or the rail opens or closes (B3).
   const [settled, measured] = useSettledWidth();
-  const maxLanes = Math.max(1, Math.floor((settled ?? FIRST_WIDTH) / MIN_LANE_PX));
+  const maxLanes = Math.max(1, Math.floor((settled ?? FIRST_WIDTH) / (MIN_LANE_PX * scale)));
 
   useGlide(grid, { layoutKey, from: range.from, perMin });
 
@@ -185,6 +186,7 @@ export function WeekView({
             perMin={perMin}
             height={height}
             coarse={coarse}
+            scale={scale}
             maxLanes={maxLanes}
             settled={settled}
             nowMinutes={day.today ? nowMinutes : null}
@@ -219,6 +221,7 @@ function DayColumn({
   perMin,
   height,
   coarse,
+  scale,
   maxLanes,
   settled,
   nowMinutes,
@@ -244,6 +247,8 @@ function DayColumn({
   perMin: number;
   height: number;
   coarse: boolean;
+  /** What larger text makes the hours and blocks grow by (`useTextScale`). */
+  scale: number;
   maxLanes: number;
   /** The columns' settled width: with the lanes, the room each showing's text has. */
   settled: number | null;
@@ -263,7 +268,7 @@ function DayColumn({
     : anyoneOpen(agentDays);
   const closed = complementSpans(openNow, range);
   const y = (m: number) => (Math.max(range.from, Math.min(range.to, m)) - range.from) * perMin;
-  const minPx = coarse ? MIN_BLOCK_PX.coarse : MIN_BLOCK_PX.fine;
+  const minPx = (coarse ? MIN_BLOCK_PX.coarse : MIN_BLOCK_PX.fine) * scale;
   const packed = packDay(
     blocks
       .slice()
@@ -277,7 +282,7 @@ function DayColumn({
         ),
       })),
     agent ? 1 : maxLanes,
-    { wanted: coarse ? BLOCK_PX.coarse : BLOCK_PX.fine, floor: height },
+    { wanted: (coarse ? BLOCK_PX.coarse : BLOCK_PX.fine) * scale, floor: height },
   );
   const summary = daySummary(spec, day, agent, agentDays, mine, blocks.length, brand);
   // One button in the header for all of them (B3).
@@ -382,7 +387,7 @@ function DayColumn({
                   spec={spec}
                   zone={zone}
                   booking={block.booking}
-                  height={place.height}
+                  height={place.height / scale}
                   textKey={textKey(settled, place.columns)}
                   lanes={place.columns}
                   showAgent={agent === null}
@@ -419,7 +424,7 @@ function DayColumn({
                   spec={spec}
                   zone={zone}
                   blocks={group.hidden}
-                  height={group.height}
+                  height={group.height / scale}
                   textKey={textKey(settled, group.columns)}
                   lanes={group.columns}
                   clientNoun={clientNoun}
@@ -471,7 +476,10 @@ function Band({
   );
 }
 
-/** A caption line's height, to count a block's lines (`.cal-line`; the border takes 2 px). */
+/**
+ * A caption line's height, to count a block's lines (`.cal-line`; the border takes 2 px). Blocks get
+ * their height at the usual text size: it and its lines grow together (`useTextScale`).
+ */
 const LINE_PX = 15;
 const linesIn = (height: number): number => Math.floor((height - 4) / LINE_PX);
 

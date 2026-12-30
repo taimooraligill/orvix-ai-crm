@@ -89,7 +89,7 @@ export function InsightsScreen({ brand, window, onWindow, onTalk, header }: Insi
   }
 
   return (
-    <div data-insights="" className="grid gap-6">
+    <div data-insights="" className="grid grid-cols-1 gap-6">
       {header(
         <Segmented
           label="Days shown"
@@ -105,7 +105,8 @@ export function InsightsScreen({ brand, window, onWindow, onTalk, header }: Insi
       <div
         aria-busy={summary.isFetching && summary.isPlaceholderData}
         className={cn(
-          "grid gap-8 transition-opacity duration-(--d2) ease-standard",
+          // One column of the page's width, never its content's: loading it was 10 px too wide at 320 px.
+          "grid grid-cols-1 gap-8 transition-opacity duration-(--d2) ease-standard",
           summary.isPlaceholderData && "opacity-50",
         )}
       >
@@ -133,7 +134,7 @@ const TESTS_LEAD =
 function Section({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="grid gap-3">
+    <section aria-labelledby={id} className="grid grid-cols-1 gap-3">
       <div className="grid gap-0.5">
         <h2 id={id} className="m-0 font-[640] text-[1.125rem] text-foreground">
           {title}
@@ -147,7 +148,9 @@ function Section({ title, lead, children }: { title: string; lead: string; child
 
 /** Two cards of one height, until a table opens in one: the other keeps its own then. */
 const Pair = ({ children }: { children: ReactNode }) => (
-  <div className="grid gap-4 has-[details[open]]:items-start md:grid-cols-2">{children}</div>
+  <div className="grid grid-cols-1 gap-4 has-[details[open]]:items-start md:grid-cols-2">
+    {children}
+  </div>
 );
 
 /** Holds a line's height open; a plain space would collapse with it. */
@@ -175,6 +178,18 @@ function Held({
         aria-hidden="true"
         className="skeleton absolute inset-x-0 inset-y-[0.15em] rounded-control"
       />
+    </span>
+  );
+}
+
+/** Text over an unseen copy of itself at its longest, so its arrival moves nothing (1.14a). */
+function Roomy({ room, children }: { room: ReactNode; children: ReactNode }) {
+  return (
+    <span className="grid grid-cols-1 [&>*]:col-start-1 [&>*]:row-start-1">
+      <span aria-hidden="true" className="invisible">
+        {room}
+      </span>
+      <span>{children}</span>
     </span>
   );
 }
@@ -233,7 +248,12 @@ function Stat({
               </span>
             ) : null}
             <span className="grid min-h-6 min-w-0 items-center">
-              <Held phase={phase} width={i === 0 ? "7rem" : "9rem"} missing={BLANK}>
+              {/* Never wider than its text will be: beside a label it would make that one wrap. */}
+              <Held
+                phase={phase}
+                width={i === 0 ? "7rem" : compact ? "6rem" : "9rem"}
+                missing={BLANK}
+              >
                 {note.content}
               </Held>
             </span>
@@ -284,7 +304,6 @@ function Loaded({
   const seconds = (ms: number | null | undefined, write = numbers.seconds) =>
     ms === null || ms === undefined ? "Too few" : write(ms);
   const total = current ? bookingsOf(current) : 0;
-  const earlier = current?.conversations === 0;
 
   const replies: Series[] = [
     {
@@ -328,65 +347,68 @@ function Loaded({
     </span>
   );
   const booked = (n: number) => `${numbers.count(n)} ${lower(booking(n), brand)}`;
+  const sentence = (began: number, shown: number, replyMs: number | null) => (
+    <>
+      <p className="text-pretty">
+        In the last {length} days{" "}
+        {began === 0 ? (
+          "no new conversation began"
+        ) : (
+          <>
+            the assistant had <strong>{talks(began)}</strong>
+          </>
+        )}
+        , and{" "}
+        {shown === 0 ? (
+          <>
+            <strong>no {lower(booking(1), brand)} was booked</strong>
+            {began === 0 ? "" : began === 1 ? " from it" : " from them"}
+          </>
+        ) : (
+          <>
+            {began === 0 ? "earlier ones" : began === 1 ? "it" : "they"} led to{" "}
+            <strong>{booked(shown)}</strong>
+          </>
+        )}
+        .
+      </p>
+      <p>
+        {replyMs === null ? (
+          "Too few replies so far to say how fast."
+        ) : (
+          <>
+            A typical reply took <strong>{numbers.secondsLong(replyMs)}</strong>.
+          </>
+        )}
+      </p>
+    </>
+  );
+  const measured = (n: number) =>
+    `Measured on ${numbers.count(n)} finished ${plural(n, "reply", "replies")}.`;
+  const leftOut = (stopped: number, failed: number) =>
+    `Left out: ${numbers.count(stopped)} stopped by the visitor, ${numbers.count(failed)} failed.`;
 
   return (
     <>
       <div className="grid gap-2">
-        {phase === "failed" ? (
-          // As high as the sentence it stands for.
-          <div className="grid min-h-[6em] text-lede sm:min-h-[4.5em]">
+        {/* The sentence stands on an unseen one with three-digit numbers, so loading, loaded and
+            failed are the same height at every width and text size (1.14a). */}
+        <div className="grid max-w-[29rem] grid-cols-1 text-foreground text-lede leading-[1.5] [&>*]:col-start-1 [&>*]:row-start-1 [&_p]:m-0">
+          <div aria-hidden="true" className="invisible">
+            {sentence(888, 888, 8800)}
+          </div>
+          {phase === "failed" ? (
             <Failed what={`the last ${length} days`} onRetry={onRetry} />
-          </div>
-        ) : (
-          <div
-            aria-live="polite"
-            className="max-w-[29rem] text-foreground text-lede leading-[1.5] [&>p]:m-0"
-          >
-            {current ? (
-              <>
-                <p className="text-pretty">
-                  In the last {length} days{" "}
-                  {current.conversations === 0 ? (
-                    "no new conversation began"
-                  ) : (
-                    <>
-                      the assistant had <strong>{talks(current.conversations)}</strong>
-                    </>
-                  )}
-                  , and{" "}
-                  {total === 0 ? (
-                    <>
-                      <strong>no {lower(booking(1), brand)} was booked</strong>
-                      {current.conversations === 0
-                        ? ""
-                        : current.conversations === 1
-                          ? " from it"
-                          : " from them"}
-                    </>
-                  ) : (
-                    <>
-                      {earlier ? "earlier ones" : current.conversations === 1 ? "it" : "they"} led
-                      to <strong>{booked(total)}</strong>
-                    </>
-                  )}
-                  .
-                </p>
-                <p>
-                  {current.replyMs.p50 === null ? (
-                    "Too few replies so far to say how fast."
-                  ) : (
-                    <>
-                      A typical reply took{" "}
-                      <strong>{numbers.secondsLong(current.replyMs.p50)}</strong>.
-                    </>
-                  )}
-                </p>
-              </>
-            ) : (
-              <Skeleton className="h-[6em] sm:h-[4.5em]" />
-            )}
-          </div>
-        )}
+          ) : (
+            <div aria-live="polite">
+              {current ? (
+                sentence(current.conversations, total, current.replyMs.p50)
+              ) : (
+                <Skeleton className="h-full" />
+              )}
+            </div>
+          )}
+        </div>
         <p className="m-0 max-w-[29rem] text-muted-foreground text-small">
           {data?.scope === "business"
             ? "Your customers' conversations with the assistant, added together. These totals hold no names and no messages."
@@ -528,20 +550,16 @@ function Loaded({
             }}
           />
           <p className="m-0 border-border border-t pt-3 text-muted-foreground text-small">
-            <span className="block">
+            <Roomy room={measured(888)}>
               <Held phase={phase} width="14rem" missing={BLANK}>
-                {current
-                  ? `Measured on ${numbers.count(current.replies.finished)} finished ${plural(current.replies.finished, "reply", "replies")}.`
-                  : null}
+                {current ? measured(current.replies.finished) : null}
               </Held>
-            </span>
-            <span className="block">
+            </Roomy>
+            <Roomy room={leftOut(8, 8)}>
               <Held phase={phase} width="16rem" missing={BLANK}>
-                {current
-                  ? `Left out: ${numbers.count(current.replies.stopped)} stopped by the visitor, ${numbers.count(current.replies.failed)} failed.`
-                  : null}
+                {current ? leftOut(current.replies.stopped, current.replies.failed) : null}
               </Held>
-            </span>
+            </Roomy>
           </p>
         </Card>
       </Section>

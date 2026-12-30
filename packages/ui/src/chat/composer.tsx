@@ -162,7 +162,7 @@ export function Composer({
           setLength(event.currentTarget.value.length);
           onDraftChange?.(event.currentTarget.value);
         }}
-        className="field-sizing-content max-h-[calc(6lh+1rem)] min-h-[max(1.5rem,calc(2.25rem*var(--space)))] flex-1 resize-none self-center bg-transparent py-2 text-foreground text-ui leading-normal outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+        className="field-sizing-content max-h-[calc(6lh+1rem)] min-h-[max(1.5rem,calc(2.25rem*var(--space)))] flex-1 resize-none self-center bg-transparent py-2 pointer-coarse:py-[0.6875rem] text-foreground text-ui leading-normal outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
       />
       {showCounter ? (
         <span

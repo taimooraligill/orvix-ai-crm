@@ -5,7 +5,7 @@ import { CalendarScreen } from "../../calendar/screen";
 import type { CalendarSearch } from "../../calendar/search";
 import type { MockStore } from "../../mocks/store";
 import { delayedDeletes } from "../../shell/delayed-delete";
-import { confirmHold, focusMovedOn, typeInto, waitFor } from "../actions";
+import { confirmHold, failThenChange, focusMovedOn, typeInto, waitFor } from "../actions";
 import { during } from "../ready";
 import {
   previewBrand,
@@ -32,6 +32,13 @@ async function run(
   action: StateAction,
   { search, store, refresh }: { search: CalendarSearch; store: MockStore; refresh: () => unknown },
 ) {
+  if (action.kind === "fail-then-change") {
+    await failThenChange(async () => {
+      action.change(store);
+      await refresh();
+    });
+    return;
+  }
   if (action.kind === "move") {
     (await waitFor('[data-slot="move-showing"]')).click();
     return;

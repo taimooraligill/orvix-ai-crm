@@ -69,7 +69,10 @@ export function AgencyLayout({ children }: { children: ReactNode }) {
       <SkipLink />
       <header className="sticky top-0 z-40 px-3 pt-3">
         <div className="glass mx-auto flex w-full max-w-6xl items-center gap-3 rounded-panel py-2 ps-4 pe-2 shadow-float sm:ps-5">
-          <Link to="/" className="shrink-0 whitespace-nowrap rounded-control py-1">
+          <Link
+            to="/"
+            className="shrink-0 whitespace-nowrap rounded-control py-1 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+          >
             <Logo brand={agency.logo} size={24} />
           </Link>
           <nav aria-label="Sections" className="ms-4 hidden flex-1 lg:block">

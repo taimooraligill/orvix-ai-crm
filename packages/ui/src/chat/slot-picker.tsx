@@ -74,7 +74,7 @@ export function SlotPicker({ slots, locale, selected, disabled, onPick, label }:
       {groups.map((group) => (
         <fieldset key={group.key} className="m-0 grid min-w-0 gap-1.5 border-0 p-0">
           <legend className="mb-1.5 p-0 font-[620] text-foreground text-small">
-            {group.label}
+            <bdi>{group.label}</bdi>
           </legend>
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {group.slots.map((slot) => {
@@ -95,7 +95,7 @@ export function SlotPicker({ slots, locale, selected, disabled, onPick, label }:
                       "disabled:cursor-not-allowed disabled:opacity-60",
                     )}
                   >
-                    {timeOfSlot(slot, locale)}
+                    <bdi>{timeOfSlot(slot, locale)}</bdi>
                     {single ? null : (
                       <span className="text-caption opacity-80">
                         · {slot.resource.name.split(" ")[0]}

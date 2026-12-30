@@ -55,6 +55,7 @@ import { clientName, exceptionWhen, hoursSummary, kindLabel, weekLabel, zoneLine
 import type { HoursPreview } from "./hours-editor";
 import { refreshAfterAvailability, refreshAfterWrite, weekQuery, writeException } from "./queries";
 import type { CalendarSearch } from "./search";
+import { useTextScale } from "./settled";
 import type { CalendarSpec } from "./spec";
 import {
   configRange,
@@ -416,7 +417,7 @@ export function CalendarScreen({
     />
   );
 
-  const hourPx = coarse ? HOUR_PX.coarse : HOUR_PX.fine;
+  const hourPx = (coarse ? HOUR_PX.coarse : HOUR_PX.fine) * useTextScale();
   // The screen owns its spacing, as the catalog's and the knowledge base's do (owner, 1.11a round 2):
   // the same 20 px under the header on the live page and on the state pages, whatever wraps it.
   return (

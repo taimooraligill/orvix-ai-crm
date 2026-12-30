@@ -389,26 +389,35 @@ function Controls({
         <span aria-hidden="true" className="font-[560] text-foreground text-small">
           Show
         </span>
-        <Segmented<string>
-          label={`Show ${spec.priceIntervals.one_time}, ${spec.priceIntervals.month} or any`}
-          size="sm"
-          value={interval}
-          onValueChange={(next) => {
-            const chosen = next === ANY ? undefined : (next as PriceInterval);
-            const patch: CatalogPatch = { interval: chosen };
-            if (chosen === undefined) {
-              patch.price = undefined;
-              if (search.sort === "price_asc" || search.sort === "price_desc")
-                patch.sort = undefined;
-            }
-            onSearch(patch);
-          }}
-          options={[
-            { value: ANY, label: "Any" },
-            { value: "one_time", label: spec.priceIntervals.one_time },
-            { value: "month", label: spec.priceIntervals.month },
-          ]}
-        />
+        {/* As high as the fields beside it, so its name stands in line with theirs (1.14a). */}
+        <div
+          className={
+            stacked
+              ? "grid"
+              : "flex h-[max(1.5rem,calc(2.5rem*var(--space)))] items-center pointer-coarse:min-h-11"
+          }
+        >
+          <Segmented<string>
+            label={`Show ${spec.priceIntervals.one_time}, ${spec.priceIntervals.month} or any`}
+            size="sm"
+            value={interval}
+            onValueChange={(next) => {
+              const chosen = next === ANY ? undefined : (next as PriceInterval);
+              const patch: CatalogPatch = { interval: chosen };
+              if (chosen === undefined) {
+                patch.price = undefined;
+                if (search.sort === "price_asc" || search.sort === "price_desc")
+                  patch.sort = undefined;
+              }
+              onSearch(patch);
+            }}
+            options={[
+              { value: ANY, label: "Any" },
+              { value: "one_time", label: spec.priceIntervals.one_time },
+              { value: "month", label: spec.priceIntervals.month },
+            ]}
+          />
+        </div>
       </div>
       {spec.filterFields.includes("price") ? (
         search.interval !== undefined ? (

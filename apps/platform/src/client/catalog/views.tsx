@@ -1,6 +1,7 @@
 import type { CatalogCard } from "@orvix-ai-crm/contracts";
 import {
   Button,
+  cn,
   ListingCover,
   Skeleton,
   type SortDirection,
@@ -15,7 +16,7 @@ import {
 import { useRef } from "react";
 import type { OrvixBrand } from "../shell/brand-types";
 import { term } from "../shell/brands";
-import { useFlip } from "./flip";
+import { useFlip } from "../shell/flip";
 import { cardPrice, categoryLabel } from "./format";
 import { ListingCardView } from "./listing-card";
 import type { CatalogSort } from "./search";
@@ -132,6 +133,9 @@ function fieldValue(field: CatalogFieldSpec, card: CatalogCard, locale: string):
 const ownLines =
   "border-separate border-spacing-0 [&_tr]:border-b-0 [&_tr>*]:border-hairline [&_tr>*]:border-b [&_thead]:border-b-0 [&_thead_tr>*]:border-border [&_tbody>tr:last-child>*]:border-b-0";
 
+/** 10 px beside each cell instead of 12: with it, all eight columns fit at 1440 px (1.14a). */
+const slim = "px-2.5";
+
 export function TableView(props: TableProps) {
   const { brand, spec, items, sort, priceSortable, onSort, phone } = props;
   const body = useRef<HTMLTableSectionElement>(null);
@@ -152,22 +156,25 @@ export function TableView(props: TableProps) {
       <Table caption={props.caption} className={ownLines}>
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="min-w-64">{term(brand, "catalogItem", 1)}</TableHead>
-            <TableHead>Type</TableHead>
+            <TableHead className={cn(slim, "min-w-56")}>{term(brand, "catalogItem", 1)}</TableHead>
+            <TableHead className={slim}>Type</TableHead>
             {priceSortable ? (
               <TableHead
+                className={slim}
                 sorted={priceSort}
                 onSort={() => onSort(sort === "price_asc" ? "price_desc" : "price_asc")}
               >
                 Price
               </TableHead>
             ) : (
-              <TableHead>Price</TableHead>
+              <TableHead className={slim}>Price</TableHead>
             )}
             {columns.map((field) => (
-              <TableHead key={field.key}>{field.label}</TableHead>
+              <TableHead key={field.key} className={slim}>
+                {field.label}
+              </TableHead>
             ))}
-            <TableHead>Status</TableHead>
+            <TableHead className={slim}>Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody ref={body}>
@@ -178,7 +185,7 @@ export function TableView(props: TableProps) {
               data-flip-key={card.id}
               onPointerEnter={() => props.onIntent(card.id)}
             >
-              <TableCell className="min-w-64">
+              <TableCell className={cn(slim, "min-w-56")}>
                 <div className="flex items-center gap-3">
                   <ListingCover
                     image={card.coverImage}
@@ -194,7 +201,10 @@ export function TableView(props: TableProps) {
                     onFocus={() => props.onIntent(card.id)}
                     className="hit-area grid min-h-6 min-w-0 rounded-[4px] text-start font-[600] text-foreground hover:text-link pointer-coarse:min-h-11"
                   >
-                    <span className="truncate text-ui">{card.title}</span>
+                    {/* Narrower since 1.14a, so the whole name is there on hover (as Pipeline's intent). */}
+                    <span className="truncate text-ui" title={card.title}>
+                      {card.title}
+                    </span>
                     {/* Always a second line, so every row has one height. */}
                     <span className="truncate font-[400] text-caption text-muted-foreground">
                       {card.locationLabel ?? "No address"}
@@ -202,18 +212,21 @@ export function TableView(props: TableProps) {
                   </button>
                 </div>
               </TableCell>
-              <TableCell className="whitespace-nowrap text-small">
+              <TableCell className={cn(slim, "whitespace-nowrap text-small")}>
                 {categoryLabel(spec, card.category)}
               </TableCell>
-              <TableCell className="whitespace-nowrap tabular-nums">
+              <TableCell className={cn(slim, "whitespace-nowrap tabular-nums")}>
                 {cardPrice(card, brand.locale)}
               </TableCell>
               {columns.map((field) => (
-                <TableCell key={field.key} className="whitespace-nowrap text-small tabular-nums">
+                <TableCell
+                  key={field.key}
+                  className={cn(slim, "whitespace-nowrap text-small tabular-nums")}
+                >
                   {fieldValue(field, card, brand.locale)}
                 </TableCell>
               ))}
-              <TableCell>
+              <TableCell className={slim}>
                 <span className="inline-flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
                   {card.active ? (
                     <span className="text-small">Shown</span>

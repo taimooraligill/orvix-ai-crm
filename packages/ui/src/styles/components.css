@@ -571,37 +571,43 @@
  */
 @layer components {
   .board-scroller {
-    --board-fade: 3rem;
-    scroll-padding-inline: var(--board-fade);
     overscroll-behavior-inline: contain;
   }
-  .board-scroller[data-overflow-end] {
-    mask-image: linear-gradient(to right, #000 calc(100% - var(--board-fade)), transparent);
+  /*
+   * A sideways scroller fades the edge that hides more (`useOverflowEdges`): the board's columns, and
+   * the tables' (1.14a). Its focus ring and its frame belong to an unmasked wrapper.
+   */
+  .edge-fade {
+    --edge-fade: 3rem;
+    scroll-padding-inline: var(--edge-fade);
   }
-  .board-scroller[data-overflow-start] {
-    mask-image: linear-gradient(to right, transparent, #000 var(--board-fade));
+  .edge-fade[data-overflow-end] {
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--edge-fade)), transparent);
   }
-  .board-scroller[data-overflow-start][data-overflow-end] {
+  .edge-fade[data-overflow-start] {
+    mask-image: linear-gradient(to right, transparent, #000 var(--edge-fade));
+  }
+  .edge-fade[data-overflow-start][data-overflow-end] {
     mask-image: linear-gradient(
       to right,
       transparent,
-      #000 var(--board-fade),
-      #000 calc(100% - var(--board-fade)),
+      #000 var(--edge-fade),
+      #000 calc(100% - var(--edge-fade)),
       transparent
     );
   }
-  [dir="rtl"] .board-scroller[data-overflow-end] {
-    mask-image: linear-gradient(to left, #000 calc(100% - var(--board-fade)), transparent);
+  [dir="rtl"] .edge-fade[data-overflow-end] {
+    mask-image: linear-gradient(to left, #000 calc(100% - var(--edge-fade)), transparent);
   }
-  [dir="rtl"] .board-scroller[data-overflow-start] {
-    mask-image: linear-gradient(to left, transparent, #000 var(--board-fade));
+  [dir="rtl"] .edge-fade[data-overflow-start] {
+    mask-image: linear-gradient(to left, transparent, #000 var(--edge-fade));
   }
-  [dir="rtl"] .board-scroller[data-overflow-start][data-overflow-end] {
+  [dir="rtl"] .edge-fade[data-overflow-start][data-overflow-end] {
     mask-image: linear-gradient(
       to left,
       transparent,
-      #000 var(--board-fade),
-      #000 calc(100% - var(--board-fade)),
+      #000 var(--edge-fade),
+      #000 calc(100% - var(--edge-fade)),
       transparent
     );
   }
@@ -938,19 +944,22 @@
  */
 .cal-block {
   --cal-room: calc(var(--cal-w, 100vw) / var(--cal-lanes, 1) - 12px);
+  /* The lines, and the one under a time or name, grow with larger text (1.14a). */
+  --cal-line: max(16px, 1rem);
+  --cal-line-2: max(15px, 0.9375rem);
 }
 .cal-line {
   display: flex;
   flex-wrap: wrap;
   column-gap: 4px;
   inline-size: max(100%, var(--cal-room));
-  block-size: 16px;
-  line-height: 16px;
+  block-size: var(--cal-line);
+  line-height: var(--cal-line);
   overflow: hidden;
 }
 .cal-line ~ .cal-line {
-  block-size: 15px;
-  line-height: 15px;
+  block-size: var(--cal-line-2);
+  line-height: var(--cal-line-2);
 }
 .cal-tail {
   flex: none;
@@ -960,12 +969,13 @@
   flex: 1 1 0;
   min-inline-size: min-content;
   max-inline-size: var(--cal-room);
-  block-size: 16px;
+  block-size: var(--cal-line);
   overflow: hidden;
 }
 /*
  * A one-digit hour keeps a second digit's room, and AM and PM the wider one's: they and the initials
- * stay or go for the whole week.
+ * stay or go for the whole week. The room is a real digit's, unseen: `1ch` is the font's plain zero,
+ * 0.14 px wider than the even-width digits a time is written in (1.14a).
  */
 .cal-time::before {
   content: "00:00";
@@ -973,18 +983,24 @@
   block-size: 0;
   visibility: hidden;
 }
-.cal-time[data-short] {
-  padding-inline-end: 1ch;
-}
-.cal-time[data-short]::before {
-  content: "0:00";
-}
 .cal-period {
   display: inline-grid;
 }
 .cal-period::after {
   content: attr(data-other);
+  grid-column: 1;
   block-size: 0;
+  visibility: hidden;
+}
+/* Beside the period where that comes last, and beside the clock where the clock does. */
+.cal-time[data-short]:not([data-period-first]) .cal-period::before {
+  content: "0";
+  grid-area: 1 / 2;
+  block-size: 0;
+  visibility: hidden;
+}
+.cal-time[data-short][data-period-first] > bdi > :last-child::after {
+  content: "0";
   visibility: hidden;
 }
 /* Where AM/PM comes first, the last line is the one to keep. */
@@ -993,7 +1009,7 @@
   flex-wrap: wrap;
   align-content: flex-end;
   column-gap: 0.25em;
-  block-size: 16px;
+  block-size: var(--cal-line);
 }
 /* The icon goes before a first name is cut short. */
 .cal-name {
@@ -1024,7 +1040,7 @@
   flex-wrap: wrap;
   column-gap: 4px;
   min-inline-size: min(100%, var(--cal-start));
-  block-size: 16px;
+  block-size: var(--cal-line);
   overflow: hidden;
 }
 .cal-who:has(> .cal-tail) {
@@ -1042,7 +1058,7 @@
 }
 .cal-count::before {
   content: "";
-  block-size: 16px;
+  block-size: var(--cal-line);
 }
 .cal-count-full {
   position: relative;
@@ -1053,7 +1069,7 @@
   align-items: center;
   gap: 1px;
   position: absolute;
-  inset-block-start: -16px;
+  inset-block-start: calc(-1 * var(--cal-line));
   inset-inline-start: 0;
 }
 .cal-closed {

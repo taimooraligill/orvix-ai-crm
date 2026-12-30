@@ -35,7 +35,10 @@ export const PARKING = "7e1c9f5d-4a7b-4c8d-8e9f-1a2b3c4d5e6f";
 export const COPY_ID = "8f2d0a6e-5b8c-4d9e-9f0a-2b3c4d5e6f70";
 
 /** What a state page does right after it renders. */
-export type StateAction = { kind: "delete"; id: string; flush?: boolean };
+export type StateAction =
+  | { kind: "delete"; id: string; flush?: boolean }
+  /** A save that fails, then someone else's change to the same document. */
+  | { kind: "fail-then-change"; change: (store: MockStore) => void };
 
 export interface KnowledgeStateView {
   search: KnowledgeSearch;
@@ -360,6 +363,12 @@ const BUILDERS: Readonly<Record<KnowledgeId, KnowledgeState["build"]>> = {
       failure: "Your changes weren't saved. Try again in a moment.",
       draft: { title: "Pet policy (updated)" },
     },
+  }),
+  "doc-failed-changed": () => ({
+    search: { doc: RENTING },
+    api: { update: "error" },
+    editor: { tab: "edit", draft: { title: "How renting works" } },
+    after: { kind: "fail-then-change", change: editRenting },
   }),
   "doc-copy-new-id": () => ({
     search: { doc: SHOWINGS },

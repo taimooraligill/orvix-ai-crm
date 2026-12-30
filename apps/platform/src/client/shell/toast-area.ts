@@ -99,9 +99,55 @@ export function measureToastArea(sidePanelOpen: boolean): CSSProperties | undefi
 const sameArea = (a: CSSProperties | undefined, b: CSSProperties | undefined) =>
   JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** The toasts on the page, without those that are leaving. */
+const TOASTS = '[data-slot="toast"]:not([data-ending-style])';
+const toastsNow = () => [...document.querySelectorAll<HTMLElement>(TOASTS)];
+/**
+ * The toasts drawn at least once. Until its first frame a toast may still take a better place: a
+ * delete adds its toast and closes the sheet in one go.
+ */
+const seen = new WeakSet<Element>();
+/** What no toast may cover: an editor sheet, the foot of an open assistant sheet, the phone's dock. */
+const COVERABLE = `${AVOID_SHEETS}, [role="dialog"][data-open] [data-slot="chat-foot"], [data-slot="dock"]`;
+
+type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+
+/**
+ * May the toasts people can already see stay where they are (1.14a)? When a sheet closes, the middle
+ * of the free area moves by up to 192 px, and a toast someone is reading would jump there. It stays,
+ * unless it stands on something no toast may cover (`others`), or outside the main column (`column`)
+ * beside an open side panel.
+ */
+export function mayStay(toasts: Box, column: Box | null, others: readonly Box[]): boolean {
+  if (column && (toasts.left < column.left || toasts.right > column.right)) return false;
+  return others.every(
+    (box) =>
+      toasts.right <= box.left ||
+      toasts.left >= box.right ||
+      toasts.bottom <= box.top ||
+      toasts.top >= box.bottom,
+  );
+}
+
+/** The same for the page as it is. At rest, so a toast that is still rising counts where it's going. */
+function toastsMayStay(sidePanelOpen: boolean): boolean {
+  const drawn = toastsNow().filter((toast) => seen.has(toast));
+  const place = drawn[0]?.closest('[data-slot="toaster"]')?.getBoundingClientRect();
+  if (!place) return false;
+  const top = place.bottom - Math.max(...drawn.map((toast) => toast.offsetHeight));
+  const main = sidePanelOpen ? document.getElementById("main") : null;
+  return mayStay(
+    { left: place.left, right: place.right, top, bottom: place.bottom },
+    main ? main.getBoundingClientRect() : null,
+    [...document.querySelectorAll(COVERABLE)].map((other) => other.getBoundingClientRect()),
+  );
+}
+
 /**
  * `measureToastArea`, kept current: on resize, when panels open or close, while a sheet slides in
- * (transition ends), and as the composer grows with a draft or a notice arrives above it.
+ * (transition ends), and as the composer grows with a draft or a notice arrives above it. Toasts
+ * that are showing keep their place where they can (`toastsMayStay`): only a new window size, or the
+ * main column moving beside a side panel, takes them along.
  */
 export function useToastArea(
   sidePanelOpen: boolean,
@@ -112,11 +158,19 @@ export function useToastArea(
   useEffect(() => {
     let frame = 0;
     let watched: Element | null = null;
+    let resized = false;
+    let column = "";
     const resize = new ResizeObserver(() => schedule());
     const measure = () => {
-      frame = 0;
-      const next = measureToastArea(sidePanelOpen);
-      setArea((prev) => (sameArea(prev, next) ? prev : next));
+      const box = document.getElementById("main")?.getBoundingClientRect();
+      const now = `${box?.left} ${box?.right}`;
+      const carried = resized || (sidePanelOpen && column !== "" && column !== now);
+      resized = false;
+      column = now;
+      if (carried || !toastsMayStay(sidePanelOpen)) {
+        const next = measureToastArea(sidePanelOpen);
+        setArea((prev) => (sameArea(prev, next) ? prev : next));
+      }
       const foot = document.querySelector('[role="dialog"][data-open] [data-slot="chat-foot"]');
       if (foot !== watched) {
         if (watched) resize.unobserve(watched);
@@ -125,7 +179,12 @@ export function useToastArea(
       }
     };
     const schedule = () => {
-      if (frame === 0) frame = requestAnimationFrame(measure);
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+        for (const toast of toastsNow()) seen.add(toast);
+      });
     };
     // A sheet's chat loads on demand: look for its composer for a moment after it opens.
     let tries = 0;
@@ -135,7 +194,11 @@ export function useToastArea(
     }, 100);
     const main = document.getElementById("main");
     if (main) resize.observe(main);
-    window.addEventListener("resize", schedule);
+    const onResize = () => {
+      resized = true;
+      schedule();
+    };
+    window.addEventListener("resize", onResize);
     document.addEventListener("transitionend", schedule, true);
     // Editor sheets open and close inside portals on <body> (1.10b): re-measure when they do. A
     // sheet that opens, closes or starts closing (a delete) is measured at once, before the next
@@ -151,8 +214,8 @@ export function useToastArea(
         schedule();
         return;
       }
-      if (frame !== 0) cancelAnimationFrame(frame);
       flushSync(measure);
+      schedule();
     });
     portals.observe(document.body, {
       childList: true,
@@ -163,7 +226,7 @@ export function useToastArea(
     return () => {
       portals.disconnect();
       window.clearInterval(poll);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", onResize);
       document.removeEventListener("transitionend", schedule, true);
       resize.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);

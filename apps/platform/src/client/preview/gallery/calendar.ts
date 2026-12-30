@@ -364,6 +364,12 @@ export const CALENDAR = [
     description: "A failed save, in the line kept for messages; nothing else moved.",
   },
   {
+    id: "hours-failed-changed",
+    title: "Hours: not saved, and changed elsewhere",
+    description:
+      "The save didn't go through, then someone else's did: one message says both, with Reload, in the line's own room.",
+  },
+  {
     id: "hours-saved",
     title: "Hours: saved as your copy",
     description:

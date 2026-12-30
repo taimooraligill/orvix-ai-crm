@@ -63,6 +63,18 @@ export async function focusMovedOn(): Promise<void> {
   scrollTo({ top: 0, behavior: "instant" });
 }
 
+/**
+ * Saves, lets it fail, then someone else's change arrives (1.14a). The editor's line must then say
+ * both, with Reload: if the failure hides the change, the page never counts as ready.
+ */
+export async function failThenChange(change: () => Promise<unknown>): Promise<void> {
+  const line = '[data-slot="message-line"] [role="alert"]';
+  (await waitFor('[data-slot="editor-save"]')).click();
+  await waitFor(`${line}:not(:empty)`);
+  await change();
+  await waitFor(`${line} button`);
+}
+
 /** Types into a field. React reads a value set behind its back only with the native setter. */
 export function typeInto(field: HTMLElement, text: string): void {
   if (!(field instanceof HTMLInputElement)) throw new Error("Preview: not a text field.");

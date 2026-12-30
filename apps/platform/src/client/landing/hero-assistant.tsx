@@ -113,13 +113,17 @@ export function HeroAssistant({ showcase }: { showcase: LandingShowcase }) {
             value={chosen}
             onValueChange={setChosen}
             options={showcase.scenarios.map((s, i) => ({ value: String(i), label: s.label }))}
-            className="max-w-full overflow-x-auto"
+            // On a narrow phone the three fit with less room beside their words; larger text scrolls (1.14a).
+            className="max-w-full overflow-x-auto [scrollbar-width:none] max-[430px]:[&>[role=radio]]:px-1.5"
           />
         ) : null}
       </div>
       <ChatFrame
         id="assistant-slot"
         host="hero"
+        // The first message swaps the samples for the conversation. The browser must not hold on to a
+        // line in here and scroll the page to where it went (1.14a).
+        className="[overflow-anchor:none]"
         brandName={showcase.name}
         brandTile={tile}
         replay={mode === "samples" || snapshot?.replay ? {} : null}

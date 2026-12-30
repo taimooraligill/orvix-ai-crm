@@ -32,6 +32,8 @@ export const COPY_ID = "7a1c3e5f-2b4d-4f6a-8c0e-1d3f5a7b9c2e";
 /** What a state page does right after it renders. */
 export type StateAction =
   | { kind: "save" }
+  /** A save that fails, then someone else's change to the same listing. */
+  | { kind: "fail-then-change"; change: (store: MockStore) => void }
   | { kind: "delete"; id: string; flush?: boolean }
   | { kind: "open-filters" }
   | { kind: "scroll-to"; selector: string };
@@ -176,6 +178,20 @@ const BUILDERS: Readonly<Record<CatalogId, CatalogState["build"]>> = {
   "editor-changed": () => ({
     search: { item: FARMHOUSE },
     editor: { draft: { summary: "Open house Saturday, 1–3 PM." }, changed: true },
+  }),
+  "editor-failed-changed": () => ({
+    search: { item: FARMHOUSE },
+    api: { update: "error" },
+    editor: { draft: { summary: "Open house Saturday, 1–3 PM." } },
+    after: {
+      kind: "fail-then-change",
+      change: (store) => {
+        const row = store.catalog.get(FARMHOUSE);
+        if (!row) return;
+        store.touch();
+        store.catalog.set(FARMHOUSE, { ...row, origin: "own", updatedAt: store.iso() });
+      },
+    },
   }),
   "editor-copy-new-id": () => ({
     search: { item: FARMHOUSE },

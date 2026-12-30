@@ -731,12 +731,12 @@ describe("the settled width (1.11b, B3)", () => {
 });
 
 describe("the state registry (§24)", () => {
-  it("has 80 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
+  it("has 81 states with unique kebab-case IDs, each loading its week through the mock routes", async () => {
     const { CALENDAR_STATES, previewCalendarApi, previewStore } = await import(
       "../preview/calendar/states"
     );
     const { addDays, localDateOf, weekStartOf } = await import("@orvix-ai-crm/core");
-    expect(CALENDAR_STATES).toHaveLength(80);
+    expect(CALENDAR_STATES).toHaveLength(81);
     const ids = CALENDAR_STATES.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const state of CALENDAR_STATES) {

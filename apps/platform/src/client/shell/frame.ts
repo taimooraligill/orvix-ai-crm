@@ -5,7 +5,7 @@
  */
 
 /** The workspace: a row of the side bar, the panels and the page. */
-export const WORKSPACE_ROW = "flex min-h-dvh p-3";
+export const WORKSPACE_ROW = "workspace-row flex min-h-dvh p-3";
 export const WORKSPACE_STICKY = "sticky top-3 h-[calc(100dvh-1.5rem)] self-start";
 export const WORKSPACE_RAIL = `${WORKSPACE_STICKY} me-3`;
 export const WORKSPACE_MAIN = "min-w-0 flex-1 px-1 pt-1 pb-28 md:px-3 md:pb-8 lg:px-5";

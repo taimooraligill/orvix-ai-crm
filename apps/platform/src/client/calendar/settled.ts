@@ -1,4 +1,4 @@
-import { type RefCallback, useCallback, useRef, useState } from "react";
+import { type RefCallback, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 /**
@@ -74,3 +74,18 @@ export function useSettledWidth(): [width: number | null, column: RefCallback<HT
   }, []);
   return [settled, column];
 }
+
+/** The page's text against its 16 px: Text size L is 1.0625, Chrome's own "Large" is 1.25. */
+const textScale = (): number =>
+  Number.parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+const onTextSize = (changed: () => void): (() => void) => {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.documentElement, { attributeFilter: ["data-text"] });
+  return () => observer.disconnect();
+};
+
+/**
+ * What the week's hours, blocks and lanes grow by, so larger text has the room it needs (1.14a).
+ * Never below 1: at Text size S a touch target keeps its 44 px.
+ */
+export const useTextScale = (): number => Math.max(1, useSyncExternalStore(onTextSize, textScale));

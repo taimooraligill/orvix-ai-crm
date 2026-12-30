@@ -1,7 +1,7 @@
 import { prefersReducedMotion, springEasing } from "@orvix-ai-crm/ui";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
@@ -17,11 +17,51 @@ const glideOf = (el: Element): Point => {
   return { x: matrix.e, y: matrix.f };
 };
 
-/** The same for what holds it: its nearest keyed ancestor (document order puts that one first). */
-const holderIn = (moved: Map<Element, Point>, el: Element): Point => {
-  const holder = el.parentElement?.closest("[data-flip-key]");
-  return (holder && moved.get(holder)) || STILL;
-};
+/** A keyed element: its place without any glide, and what its own running glide moves it by. */
+export interface Placed {
+  key: string;
+  /** Its nearest keyed ancestor's index in the same list (document order puts that one first). */
+  holder: number;
+  place: Point;
+  own: Point;
+}
+
+/** What each element is moved by on screen: its own glide and those of everything that holds it. */
+function carriedBy(items: readonly Pick<Placed, "holder" | "own">[]): Point[] {
+  const moved: Point[] = [];
+  for (const { holder, own } of items) {
+    const base = moved[holder] ?? STILL;
+    moved.push({ x: base.x + own.x, y: base.y + own.y });
+  }
+  return moved;
+}
+
+/**
+ * Where each element's own glide starts, so that nothing moves on screen as it begins: the way from
+ * its old place, less what its keyed ancestors' glides already carry (nested keys, 1.11a). `null`
+ * for one that needs no new glide: it's new, it hasn't moved, or its own glide already goes there.
+ */
+export function glideStarts(
+  items: readonly Placed[],
+  before: ReadonlyMap<string, Point>,
+): (Point | null)[] {
+  const running = carriedBy(items);
+  const moved: Point[] = [];
+  return items.map(({ key, holder, place, own }, i) => {
+    const base = moved[holder] ?? STILL;
+    const was = before.get(key);
+    const by = running[i] ?? STILL;
+    const start = was && {
+      x: was.x + by.x - place.x - base.x,
+      y: was.y + by.y - place.y - base.y,
+    };
+    const glides =
+      start !== undefined && (Math.abs(start.x - own.x) >= 0.5 || Math.abs(start.y - own.y) >= 0.5);
+    const now = glides ? start : own;
+    moved.push({ x: base.x + now.x, y: base.y + now.y });
+    return glides ? start : null;
+  });
+}
 
 /** What a list shows, and whether what stayed in it glides to its new place. */
 export interface Listed {
@@ -86,49 +126,39 @@ export function useFlip(
 ): void {
   const places = useRef(new Map<string, Point>());
   const last = useRef(listOf(ids, question));
-  /** Each element's place without any glide, and what the running ones move it by. */
+  /** The keyed elements with their places, less what the running glides move them by. */
   const measure = () => {
-    const now = new Map<string, Point>();
-    const gliding = new Map<Element, Point>();
-    for (const el of keyedIn(container.current)) {
-      const held = holderIn(gliding, el);
-      const own = glideOf(el);
-      const by = { x: held.x + own.x, y: held.y + own.y };
-      gliding.set(el, by);
+    const els = [...keyedIn(container.current)];
+    const items = els.map((el) => {
       const r = el.getBoundingClientRect();
-      now.set(el.dataset.flipKey as string, {
-        x: r.left + window.scrollX - by.x,
-        y: r.top + window.scrollY - by.y,
-      });
-    }
-    return { now, gliding };
+      const holder = el.parentElement?.closest<HTMLElement>("[data-flip-key]");
+      return {
+        key: el.dataset.flipKey as string,
+        holder: holder ? els.indexOf(holder) : -1,
+        place: { x: r.left + window.scrollX, y: r.top + window.scrollY },
+        own: glideOf(el),
+      };
+    });
+    carriedBy(items).forEach((by, i) => {
+      const { place } = items[i] as Placed;
+      place.x -= by.x;
+      place.y -= by.y;
+    });
+    return { els, items, now: new Map(items.map(({ key, place }) => [key, place])) };
   };
   // No dependency list: it runs after every commit, on purpose (places must stay current).
   useLayoutEffect(() => {
-    const { now, gliding } = measure();
+    const { els, items, now } = measure();
     last.current = nextList(last.current, ids, question);
     if (last.current.glides && !prefersReducedMotion()) {
       const easing = springEasing("spring-soft", container.current ?? undefined);
-      // What each element is moved by at the start, its keyed ancestors' glides included.
-      const carried = new Map<Element, Point>();
-      for (const el of keyedIn(container.current)) {
-        const base = holderIn(carried, el);
-        const own = glideOf(el);
-        carried.set(el, { x: base.x + own.x, y: base.y + own.y });
-        const before = places.current.get(el.dataset.flipKey as string);
-        const after = now.get(el.dataset.flipKey as string);
-        const by = gliding.get(el);
-        if (!before || !after || !by) continue;
-        const dx = before.x + by.x - after.x - base.x;
-        const dy = before.y + by.y - after.y - base.y;
-        // It hasn't moved, or its own glide is already taking it there.
-        if (Math.abs(dx - own.x) < 0.5 && Math.abs(dy - own.y) < 0.5) continue;
-        carried.set(el, { x: base.x + dx, y: base.y + dy });
-        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
-          duration: 520,
-          easing,
-        });
-      }
+      glideStarts(items, places.current).forEach((start, i) => {
+        if (!start) return;
+        els[i]?.animate(
+          [{ transform: `translate(${start.x}px, ${start.y}px)` }, { transform: "none" }],
+          { duration: 520, easing },
+        );
+      });
     }
     places.current = now;
   });

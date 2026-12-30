@@ -219,6 +219,12 @@ export const KNOWLEDGE = [
     description: "The save didn't go through: the text stays, with an error line.",
   },
   {
+    id: "doc-failed-changed",
+    title: "Save failed and changed elsewhere",
+    description:
+      "The save didn't go through, then someone else's did: one message says both, with Reload.",
+  },
+  {
     id: "doc-copy-new-id",
     title: "A saved copy with a new ID",
     description:

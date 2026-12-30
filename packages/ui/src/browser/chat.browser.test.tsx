@@ -558,6 +558,39 @@ describe("approval card (D3)", () => {
     );
   });
 
+  it("keeps a time in order on a right-to-left page: the digits, then AM or PM (1.14a)", async () => {
+    html.dir = "rtl";
+    const flows: BookingFlow[] = [
+      pending()["call-slots"] as BookingFlow,
+      { phase: "slot_taken", alternatives: slots, contact, contactMode: "edit", listingId: null },
+      { phase: "booked", booking, email: contact.email, undoSecondsLeft: null },
+    ];
+    for (const flow of flows) {
+      const root = await render(
+        <Panel messages={bookingConversation()} flows={{ "call-slots": flow }} />,
+      );
+      const card = root.querySelector('[data-slot="approval-card"]') as HTMLElement;
+      const wrong: string[] = [];
+      const seen = { card: 0, picker: 0 };
+      const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = texts.nextNode(); n; n = texts.nextNode()) {
+        const found = /\d{1,2}:\d{2}.(?:AM|PM)/u.exec((n as Text).data);
+        if (!found) continue;
+        seen[card.contains(n) ? "card" : "picker"] += 1;
+        const left = (at: number) => {
+          const range = document.createRange();
+          range.setStart(n as Text, at);
+          range.setEnd(n as Text, at + 1);
+          return range.getBoundingClientRect().left;
+        };
+        if (left(found.index) > left(found.index + found[0].length - 2)) wrong.push(found[0]);
+      }
+      expect(seen.card, flow.phase).toBeGreaterThanOrEqual(flow.phase === "slot_taken" ? 3 : 1);
+      expect(wrong, flow.phase).toEqual([]);
+      cleanup();
+    }
+  });
+
   it("books a verified slot only after the click, and checks the details first", async () => {
     const onApprove = vi.fn();
     const root = await render(

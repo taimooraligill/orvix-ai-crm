@@ -34,7 +34,7 @@ function Panel({
       <span className="grid size-11 place-items-center rounded-capsule bg-soft text-soft-foreground [&_svg]:size-5">
         {icon}
       </span>
-      <h2 className="m-0 font-[620] text-foreground text-section">{title}</h2>
+      <h2 className="m-0 font-[620] text-[1.375rem] text-foreground leading-snug">{title}</h2>
       <p className="m-0 max-w-[48ch] text-muted-foreground text-ui">{body}</p>
       {children}
     </div>

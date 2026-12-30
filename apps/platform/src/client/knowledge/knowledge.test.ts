@@ -928,9 +928,9 @@ describe("?docs=indexing (A12; mocks only)", () => {
 });
 
 describe("the knowledge state registry", () => {
-  it("has 42 unique states, each with a title, a description and a build", () => {
+  it("has 43 unique states, each with a title, a description and a build", () => {
     const ids = KNOWLEDGE_STATES.map((state) => state.id);
-    expect(ids).toHaveLength(42);
+    expect(ids).toHaveLength(43);
     expect(new Set(ids).size).toBe(ids.length);
     for (const state of KNOWLEDGE_STATES) {
       expect(state.title.length).toBeGreaterThan(0);

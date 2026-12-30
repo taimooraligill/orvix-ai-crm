@@ -29,6 +29,7 @@ import { ApiError } from "../api/client";
 import { useKeyboardBox } from "../chat/viewport";
 import { localWrites } from "../realtime/local-writes";
 import type { OrvixBrand } from "../shell/brand-types";
+import { EditorFooter, MessageLine, saveMessage, useFieldInView } from "../shell/editor-footer";
 import { demoNotice } from "../shell/site";
 import { withoutHiddenCharacters } from "../shell/text-rules";
 import { type UnsavedPrompt, useEditorGuard } from "../shell/unsaved";
@@ -139,6 +140,8 @@ const requestOf = (draft: Draft) => {
   return { title, content: joinDocument(draft.parts, title, draft.view) };
 };
 
+const REMOVED = "This document was removed, so your changes couldn't be saved.";
+
 // ── The sheet ─────────────────────────────────────────────────────────────────────────────
 
 export default function DocumentEditor(props: DocumentEditorProps) {
@@ -191,20 +194,22 @@ export default function DocumentEditor(props: DocumentEditorProps) {
     }
   }, [doc, isNew, base, dirty, preview?.draft]);
 
-  // "Changed since you opened it": someone else's save, never this tab's own (LocalWrites) and
-  // never the indexing flip (it changes neither the title nor the text; A12).
+  // "Changed since you opened it": someone else's save, never the indexing flip (it changes neither
+  // the title nor the text; A12) and never this tab's own: not while it runs, and not once the server
+  // has taken it (LocalWrites). A failed one counts for nothing, so it can't hide someone else's (1.14a).
+  const [saving, setSaving] = useState(false);
   const changedElsewhere =
     preview?.changed === true ||
     (dirty &&
       doc !== undefined &&
       base !== null &&
       changedSince({ ...base, updatedAt: base.updatedAt ?? doc.updatedAt }, doc) &&
+      !saving &&
       localWrites.kindOf(doc.id) === undefined);
 
   const [issues, setIssues] = useState<DocumentIssue[]>([]);
   const [failure, setFailure] = useState<string | null>(preview?.failure ?? null);
   const [status, setStatus] = useState(preview?.status ?? "");
-  const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const summary = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
@@ -335,7 +340,6 @@ export default function DocumentEditor(props: DocumentEditorProps) {
         }
         saved = await env.api.create(requestOf(draft));
       } else {
-        localWrites.add("tab", [id]);
         saved = await env.api.update(id, patchOf(draft));
       }
       localWrites.add("tab", [saved.id]);
@@ -387,7 +391,7 @@ export default function DocumentEditor(props: DocumentEditorProps) {
           : code === "NETWORK"
             ? "Your changes weren't saved: check your connection and try again."
             : code === "NOT_FOUND"
-              ? "This document was removed, so your changes couldn't be saved."
+              ? REMOVED
               : code === "RATE_LIMITED"
                 ? "Too many saves in a short time. Try again in a moment."
                 : "Your changes weren't saved. Try again in a moment.",
@@ -401,6 +405,7 @@ export default function DocumentEditor(props: DocumentEditorProps) {
     setBase(fresh);
     setDraft(draftOf(fresh));
     setIssues([]);
+    setFailure(null);
   };
 
   const inherited = doc?.origin === "inherited";
@@ -410,6 +415,12 @@ export default function DocumentEditor(props: DocumentEditorProps) {
   // already typed (the limit was reached elsewhere meanwhile): Save then says why, keeping it.
   const blockedNew = isNew && props.atLimit && !dirty;
   const issueOf = (field: DocumentField) => issues.find((issue) => issue.field === field);
+
+  // One place above the buttons, for a failed save, a change made elsewhere or both (1.14a). There's
+  // nothing to reload once it's gone.
+  const changed = changedElsewhere && !prompt && failure !== REMOVED;
+  const message = saveMessage({ failure, changed, what: "document", onReload: reload });
+  useFieldInView(failure, changed);
 
   return (
     <Sheet
@@ -475,18 +486,6 @@ export default function DocumentEditor(props: DocumentEditorProps) {
           className="relative grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain bg-surface px-5 py-5"
         >
           {prompt ? <PromptBar prompt={prompt} /> : null}
-          {changedElsewhere && !prompt ? (
-            <Notice
-              action={
-                <Button size="sm" variant="smoked" onClick={reload}>
-                  Reload
-                </Button>
-              }
-            >
-              This document changed since you opened it. Reload to see the latest version (your
-              changes here will be lost).
-            </Notice>
-          ) : null}
           {blockedNew ? (
             <Notice>{LIMIT_SENTENCE}</Notice>
           ) : !isNew && !doc ? (
@@ -566,10 +565,7 @@ export default function DocumentEditor(props: DocumentEditorProps) {
             </Button>
           </div>
         ) : draft && (isNew || doc) ? (
-          <div
-            data-toast-footer=""
-            className="flex flex-wrap items-center gap-2 border-hairline border-t bg-surface px-5 py-3"
-          >
+          <EditorFooter line={<MessageLine message={message} />}>
             <Button onClick={() => void save()} loading={saving} data-slot="editor-save">
               {inherited ? "Save as my copy" : isNew ? "Add document" : "Save"}
             </Button>
@@ -583,17 +579,7 @@ export default function DocumentEditor(props: DocumentEditorProps) {
             >
               {failure ? "" : status}
             </p>
-            {failure ? (
-              <p
-                role="alert"
-                data-slot="editor-failure"
-                className="m-0 flex basis-full items-start gap-1.5 font-[520] text-danger-text text-small"
-              >
-                <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-                {failure}
-              </p>
-            ) : null}
-          </div>
+          </EditorFooter>
         ) : null}
       </SheetContent>
     </Sheet>
@@ -827,14 +813,13 @@ function PromptBar({ prompt }: { prompt: UnsavedPrompt }) {
   );
 }
 
-function Notice({ children, action }: { children: ReactNode; action?: ReactNode }) {
+function Notice({ children }: { children: ReactNode }) {
   return (
     <div
       data-slot="editor-notice"
       className="grid gap-2 rounded-control border border-border bg-soft p-3 text-soft-foreground text-small"
     >
       <p className="m-0">{children}</p>
-      {action ? <div>{action}</div> : null}
     </div>
   );
 }
@@ -866,7 +851,7 @@ function Summary({ issues, ref }: { issues: DocumentIssue[]; ref: React.Ref<HTML
                 event.preventDefault();
                 document.getElementById(`field-${issue.field}`)?.focus();
               }}
-              className="hit-area rounded-[4px] text-link underline underline-offset-2"
+              className="hit-area inline-flex min-h-6 items-center text-link underline underline-offset-2 pointer-coarse:min-h-11"
             >
               {issue.message}
             </a>
@@ -881,7 +866,7 @@ function Missing({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const gone = error instanceof ApiError && error.code === "NOT_FOUND";
   return (
     <div role="alert" className="grid gap-2 py-6 text-center">
-      <p className="m-0 font-[620] text-foreground text-section">
+      <p className="m-0 font-[620] text-[1.0625rem] text-foreground">
         {gone ? "This document isn't in your knowledge base" : "We couldn't load this document"}
       </p>
       <p className="m-0 text-muted-foreground text-ui">
