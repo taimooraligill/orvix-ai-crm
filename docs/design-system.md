@@ -519,6 +519,7 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 - **A picture's name** is its entry, how it's shown, its width and its theme: `chat/approval+drawer@390-dark`. `*` in `e2e/approved.json` stands for anything.
 - **Outside the repo,** in `~/.cache/orvix-pictures`: the builds, the approved pictures, and a folder for each run. The results and logs of every run stay; pictures only of the last three.
 - **`photos` in that folder** leads to the local photos. Without it, and always in CI, the listings show stand-ins.
+- **A page that changes while its picture is made** is reported: parts that were replaced, and anything that no longer stands where it was scrolled to (1.14b2).
 - **`pnpm preview:sheet`** makes the contact sheet of the last run: what needs the owner's eyes first, the rest in folded groups, changes before and after. It's served on `127.0.0.1`, and the owner signs off in `docs/design-signoff.md` at the Phase 1 gate.
 - **Not part of `pnpm verify`,** `verify:fast` or the Stop hook: these run only the rules' own tests, without a browser or a network.
 

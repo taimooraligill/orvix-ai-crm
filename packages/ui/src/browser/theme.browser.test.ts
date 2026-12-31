@@ -1,10 +1,10 @@
 import "../test/entry.css";
 import { contrastRatio, generateBrandTheme, PRESETS, type TokenMap } from "@orvix-ai-crm/core";
-import axe from "axe-core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { applyAppearance, setAppearance } from "../appearance/appearance";
 import { APPEARANCE_DEFAULTS, APPEARANCE_STORAGE_KEY } from "../appearance/preferences";
+import { seriousAxe } from "../test/harness";
 import { type ThemeScope, themeCss } from "../theme/theme-css";
 
 /**
@@ -222,8 +222,7 @@ describe("rendered contrast (axe-core)", () => {
     const root = mount(
       `<main><p class="bg-canvas text-neutral-3 p-2">Too faint to read</p></main>`,
     );
-    const results = await axe.run(root, { resultTypes: ["violations"] });
-    expect(results.violations.map((v) => v.id)).toContain("color-contrast");
+    expect((await seriousAxe(root)).map((v) => v.id)).toContain("color-contrast");
   });
 
   for (const preset of PRESETS) {
@@ -233,13 +232,7 @@ describe("rendered contrast (axe-core)", () => {
         html.setAttribute("data-mode", mode);
         // The dark sidebar is translucent glass: axe measures it over the canvas.
         const root = mount(specimen);
-        const results = await axe.run(root, { resultTypes: ["violations"] });
-        const serious = results.violations.filter(
-          (v) => v.impact === "serious" || v.impact === "critical",
-        );
-        expect(
-          serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
-        ).toEqual([]);
+        expect(await seriousAxe(root)).toEqual([]);
       });
     }
   }

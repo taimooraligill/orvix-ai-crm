@@ -170,6 +170,14 @@ const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: numb
     touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
   });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A finger swipe towards the start over the phone's stage panel: only a swipe lets the next one fade in. */
+async function swipeToNext() {
+  await emulateTouch(true);
+  const p = center(q('[data-slot="board-panel"]'));
+  await touch("touchStart", p.x + 100, p.y);
+  for (let i = 1; i <= 6; i++) await touch("touchMove", p.x + 100 - i * 25, p.y + 2);
+  await touch("touchEnd", p.x - 50, p.y + 2);
+}
 
 async function press(from: { x: number; y: number }) {
   await mouse("mousePressed", from.x, from.y);
@@ -650,18 +658,30 @@ describe("phones: stage tabs (D5)", () => {
       await userEvent.keyboard("{ArrowRight}");
       await until(() => q('[data-slot="board-panel"]').getAttribute("data-column") === "qualified");
       // A finger swipe towards the start reveals the next stage.
-      await emulateTouch(true);
-      const panel = q('[data-slot="board-panel"]');
-      const p = center(panel);
-      await touch("touchStart", p.x + 100, p.y);
-      for (let i = 1; i <= 6; i++) await touch("touchMove", p.x + 100 - i * 25, p.y + 2);
-      await touch("touchEnd", p.x - 50, p.y + 2);
+      await swipeToNext();
       await until(() => q('[data-slot="board-panel"]').getAttribute("data-column") === "booked");
       expect(q('[data-slot="board-panel"]').getAttribute("data-enter")).toBe("next");
       expect(await seriousAxe()).toEqual([]);
     } finally {
       await page.viewport(1280, 900);
     }
+  });
+
+  it("the axe check waits until the next stage has faded in", async () => {
+    await render(<TestBoard layout="tabs" width={370} />);
+    await swipeToNext();
+    const panel = await until(() => document.querySelector('[data-enter="next"]'));
+    const [fade] = panel.getAnimations();
+    if (!fade) throw new Error("the panel doesn't fade in");
+    // Held 40 ms into its 320, as axe read it in CI: its text has too little contrast there.
+    fade.pause();
+    fade.currentTime = 40;
+    expect((await seriousAxe()).map((v) => v.id)).toEqual(["color-contrast"]);
+    // Let go, slowly enough that a check without the wait would still meet the faint text.
+    fade.updatePlaybackRate(0.2);
+    fade.play();
+    expect(await seriousAxe()).toEqual([]);
+    expect(fade.playState).toBe("finished");
   });
 });
 

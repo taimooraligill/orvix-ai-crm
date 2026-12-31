@@ -1150,11 +1150,15 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Measured (2026-12-31, the laptop; ADR-0024):** 22:19 minutes for the full set, 9.4 of them for dark and 8.7 for light, so light stays. 36:53 when the approved set has to be drawn first. GitHub's times come with the push.
   - **Verify:** `pnpm e2e:visual && pnpm preview:sheet`
   - **Done when** (this replaces "baselines are committed"): `e2e/approved.json` names this step's first commit; the full set of the new code differs from it in nothing, twice in a row on the laptop; the same set, compared with itself on GitHub, has passed five times in a row; each planted change is caught (a word, an icon, 1 px, a font, a colour step, an unlisted change, a listed one that didn't happen, a state that disappeared, a small button, a package changed only in the new version); and the owner has signed off the contact sheet.
-  - **Order after the sign-off (owner, decision 56):** the second commit (the tools), the push of both, then five clean runs of the full set on GitHub. The switch that lets the job fail a push moved to 1.14b2 (decision 57).
+  - **Order after the sign-off (owner, decision 56):** the second commit (the tools), the push of both, then five clean runs of the full set on GitHub. The switch that lets the job fail a push is 1.14c's first commit (decision 58).
 
 - [ ] **1.14b2 Faults that the pictures found** (gate `127.0.0.1:4531`: only the changed pictures, before and after)
   - **Agreed with 1.14b's sign-off (owner, 2026-12-31, decision 57).** A small step of its own, after the five runs on GitHub and before 1.14c. Its changes are the first ones listed in `e2e/approved.json`.
-  - **The approved commit first moves to 1.14b's second commit,** if its five runs are clean. While `29cba71` is approved, `checkApproved` answers "first" before it asks GitHub, so nothing tests that question.
+  - **Two commits, two pushes (owner, 2026-12-31, decision 58).** A repairs the checks. It changes nothing in the app, so it has no gate and is pushed at once. B holds points 1 to 6 below and waits for the gate.
+  - **Commit A, the checks:**
+    - **axe waits for a fade.** Run #33's `verify` was red because axe read the phone tabs' panel 40 ms into its 320. The wait is in `seriousAxe` itself, and no test calls axe on its own any more.
+    - **Whole-page pictures keep every scroll place.** `pipeline/scroll-end` was pictured 32 px short of its end, in every kept picture (decision 58). **Its check:** where everything that scrolls stands before and after the picture; a difference is reported like a replaced part.
+    - **The approved commit moves to `968bea3`,** 1.14b's second commit, whose five picture runs were clean. While `29cba71` was approved, `checkApproved` answered "first" before it asked GitHub, so nothing tested that question.
   1. **Sheets that scroll as a whole.** `SheetContent` itself scrolls (`packages/ui/src/components/sheet.tsx`), and its X lies in what scrolls. The editors' pattern everywhere: the header, the X and the buttons stay, only the middle scrolls.
      - **Measured on 1.14b's code** (`~/orvix-archive/gates/step-1-14/1.14b/scripts/sheets.mts`), px that the whole sheet scrolls:
 
@@ -1181,14 +1185,12 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
      - **The next approved pictures are drawn in the background** as soon as their commit exists, at low priority and never beside `pnpm verify`: the Stop hook's check has hit its 170 s limit beside a picture run. The drawing waits for a check, never the other way round.
      - **Long phone pages** are more than thin strips in the contact sheet.
      - **`"send_metrics": false`** in `wrangler.jsonc`, for the laptop and GitHub (an option of 4.171.0).
-  7. **The switch that lets the picture job fail a push** (from 1.14c), if the five runs are clean. Two things have to be seen working on GitHub first:
-     - the tool's own question, whether the approved commit's job was green;
-     - that the job sees real changes, which this step's own list proves. GitHub draws stand-ins instead of photos, so the list is tried that way on the laptop first (`CI=1` does it, but keeps no approved pictures).
-     - **So this step takes two pushes:** the changes with their list, and then, once the jobs have shown both, the switch. The comment beside `continue-on-error` in `ci.yml` still says "until 1.14c"; it goes with the switch.
+  - **Before B's push:** GitHub draws stand-ins instead of photos, so the list of changes is tried that way on the laptop first (`CI=1` does it, but keeps no approved pictures).
   - **Verify:** `pnpm verify && pnpm check:bundle && pnpm e2e:visual && pnpm preview:sheet`
   - **Done when:** only listed pictures differ, each check fails without its fix, and the owner has signed off the gate.
 
 - [ ] **1.14c Movement and other browsers** (gate `127.0.0.1:4532`; no change to production code)
+  - **First commit: the switch that lets the picture job fail a push** (owner, 2026-12-31, decisions 57 and 58). Two things have to have been seen working on GitHub in 1.14b2's pushes: the tool's own question, whether the approved commit's job was green (commit A), and that the job sees real, listed changes (commit B). The comment beside `continue-on-error` in `ci.yml` goes with it.
   - **The live check of the editors moves into the repo (owner, 2026-12-31, decision 56):** `both.mjs` and `after-save.mjs`, 182 checks (`~/orvix-archive/gates/step-1-14/1.14a/scripts/`): a failed save and someone else's change in all three editors, in both orders, at three sizes; the tab's own save; someone else's change within 15 s of it; and an older answer.
   - **Movement checks,** from the evidence folders of 1.10 to 1.13:
 

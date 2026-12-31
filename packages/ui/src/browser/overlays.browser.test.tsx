@@ -1,4 +1,3 @@
-import axe from "axe-core";
 import type { ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -388,22 +387,15 @@ describe("select: the accepted focus-guard exception (owner, 1.5b gate; ADR-0016
       </main>,
     );
     await open("select-content", root);
-    // Steady state, as on the gate page.
-    await new Promise((r) => setTimeout(r, 600));
     expect(document.querySelectorAll("[data-base-ui-focus-guard]").length).toBeGreaterThan(0);
-    const result = await axe.run(document, { resultTypes: ["violations"] });
-    const serious = result.violations.filter(
-      (v) => v.impact === "serious" || v.impact === "critical",
-    );
-    const unexpected = serious.flatMap((v) =>
-      v.nodes
-        .map((n) => n.target.join(" "))
+    const unexpected = (await seriousAxe()).flatMap(({ id, targets }) =>
+      targets
         .filter(
-          (t) =>
-            v.id !== "aria-hidden-focus" ||
-            !document.querySelector(t)?.matches("[data-base-ui-focus-guard]"),
+          (target) =>
+            id !== "aria-hidden-focus" ||
+            !document.querySelector(target)?.matches("[data-base-ui-focus-guard]"),
         )
-        .map((t) => `${v.id}: ${t}`),
+        .map((target) => `${id}: ${target}`),
     );
     expect(unexpected).toEqual([]);
   });

@@ -72,15 +72,48 @@ async function settle(page: Page, touch: boolean): Promise<void> {
   }, touch);
 }
 
-/** Everything on the page, to see whether it's still there after the picture. */
+/**
+ * The page before its picture: every part, and where all that scrolls stands. It goes back there when
+ * the window has its size again after the moment of 1 px (`prepare` in `browser.ts`): the styles did
+ * change meanwhile, the pipeline's column came back 32 px wider for one layout, and the browser
+ * pulled a board that stood at its end back by as much. In a `resize` event that wide layout still
+ * stands; the observer comes after the right one, and before that frame is painted.
+ */
 const remember = (page: Page) =>
   page.evaluate(() => {
-    Object.assign(window, { drawnOf: [...document.body.querySelectorAll("*")] });
+    const drawnOf = [...document.querySelectorAll("*")].map((el) => {
+      return { el, left: el.scrollLeft, top: el.scrollTop };
+    });
+    Object.assign(window, { drawnOf });
+    const back = new ResizeObserver(() => {
+      if (innerWidth < 10) return;
+      for (const { el, left, top } of drawnOf) {
+        if (el.scrollLeft !== left || el.scrollTop !== top)
+          el.scrollTo({ left, top, behavior: "instant" });
+      }
+    });
+    for (const { el, left, top } of drawnOf) if (left !== 0 || top !== 0) back.observe(el);
   });
-const replaced = (page: Page) =>
-  page.evaluate(() => {
-    const { drawnOf } = window as unknown as { drawnOf: Element[] };
-    return drawnOf.filter((el) => !el.isConnected).length;
+
+/** What isn't as it was before the picture, once the window has its own size again. */
+const changed = (page: Page) =>
+  page.evaluate(async () => {
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    while (innerWidth < 10) await frame();
+    for (let frames = 0; frames < 2; frames++) await frame();
+    const { drawnOf } = window as unknown as {
+      drawnOf: { el: Element; left: number; top: number }[];
+    };
+    const gone = drawnOf.filter(({ el }) => !el.isConnected).length;
+    const says = gone > 0 ? [`${gone} parts of the page were replaced`] : [];
+    for (const { el, left, top } of drawnOf) {
+      if (!el.isConnected) continue;
+      const [x, y] = [el.scrollLeft, el.scrollTop];
+      if (Math.abs(x - left) < 1 && Math.abs(y - top) < 1) continue;
+      const name = el.getAttribute("data-slot") ?? (el.id || el.localName);
+      says.push(`${name} scrolled from ${left}, ${top} to ${x}, ${y} px`);
+    }
+    return says;
   });
 
 async function shoot(page: Page, picture: Picture, problems: string[]): Promise<Buffer> {
@@ -104,8 +137,7 @@ async function shoot(page: Page, picture: Picture, problems: string[]): Promise<
     timeout: 15_000,
   });
   // Drawn after that, it would be the same wrong picture each time, in both versions.
-  const gone = await replaced(page);
-  if (gone > 0) problems.push(`${gone} parts of the page were replaced while its picture was made`);
+  for (const what of await changed(page)) problems.push(`${what} while its picture was made`);
   return png;
 }
 

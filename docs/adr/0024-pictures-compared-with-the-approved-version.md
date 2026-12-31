@@ -1,6 +1,6 @@
 # ADR-0024: Pictures are compared with the approved version, built again, and never stored
 
-- **Status:** Accepted (owner, 2026-12-30, decision 54: the plan with changes; 2026-12-31, decision 56: the first approved commit, an install for each version; decision 57: when the job may fail a push). Verified at 1.14b's gate; the rest at those of 1.14b2 and 1.14c.
+- **Status:** Accepted (owner, 2026-12-30, decision 54: the plan with changes; 2026-12-31, decision 56: the first approved commit, an install for each version; decisions 57 and 58: when the job may fail a push). Verified at 1.14b's gate; the rest at those of 1.14b2 and 1.14c.
 - **Date:** 2026-12-30
 - **Plan step:** 1.14a, 1.14b, 1.14b2, 1.14c. Later: 1.16 (the design gate), 2.12, and every step that changes the interface
 
@@ -32,7 +32,7 @@
    | Tolerance 0.01, at most 40 pixels | colour steps | 16 px | 116 px |
 
 7. **A difference must come back.** A picture that differs is drawn again in both versions, and counts only if it differs again. Every redraw is printed, so noise stays visible.
-8. **The job only reports at first.** 78 pairs without a false alarm only show a rate below about 4% per picture, and a push compares more than 560. It may fail a push once the full set, compared with itself on GitHub, has passed five times in a row, and two things have been seen working there: the question whether the approved commit's job was green, and a real, listed change (owner, 2026-12-31, decision 57; 1.14b2).
+8. **The job only reports at first.** 78 pairs without a false alarm only show a rate below about 4% per picture, and a push compares more than 560. It may fail a push once the full set, compared with itself on GitHub, has passed five times in a row, and two things have been seen working there: the question whether the approved commit's job was green, and a real, listed change (owner, 2026-12-31, decision 57). Both are seen in 1.14b2's pushes; the switch itself is 1.14c's first commit (decision 58).
 9. **Real letter widths everywhere** (`--font-render-hinting=none`): Chrome on Linux rounds each letter to whole pixels, and that hid faults in the calendar and on Insights.
 10. **Photos:** plain stand-ins in CI, in every browser; a job that asks for a real photo fails (owner, decision 55). The contact sheet on the laptop uses the local cache, so the owner reviews real photos. No photo is stored in git or CI: Unsplash asks for its own addresses.
 11. **A Playwright update** gets one full comparison on the laptop, old browser against new. This method draws both versions with the same browser, so it can't see one.
@@ -51,6 +51,8 @@
     - **A message in the middle of an odd width stands on half a pixel,** and its letters came out on either side of it: 13 and 11 of 24 times. Pictures put it on a whole pixel from the start: 24 of 24 the same.
     - **A tint or a message can end before the picture is taken.** A moved card's tint lasts 1.6 s. Timers from 1.6 to 10 s don't run out while a picture is made; a page that waits for one never gets ready, so that shows.
     - **For a whole page the browser makes the window 1 × 1 px for a moment.** The app changed to its phone layout and back, and lost what the state had set up: "scrolled to the end" was the plain board, and the open menu was gone, each time and in both versions, so no comparison could find it. The app now gets its last real answer during that moment, and a page that replaces its parts while its picture is made is reported.
+    - **The styles still change in that moment** (found by the owner after 1.14b's push, 1.14b2). On the way back the pipeline's column had its phone padding for one layout, so the board was 32 px wider and a board scrolled to its end was pulled back by as much, from 407 to 375 px. All kept pictures of `pipeline/scroll-end` showed a last column that was cut and faded; the one odd picture, in run #34, was right. With only the padding pinned the board stays at 407, and the two places differ by GitHub's own 63,999 and 276,617 px. Everything that scrolls now goes back to its place as the window gets its size back, before that frame is painted.
+    - **So the tool notes where everything that scrolls stands** before and after each picture, and reports a difference like a replaced part.
 16. **One browser process per site.** The mock's service worker keeps the process of each closed page alive for up to a minute: 9.5 GB for three workers, and 3.5 GB with `--process-per-site`.
 17. **The same time zone for every picture,** one that isn't the office's, so both times show.
 18. **States that look the same** at every size are listed at the end of a run: one of them may not show what it says. Judged by the same two rules as every picture; comparing bytes missed two or three of the four pairs, by chance.
@@ -105,4 +107,5 @@ To learn how GitHub's machines behave, one throwaway branch (`probe/1-14-picture
   - **Time, three pages at once:** dark 9.4 min, light 8.7, the whole run 22:19. When the approved set has to be drawn first: 16.7, 15.9 and 36:53. So light stays; a gate's first run after the approved commit moves is over the 25 minutes.
   - **Planted, all caught:** a word, an icon, 1 px, a font, a colour step (only by the second rule), an unlisted change, a listed one that didn't happen, a state that disappeared, a small button, and a package (the icons) changed only in the new version.
   - **Signed off** by the owner the same day (decision 57). What the pictures and the owner found is put right in 1.14b2.
-- **To do:** the times on GitHub (after the push), the gates of 1.14b2 and 1.14c.
+- **The five runs on GitHub (2026-12-31, `968bea3`, #33 to #37):** 25 of 25 picture jobs green; each run 1,155 the same, 0 changed, 0 not drawn, and one picture drawn again in the five together (above). **Time, each job's own:** the picture parts 4:19 to 6:35 min, the pages 2:45 to 3:39, against a limit of 12.
+- **To do:** the gates of 1.14b2 and 1.14c.

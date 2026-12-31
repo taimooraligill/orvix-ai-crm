@@ -178,10 +178,37 @@ export interface AxeIssue {
 }
 
 /**
- * axe-core on `context` (its default rules, as at the 1.5a gate, plus `target-size`, WCAG 2.5.8,
- * which axe ships disabled): serious and critical violations only.
+ * Waits until every animation that will end has ended. Text that's still fading in has too little
+ * contrast on its way: axe read the phone tabs' panel 40 ms into its 320 (CI 52945003010).
+ */
+async function still(timeout = 5000): Promise<void> {
+  const moving = () =>
+    document
+      .getAnimations()
+      .filter(
+        ({ playState, effect }) =>
+          playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
+      );
+  const start = performance.now();
+  // Two calm frames in a row: one animation can start another as it ends.
+  for (let calm = 0; calm < 2; calm = moving().length > 0 ? 0 : calm + 1) {
+    if (performance.now() - start > timeout) {
+      const names = moving().map((a) =>
+        a instanceof CSSAnimation ? a.animationName : a.id || "?",
+      );
+      throw new Error(`still(): moving after ${timeout} ms: ${names.join(", ")}`);
+    }
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+  }
+}
+
+/**
+ * axe-core on `context`, once nothing moves any more: serious and critical violations only. Its
+ * default rules, as at the 1.5a gate, plus `target-size` (WCAG 2.5.8), which axe ships disabled.
+ * No test calls axe itself, so none can forget to wait.
  */
 export async function seriousAxe(context: Element | Document = document): Promise<AxeIssue[]> {
+  await still();
   const result = await axe.run(context, {
     resultTypes: ["violations"],
     rules: { "target-size": { enabled: true } },
@@ -191,6 +218,6 @@ export async function seriousAxe(context: Element | Document = document): Promis
     .map((v) => ({
       id: v.id,
       impact: v.impact ?? "",
-      targets: v.nodes.slice(0, 3).map((n) => n.target.join(" ")),
+      targets: v.nodes.map((n) => n.target.join(" ")),
     }));
 }
