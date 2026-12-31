@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { HASHED_MEDIA, mediaProblems, mediaSets, scanMediaDir } from "./vertical-media.ts";
 import { VERTICAL_PACKAGES } from "./vertical-seed.ts";
 
@@ -29,6 +29,7 @@ describe("vertical media", () => {
 
   it("rejects an unhashed name, naming the file (the build fails on it)", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "orvix-media-"));
+    onTestFinished(() => rmSync(dir, { recursive: true }));
     writeFileSync(path.join(dir, "farmhouse-tour.mp4"), "x");
     writeFileSync(path.join(dir, "farmhouse-tour-0123456789.mp4"), "x");
     writeFileSync(path.join(dir, "credits.json"), "{}");

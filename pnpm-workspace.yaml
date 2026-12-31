@@ -3,6 +3,7 @@ packages:
   - packages/*
   - agency
   - verticals/*
+  - e2e
 
 # Supply-chain hardening (pnpm 10.x). Names and units verified at
 # https://pnpm.io/10.x/settings on 2026-12-06.
@@ -17,6 +18,7 @@ minimumReleaseAge: 2880
 
 # Shared tool versions (pnpm catalogs). Packages reference them as "catalog:".
 catalog:
+  "@playwright/test": 1.65.2
   "@tailwindcss/vite": 4.3.5
   "@types/node": 22.20.7
   "@vitest/browser-playwright": 5.1.2

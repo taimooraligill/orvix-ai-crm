@@ -17,6 +17,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   PRESET_KEYS,
   render,
@@ -186,6 +187,7 @@ async function glide(from: { x: number; y: number }, to: { x: number; y: number 
 const cardOf = (id: string) => q(`[data-item="${id}"]`);
 const columnOf = (id: string) => q(`[data-slot="board-column"][data-column="${id}"]`);
 
+beforeAll(loadAppFont);
 beforeAll(async () => {
   await page.viewport(1280, 900);
 });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Field, FieldLabel } from "../components/field";
 import { ListingCover } from "../components/listing-cover";
@@ -11,6 +11,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   render,
   resetPage,
@@ -50,6 +51,7 @@ const q = <T extends Element = HTMLElement>(sel: string) => document.querySelect
 const button = (name: string) => q<HTMLButtonElement>(`button[aria-label="${name}"]`);
 const input = () => q<HTMLInputElement>('[data-slot="stepper"] input');
 
+beforeAll(loadAppFont);
 beforeEach(() => {
   installThemes();
   resetPage();

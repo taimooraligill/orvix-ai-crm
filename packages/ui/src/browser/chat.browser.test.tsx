@@ -32,6 +32,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   PRESET_KEYS,
   render,
@@ -49,6 +50,7 @@ import {
  */
 
 beforeAll(installThemes);
+beforeAll(loadAppFont);
 beforeEach(() => resetPage());
 afterEach(cleanup);
 

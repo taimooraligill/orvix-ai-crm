@@ -54,6 +54,7 @@ import {
   cleanup,
   html,
   installThemes,
+  loadAppFont,
   PRESET_KEYS,
   render,
   resetPage,
@@ -72,6 +73,7 @@ import {
  */
 
 beforeAll(installThemes);
+beforeAll(loadAppFont);
 beforeEach(() => {
   resetPage();
   // Keyboard and focus facts don't depend on timing; collapse transitions to keep tests quick.

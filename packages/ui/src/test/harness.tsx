@@ -1,3 +1,4 @@
+import "../styles/fonts.css";
 import "./entry.css";
 import { generateBrandTheme, PRESETS, type TokenMap } from "@orvix-ai-crm/core";
 import axe from "axe-core";
@@ -61,6 +62,21 @@ export function resetPage(preset = "lagoon", mode: "light" | "dark" = "light"): 
 }
 
 const roots: Root[] = [];
+
+/**
+ * Loads the app's own font, for a file that measures text. Fails if the page doesn't ask for it first
+ * or its file won't load: "Inter Fallback" counts as loaded too, and it's only a system font.
+ */
+export async function loadAppFont(): Promise<void> {
+  const font = '"Inter Variable"';
+  const first = getComputedStyle(document.body).fontFamily.split(",")[0];
+  if (first !== font) throw new Error(`The page asks for ${first} first, not for ${font}.`);
+  const faces = await document.fonts.load(`12px ${font}`);
+  const loaded = faces.map((face) => `${face.family} ${face.status}`);
+  if (faces.length !== 1 || faces[0]?.status !== "loaded") {
+    throw new Error(`The app's font isn't loaded: ${loaded.join(", ") || "it has no file"}.`);
+  }
+}
 
 export const nextFrame = () =>
   new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(undefined))));

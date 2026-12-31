@@ -89,8 +89,9 @@ pnpm verify            # biome check + tsc -b + vitest (the default gate)
 pnpm verify:fast       # typecheck + affected unit tests (Stop hook)
 pnpm test:db           # ephemeral Neon branch → migrate → db tests → delete
 pnpm test:race         # 50 concurrent bookings → exactly 1 success
-pnpm e2e:visual        # Playwright visual matrix + axe (390x844, 1440x900 + smoke)
-pnpm preview:sheet     # contact sheet of all screenshots
+pnpm e2e:visual        # every picture against e2e/approved.json + axe, tap areas, larger text; ~23 min
+                       #   (a part: --only="catalog/*"; never started by verify or a hook)
+pnpm preview:sheet     # contact sheet of the last run → e2e/.sheet/index.html
 pnpm e2e:journeys      # end-to-end user journeys
 pnpm evals --mode=replay|live [--k=3] [--cases=smoke]
 pnpm seed --vertical <key> [--reset] [--embed]

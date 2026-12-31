@@ -1,0 +1,22 @@
+{
+  "name": "@orvix-ai-crm/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pictures of every page compared with the approved version, and the checks that look at pages (ADR-0024).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "visual": "tsx src/run.ts",
+    "sheet": "tsx src/sheet.ts",
+    "photos": "tsx src/photos.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "axe-core": "4.14.1",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

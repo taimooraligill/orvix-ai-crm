@@ -1,6 +1,6 @@
 import { StrictMode, useState } from "react";
 import { flushSync } from "react-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { UploadCapsule, type UploadPhase } from "../components/upload-capsule";
 import {
   cleanup,
@@ -8,6 +8,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   render,
   resetPage,
@@ -93,6 +94,7 @@ function watch(root: Element) {
 const settled = (label: UploadPhase) =>
   until(() => q(`[data-label="${label}"]:not([data-leaving])`), 3000);
 
+beforeAll(loadAppFont);
 beforeEach(() => {
   installThemes();
   resetPage();

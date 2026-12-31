@@ -18,6 +18,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   PRESET_KEYS,
   render,
   resetPage,
@@ -35,7 +36,16 @@ import {
  * serious or critical across every preset × mode.
  */
 
+/** The tooltip with these words; the last item's can still be on its way out. */
+const tooltip = (words: string) =>
+  until(() =>
+    [...document.querySelectorAll('[data-slot="tooltip-content"]')].find(
+      (tip) => tip.textContent === words,
+    ),
+  );
+
 beforeAll(installThemes);
+beforeAll(loadAppFont);
 beforeEach(() => {
   resetPage();
   html.setAttribute("data-motion", "reduced");
@@ -119,10 +129,7 @@ describe("rail", () => {
     byTestId("pipeline", collapsed).focus();
     await userEvent.tab();
     expect(document.activeElement).toBe(calendar);
-    const tip = await until(() =>
-      document.querySelector<HTMLElement>('[data-slot="tooltip-content"]'),
-    );
-    expect(tip.textContent).toBe("Calendar");
+    await tooltip("Calendar");
   });
 
   it("a count in words (1.9b): read once, as text; the collapsed tooltip repeats it", async () => {
@@ -165,10 +172,7 @@ describe("rail", () => {
     await settle(byTestId("rail", collapsed));
     byTestId("calendar", collapsed).focus();
     await userEvent.tab({ shift: true });
-    const tip = await until(() =>
-      document.querySelector<HTMLElement>('[data-slot="tooltip-content"]'),
-    );
-    expect(tip.textContent).toBe("Pipeline · 50+");
+    await tooltip("Pipeline · 50+");
   });
 
   it("shows no tooltip while expanded", async () => {

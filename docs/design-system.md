@@ -497,10 +497,10 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 
 | Check | Scope |
 |---|---|
-| Pictures | every state in **dark** (what a new visitor sees) at **390×844** and **1440×900**; every state in light too, as long as a gate run stays under 25 minutes and the CI job under 12; the main pages at **768×1024** |
+| Pictures | every state in **dark** (what a new visitor sees) at **390×844** and **1440×900**; every state in light too, as long as a gate run stays under 25 minutes (22 measured, 1.14b) and the CI job under 12; the main pages at **768×1024** |
 | How much may differ | tolerance 0.1 with no differing pixel, and tolerance 0.01 with at most 40; a difference counts only if it comes back when both versions are drawn again |
 | Larger text | nothing cut or overlapping at Text size S, M and L and at Chrome's "Large", at 390, 768 and 1440 px |
-| Accessibility | axe on every entry, with 0 serious or critical findings; a 44 px tap area around every control on touch |
+| Accessibility | axe on every entry, with 0 serious or critical findings; a 44 px tap area around every control on touch, except links in a sentence and our own design pages |
 | Movement (1.14c) | nothing jumps when data arrives, a message is sent, a sheet closes or a week changes |
 | Other browsers (1.14c) | WebKit on macOS and Firefox on Linux: the main pages and the booking flow, without errors, sideways scrolling or missing parts |
 | Performance | landing page Lighthouse mobile ≥95 in all categories; landing JS under 250 KB gzipped |
@@ -514,11 +514,13 @@ Rewritten for 1.12 (owner, 2026-12-29; ADR-0022).
 - A Playwright update gets one full comparison on the laptop, old browser against new.
 - CI prints names and pixel counts only, and uses stand-ins for photos in every browser; a job that asks for a real photo fails. The contact sheet on the laptop shows the real photos.
 
-**Procedure** (`/visual-preview` skill, once 1.14b has built the commands):
-1. Run `pnpm e2e:visual`.
-2. Run `pnpm preview:sheet` to build the contact sheet: main pages first, then the states in folded groups, changes before and after.
-3. Serve the sheet locally on `127.0.0.1` for the owner.
-4. The owner signs off in `docs/design-signoff.md` (date, commit SHA, notes).
+**The tools** (`e2e/`; `/visual-preview` says how to run them):
+- **`pnpm e2e:visual`** builds and draws both versions, compares them, and runs axe, the tap areas, the notice, the links, the showings and larger text. `--only="catalog/*"` draws a part; `--sweep` adds the showings at every eighth width from 768 to 1920 px, for a step that touches the calendar, the side bar or the assistant's panel.
+- **A picture's name** is its entry, how it's shown, its width and its theme: `chat/approval+drawer@390-dark`. `*` in `e2e/approved.json` stands for anything.
+- **Outside the repo,** in `~/.cache/orvix-pictures`: the builds, the approved pictures, and a folder for each run. The results and logs of every run stay; pictures only of the last three.
+- **`photos` in that folder** leads to the local photos. Without it, and always in CI, the listings show stand-ins.
+- **`pnpm preview:sheet`** makes the contact sheet of the last run: what needs the owner's eyes first, the rest in folded groups, changes before and after. It's served on `127.0.0.1`, and the owner signs off in `docs/design-signoff.md` at the Phase 1 gate.
+- **Not part of `pnpm verify`,** `verify:fast` or the Stop hook: these run only the rules' own tests, without a browser or a network.
 
 **One registry (1.13, ADR-0023):** plain lists in `apps/platform/src/client/preview/gallery/` drive the `/__preview` gallery and the Playwright matrix.
 - An entry has an ID, a plain title, a description, an address, its sizes (390 and 1440 unless it says otherwise), and `picture: false` if it gets none.

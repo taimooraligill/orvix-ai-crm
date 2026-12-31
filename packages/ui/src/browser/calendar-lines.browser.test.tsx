@@ -1,7 +1,14 @@
-import "../styles/fonts.css";
 import type { CSSProperties, ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { cleanup, html, installThemes, nextFrame, render, resetPage, style } from "../test/harness";
+import {
+  cleanup,
+  html,
+  installThemes,
+  loadAppFont,
+  nextFrame,
+  render,
+  resetPage,
+} from "../test/harness";
 
 /**
  * A showing's lines in the week view (1.11c, ADR-0021 C1 to C6): what a lane can't hold is left out
@@ -192,13 +199,7 @@ async function blocks(
 /** The answers in turn, each once: a part that came, left and came again would show twice. */
 const steps = (all: string[]) => all.filter((s, i) => s !== all[i - 1]);
 
-/** The app's own font: fails if the page doesn't ask for it first, or its file won't load. */
-beforeAll(async () => {
-  const font = '"Inter Variable"';
-  expect(style(document.body).fontFamily.split(",")[0]).toBe(font);
-  const faces = await document.fonts.load(`12px ${font}`);
-  expect(faces.map((face) => face.status)).toEqual(["loaded"]);
-});
+beforeAll(loadAppFont);
 beforeEach(() => {
   installThemes();
   resetPage();

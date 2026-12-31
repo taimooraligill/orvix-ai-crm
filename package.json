@@ -14,6 +14,8 @@
     "verify": "biome check . && turbo boundaries && turbo run typecheck test",
     "verify:fast": "turbo run typecheck test --affected",
     "check:bundle": "turbo run check:bundle",
+    "e2e:visual": "pnpm --filter @orvix-ai-crm/e2e run visual",
+    "preview:sheet": "pnpm --filter @orvix-ai-crm/e2e run sheet",
     "white-label:validate": "pnpm --filter @orvix-ai-crm/config run white-label:validate",
     "fixtures:validate": "pnpm --filter @orvix-ai-crm/config run fixtures:validate",
     "media:build": "pnpm --filter @orvix-ai-crm/config run media:build",

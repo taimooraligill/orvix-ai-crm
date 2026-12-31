@@ -52,6 +52,11 @@
         "dependencies": {
           "allow": ["config", "contracts", "core"]
         }
+      },
+      "e2e": {
+        "dependencies": {
+          "allow": []
+        }
       }
     }
   },

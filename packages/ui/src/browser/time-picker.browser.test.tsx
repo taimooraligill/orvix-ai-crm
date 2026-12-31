@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Field, FieldError, FieldLabel } from "../components/field";
 import { Sheet, SheetContent, SheetTitle } from "../components/sheet";
@@ -11,6 +11,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   PRESET_KEYS,
   render,
@@ -111,6 +112,7 @@ async function until(test: () => boolean): Promise<void> {
   expect(test()).toBe(true);
 }
 
+beforeAll(loadAppFont);
 beforeEach(() => {
   installThemes();
   resetPage();

@@ -151,7 +151,7 @@ orvix-ai-crm/
 │  # index.ts brand.ts copy.ts terminology.ts services.ts booking-rules.ts catalog.ts qualification.ts agent.ts
 │  # assets/mark.svg  prompts/system.md  seed/{docs/*.md, catalog.json, leads.json, bookings.json}  evals/cases.yaml
 ├─ scripts/   # seed.ts, neon-branch.ts, white-label-new.ts, record-replays.ts, free-tier-check.ts
-├─ e2e/       # Playwright: visual.spec.ts, journeys/*.spec.ts
+├─ e2e/       # pictures against the approved version and the checks that look at pages (1.14b); journeys (2.12)
 ├─ docs/      # specs + free-tier-ledger.md + adr/
 ├─ .claude/   # settings.json, hooks/, skills/
 └─ .github/workflows/  # ci.yml, evals-live.yml, deploy.yml
@@ -1078,7 +1078,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
 
 - [ ] **1.14 Visual test matrix (lean)**
   - **Goal:** nothing changes how the app looks without the owner knowing it, and the hours of old gate scripts shrink to one normal gate.
-  - **Plan approved with changes, in three parts (owner, 2026-12-30; decision 54, ADR-0024, design-system §15).** 1.14a changes the app, 1.14b builds the pictures, 1.14c the movement checks and the other browsers. Each part has its own gate, commit and push. The plan and its measurements: `~/orvix-archive/gates/step-1-14/plan/` (`PLAN-1.14.md`, README).
+  - **Plan approved with changes, in three parts (owner, 2026-12-30; decision 54, ADR-0024, design-system §15).** 1.14a changes the app, 1.14b builds the pictures, 1.14c the movement checks and the other browsers. 1.14b2 was added at 1.14b's gate for the faults that the pictures found (decision 57). Each part has its own gate, commit and push. The plan and its measurements: `~/orvix-archive/gates/step-1-14/plan/` (`PLAN-1.14.md`, README).
   - **A normal gate afterwards:** `pnpm verify`, `check:bundle`, one set of pictures with axe, and the step's own new checks. Pictures "five weeks later", `column` and the repeats at Text size S and L are run by hand, when a step touches dates or the preview layout.
   - **Old gate scripts that move into the repo:**
 
@@ -1115,7 +1115,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
   - **Result (2026-12-30):** all 14 fixes. Firefox's failed check was wrong, not the page: it read the property `autocomplete`, which Firefox leaves empty, and the attribute is there. `pnpm verify --force` 21/21, 0 cached (Biome 481 files, boundaries 414 files in 10 packages; platform **659**, ui **361**, contracts 774, config 283, core 65, real estate 20, agency 3, ai/db/evals 1 each: **2,168** tests, 2,166 at the gate). `check:bundle` **24/24** (Worker 23.18 / 9.01 KiB, startup median 16.3 ms, max 17.4 ms, initial JS 121.44 KiB, landing JS 150.93, CSS 23.05, fonts 166.62; lazy: Properties 42.05, Knowledge 13.08, Pipeline 61.32, Insights 13.05, the calendar page 43.94; on intent: the listing editor 15.82, the document editor 18.52 KiB). The 563 pictures of `62fb096` against the gate's build: 359 the same, 72 with at most 40 faint pixels, 15 that didn't come back, 117 with a known reason, 0 unexplained. After the last edits: all 308 pictures of the three changed pages (Properties, Knowledge, the calendar) against the approved ones, none with a difference that comes back; the only new ones are the three new states at both sizes. The gates of 1.11c, 1.12 and 1.13 again, without the parts the pictures cover (listed on the review page). One planted fault for each fix, and 11 planted faults for the last edits, all caught.
   - **Second commit (2026-12-30, owner; decision 55):** in the listing and document editors only a newer version counts as changed, right after a save too; the 15-second guard is gone (ADR-0020 D9). The one-digit test no longer draws one width twice. The error pages of Properties, Pipeline and Knowledge were looked at once their error was there, at 390 and 1440 px in light and dark: their 22 px headings are right. `pnpm verify --force` 21/21, 0 cached (Biome 481 files, boundaries 414 files in 10 packages; platform 661, ui 361, contracts 774, config 283, core 65, real estate 20, agency 3, ai/db/evals 1 each: 2,170 tests, 2,166 at the gate). `check:bundle` 24/24 (startup median 15.3 ms, initial JS 121.45 KiB, landing JS 150.93; the listing editor 15.76, the document editor 18.46 KiB). The live check of the editors passes with its new cases (182 checks, at three sizes), and both planted faults are caught: the old guard, and "different" instead of "newer". The 90 pictures of Properties' and Knowledge's editors, deletes and table against the approved ones: none with a difference that comes back. The old gate parts that cover these editors, the notice and axe pass.
 
-- [ ] **1.14b The pictures** (gate `127.0.0.1:4531`; no change to production code)
+- [x] **1.14b The pictures** (gate `127.0.0.1:4531` signed off 2026-12-31, decision 57; its five runs on GitHub follow the push and are recorded in 1.14b2; no change to production code)
   - **First of all: the ready mark on error pages (owner, 2026-12-30, decision 55).** All five pages whose data fails to load (`calendar/week-error`, `calendar/agenda-error`, `catalog/error`, `knowledge/list-error`, `pipeline/error`) say they're ready while they still show placeholders, in all but one of 28 tries at 1440 px. Eight of their ten pictures from 1.14a's gate show placeholders instead of the error, all five on phones. The cause: a failed load is tried once more after a second (`shouldRetry` in the pages' own queries, which overrides the state pages' `retry: false`), and nothing changes meanwhile, so `preview/ready.ts` takes the page as settled. **Found when it was fixed (2026-12-31):** the three Insights errors (`both-failed`, `counts-failed`, `tests-failed`) did it too, so it was eight pages. `knowledge/doc-errors` is also marked before its "0 KB of 20 KB used" shows, and `calendar/hours-changed` once was before its message line existed. The same wrong picture comes back each time, so drawing it again can't catch it. Fix it before any comparison counts.
   - **How (ADR-0024): build both versions, store no picture.** CI and the laptop draw the approved version and the new one on the same machine and compare them. `e2e/approved.json` names the approved commit and lists the approved changes, each with its reason.
     - **It starts with this step's first commit, not with 1.14a's `bcc5d6e` (owner, 2026-12-31, decision 56).** The ready mark is built into each version, so a review build of `bcc5d6e` would show placeholders where the new one shows the error. The first commit holds only what is built into the review build, and the docs. Its production build has the same files as `bcc5d6e`'s, byte for byte, so it's the look the owner approved.
@@ -1147,12 +1147,48 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     6. **The `ui` tests that depend on the machine's speed** wait for a state, not a duration: hold-to-confirm's early release, the abandoned hold after it, and the collapsed rail's tooltip.
     7. **Fonts:** the other nine Chromium test files that measure load the app's font (`PROGRESS.md` §4). The check names the font, because "Inter Fallback" also counts as loaded.
     8. **The ready mark in Firefox:** it never arrives on the landing page and Insights, and once came before a sheet had opened.
+  - **Measured (2026-12-31, the laptop; ADR-0024):** 22:19 minutes for the full set, 9.4 of them for dark and 8.7 for light, so light stays. 36:53 when the approved set has to be drawn first. GitHub's times come with the push.
   - **Verify:** `pnpm e2e:visual && pnpm preview:sheet`
   - **Done when** (this replaces "baselines are committed"): `e2e/approved.json` names this step's first commit; the full set of the new code differs from it in nothing, twice in a row on the laptop; the same set, compared with itself on GitHub, has passed five times in a row; each planted change is caught (a word, an icon, 1 px, a font, a colour step, an unlisted change, a listed one that didn't happen, a state that disappeared, a small button, a package changed only in the new version); and the owner has signed off the contact sheet.
-  - **Order after the sign-off (owner, decision 56):** the second commit (the tools), the push of both, then five clean runs of the full set on GitHub. The switch that lets the job fail a push goes into 1.14c's first commit, so it needs no push of its own.
+  - **Order after the sign-off (owner, decision 56):** the second commit (the tools), the push of both, then five clean runs of the full set on GitHub. The switch that lets the job fail a push moved to 1.14b2 (decision 57).
+
+- [ ] **1.14b2 Faults that the pictures found** (gate `127.0.0.1:4531`: only the changed pictures, before and after)
+  - **Agreed with 1.14b's sign-off (owner, 2026-12-31, decision 57).** A small step of its own, after the five runs on GitHub and before 1.14c. Its changes are the first ones listed in `e2e/approved.json`.
+  - **The approved commit first moves to 1.14b's second commit,** if its five runs are clean. While `29cba71` is approved, `checkApproved` answers "first" before it asks GitHub, so nothing tests that question.
+  1. **Sheets that scroll as a whole.** `SheetContent` itself scrolls (`packages/ui/src/components/sheet.tsx`), and its X lies in what scrolls. The editors' pattern everywhere: the header, the X and the buttons stay, only the middle scrolls.
+     - **Measured on 1.14b's code** (`~/orvix-archive/gates/step-1-14/1.14b/scripts/sheets.mts`), px that the whole sheet scrolls:
+
+       | Sheet | 1440×900 | 390×844 | 390×664 | 390×400 |
+       |---|---|---|---|---|
+       | Client drawer | 808 | 1,072 | 1,225 | 1,449 |
+       | Filters | — | 14 | 167 | 391 |
+       | Appearance | — | 0 | 69 | 293 |
+       | "More" in the workspace | — | 0 | 0 | 232 |
+       | The landing page's menu | — | 0 | 0 | 27 |
+
+     - The X scrolls away with it in all five. In the client drawer it's gone after 200 px, on desktop and on phones, and with a mouse the scrollbar runs beside the title, with square ends outside the round corners.
+     - The two editors, the showing's sheet, the hours, the exception and the assistant are right already.
+     - **Its check:** no sheet scrolls as a whole, at 390×664, 390×400 and 1440×500.
+  2. **The "Video" label on property photos has no background.** `listing-cover.tsx` uses `bg-black/60` twice, but `theme.css` removes Tailwind's colours and brings only white back, so the class makes no CSS. The owner measured about 1.2:1 behind the icon. axe can't judge text on a photo. **Its check:** every utility class in the code has a rule in the built CSS.
+  3. **A real phone's height.** 390×844 is the whole screen; in Playwright's own iPhone 14 profile a page gets 390×664. The larger-text check runs at that height too, for every page with a sheet, Appearance and "More" included. The `KNOWN` entry for the filters goes. The pictures stay at 844: a lower window would only show less of each page.
+  4. **Preview states:**
+     - `calendar/week-agent-changes` goes (listed as gone), and its sentence moves to `week-agent-split`.
+     - `pipeline/drawer-source` shows the open source, and `catalog/editor-copy-new-id` what comes after Save.
+     - On phones, the subject of `calendar/booking-cancel-confirm`, `knowledge/doc-delete-confirm` and, if it needs it, `pipeline/dragging` comes into view.
+     - `calendar/week` and `week-other-zone` look the same on purpose. That's recorded, so a run names only surprises.
+  5. **The search hint on Properties,** "Title, street or neighborhood", is cut in its last word at 390 and 768 px (whole at 1280 and 1440). End it with "…" or shorten it.
+  6. **The owner's OK for three ideas:**
+     - **The next approved pictures are drawn in the background** as soon as their commit exists, at low priority and never beside `pnpm verify`: the Stop hook's check has hit its 170 s limit beside a picture run. The drawing waits for a check, never the other way round.
+     - **Long phone pages** are more than thin strips in the contact sheet.
+     - **`"send_metrics": false`** in `wrangler.jsonc`, for the laptop and GitHub (an option of 4.171.0).
+  7. **The switch that lets the picture job fail a push** (from 1.14c), if the five runs are clean. Two things have to be seen working on GitHub first:
+     - the tool's own question, whether the approved commit's job was green;
+     - that the job sees real changes, which this step's own list proves. GitHub draws stand-ins instead of photos, so the list is tried that way on the laptop first (`CI=1` does it, but keeps no approved pictures).
+     - **So this step takes two pushes:** the changes with their list, and then, once the jobs have shown both, the switch. The comment beside `continue-on-error` in `ci.yml` still says "until 1.14c"; it goes with the switch.
+  - **Verify:** `pnpm verify && pnpm check:bundle && pnpm e2e:visual && pnpm preview:sheet`
+  - **Done when:** only listed pictures differ, each check fails without its fix, and the owner has signed off the gate.
 
 - [ ] **1.14c Movement and other browsers** (gate `127.0.0.1:4532`; no change to production code)
-  - **First commit:** the switch that lets the picture job fail a push, once the full set has passed five times in a row on GitHub (1.14b; decision 56).
   - **The live check of the editors moves into the repo (owner, 2026-12-31, decision 56):** `both.mjs` and `after-save.mjs`, 182 checks (`~/orvix-archive/gates/step-1-14/1.14a/scripts/`): a failed save and someone else's change in all three editors, in both orders, at three sizes; the tab's own save; someone else's change within 15 s of it; and an older answer.
   - **Movement checks,** from the evidence folders of 1.10 to 1.13:
 
@@ -1183,6 +1219,7 @@ Every limit has a source and a verification date in `docs/free-tier-ledger.md`. 
     - Measured on 1.14a: a name has 133 px and needs 306 to 496. Without the column (129 px) it would have about 262, so all 24 would still be cut: the pitch needs more than that. At 1280 px the table is 157 px wider than its box, so the freed room goes there first.
     - `cardFields` also feeds the cards and the chat, so it may need a rule for the table only.
   - **Before the design gate: Knowledge's error page (owner, 2026-12-31, decision 56)** gets an icon and a real heading, like the other two. The title of its empty page is a `<p>` too (`knowledge/list.tsx`, `DocumentListEmpty` and `DocumentListError`).
+  - **Before the design gate: pitch calmer scrollbars for the dark theme (owner, 2026-12-31, decision 57),** with a picture before and after. Today they're the browser's own dark ones, with a light grey thumb (`#9f9f9f` on `#2c2c2c`). `scrollbar-color` works in every major browser since Safari 26.2 (https://web.dev/blog/web-platform-12-2025, checked 2026-12-31).
   - **Unknown files in `dist` (owner, 2026-12-30; after 1.13's push):** `check:bundle` fails on them. Turbo's replay once brought back an old folder.
   - **Done when:** both budgets pass and are recorded.
 

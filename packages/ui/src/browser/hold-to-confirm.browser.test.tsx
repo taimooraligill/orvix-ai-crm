@@ -1,5 +1,6 @@
 import { contrastRatio } from "@orvix-ai-crm/core";
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
+import { flushSync } from "react-dom";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { HoldToConfirm } from "../components/hold-to-confirm";
@@ -11,6 +12,7 @@ import {
   hitsCircle,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   PRESET_KEYS,
   render,
@@ -30,15 +32,20 @@ import {
  */
 
 const log = { confirms: 0 };
+/** Longer than any test: a press that ends early stays early, however slow the machine is. */
+const ENDLESS = 600_000;
+let holdFor: (ms: number) => void;
 
-function Harness() {
+function Harness({ hold = 600 }: { hold?: number }) {
+  const [holdMs, setHoldMs] = useState(hold);
+  holdFor = setHoldMs;
   return (
     <StrictMode>
       <div style={{ padding: 40 }}>
         <HoldToConfirm
           label="Delete property"
           question="Delete Maple Street Farmhouse?"
-          holdMs={600}
+          holdMs={holdMs}
           onConfirm={() => {
             log.confirms += 1;
           }}
@@ -75,6 +82,7 @@ const touch = (type: "touchStart" | "touchEnd" | "touchCancel", x: number, y: nu
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const progressOf = (el: HTMLElement) => Number(el.style.getPropertyValue("--progress") || "0");
 
+beforeAll(loadAppFont);
 beforeAll(async () => {
   await page.viewport(1024, 700);
 });
@@ -90,10 +98,10 @@ afterEach(cleanup);
 
 describe("HoldToConfirm: plain activations open the in-place confirm", () => {
   it("a quick mouse click opens the confirm with focus on Cancel, and commits nothing", async () => {
-    await render(<Harness />);
+    await render(<Harness hold={ENDLESS} />);
     const at = center(holdButton());
     await mouse("mousePressed", at.x, at.y);
-    await wait(80);
+    await until(() => holdButton().dataset.phase === "holding");
     await mouse("mouseReleased", at.x, at.y);
     const group = await until(confirmGroup);
     expect(group.getAttribute("role")).toBe("group");
@@ -176,12 +184,11 @@ describe("HoldToConfirm: the pointer hold", () => {
   });
 
   it("an early release reverses the fill and opens the confirm (never a dead end)", async () => {
-    await render(<Harness />);
+    await render(<Harness hold={ENDLESS} />);
     const el = holdButton();
     const at = center(el);
     await mouse("mousePressed", at.x, at.y);
-    await wait(250);
-    expect(progressOf(el)).toBeGreaterThan(0);
+    await until(() => progressOf(el) > 0);
     await mouse("mouseReleased", at.x, at.y);
     await until(confirmGroup);
     expect(log.confirms).toBe(0);
@@ -203,20 +210,21 @@ describe("HoldToConfirm: the pointer hold", () => {
 
   it("touch: a tap opens the confirm; a long-press commits on release with no context menu or scroll", async () => {
     await emulateTouch(true);
-    await render(<Harness />);
+    await render(<Harness hold={ENDLESS} />);
     const menus: boolean[] = [];
     const onMenu = (e: Event) => menus.push(e.defaultPrevented);
     document.addEventListener("contextmenu", onMenu);
     try {
       let at = center(holdButton());
       await touch("touchStart", at.x, at.y);
-      await wait(60);
+      await until(() => holdButton().dataset.phase === "holding");
       await touch("touchEnd", at.x, at.y);
       await until(confirmGroup);
       expect(log.confirms).toBe(0);
       await userEvent.keyboard("{Escape}");
       await until(() => holdButton());
 
+      flushSync(() => holdFor(600));
       at = center(holdButton());
       const scrollY = window.scrollY;
       await touch("touchStart", at.x, at.y);
@@ -258,10 +266,11 @@ describe("HoldToConfirm: the pointer hold", () => {
       expect(holdButton().textContent).not.toContain("Release to delete");
       // The release that never reached the page, then a fresh, quick click.
       await mouse("mouseReleased", at.x, at.y);
-      await wait(700);
-      await until(() => progressOf(holdButton()) === 0, 1000);
+      await wait(700); // past the time in which a click of the abandoned press is swallowed
+      await until(() => progressOf(holdButton()) === 0);
+      flushSync(() => holdFor(ENDLESS));
       await mouse("mousePressed", at.x, at.y);
-      await wait(80);
+      await until(() => holdButton().dataset.phase === "holding");
       expect(progressOf(holdButton())).toBeLessThan(0.5);
       await mouse("mouseReleased", at.x, at.y);
       await until(confirmGroup);
@@ -269,16 +278,24 @@ describe("HoldToConfirm: the pointer hold", () => {
     },
   );
 
-  it("starts every press from an empty fill", async () => {
+  it("starts every press from an empty fill, even when it's over before the next frame", async () => {
     await render(<Harness />);
     const el = holdButton();
-    el.style.setProperty("--progress", "1");
     const at = center(el);
     await mouse("mousePressed", at.x, at.y);
-    await wait(60);
-    expect(progressOf(el)).toBeLessThan(0.5);
-    expect(el.dataset.phase).toBe("holding");
-    await mouse("mouseReleased", at.x, at.y);
+    await until(() => el.dataset.phase === "armed");
+    // No frames from here on, so the abandoned hold's full fill is still there when the click comes.
+    const frames = window.requestAnimationFrame;
+    window.requestAnimationFrame = () => 0;
+    try {
+      window.dispatchEvent(new Event("blur"));
+      await mouse("mouseReleased", at.x, at.y);
+      expect(progressOf(el)).toBe(1);
+      await mouse("mousePressed", at.x, at.y);
+      await mouse("mouseReleased", at.x, at.y);
+    } finally {
+      window.requestAnimationFrame = frames;
+    }
     await until(confirmGroup);
     expect(log.confirms).toBe(0);
   });
@@ -288,7 +305,7 @@ describe("HoldToConfirm: the pointer hold", () => {
     await render(<Harness />);
     const at = center(holdButton());
     await touch("touchStart", at.x, at.y);
-    await wait(200);
+    await until(() => holdButton().dataset.phase === "holding");
     await touch("touchCancel", at.x, at.y);
     await wait(150);
     expect(log.confirms).toBe(0);

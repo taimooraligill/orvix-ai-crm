@@ -1,8 +1,8 @@
 # ADR-0024: Pictures are compared with the approved version, built again, and never stored
 
-- **Status:** Accepted (owner, 2026-12-30, decision 54: the plan with changes; 2026-12-31, decision 56: the first approved commit, an install for each version). To be verified at the gates of 1.14b and 1.14c.
+- **Status:** Accepted (owner, 2026-12-30, decision 54: the plan with changes; 2026-12-31, decision 56: the first approved commit, an install for each version; decision 57: when the job may fail a push). Verified at 1.14b's gate; the rest at those of 1.14b2 and 1.14c.
 - **Date:** 2026-12-30
-- **Plan step:** 1.14a, 1.14b, 1.14c. Later: 1.16 (the design gate), 2.12, and every step that changes the interface
+- **Plan step:** 1.14a, 1.14b, 1.14b2, 1.14c. Later: 1.16 (the design gate), 2.12, and every step that changes the interface
 
 ## Context
 - **PLAN wanted committed baselines** at two sizes in the light theme. A full set is 75 to 170 MB, against 26 MB of history, in a public repo, and every retake adds to it. The owner's rule says previews are never uploaded.
@@ -32,7 +32,7 @@
    | Tolerance 0.01, at most 40 pixels | colour steps | 16 px | 116 px |
 
 7. **A difference must come back.** A picture that differs is drawn again in both versions, and counts only if it differs again. Every redraw is printed, so noise stays visible.
-8. **The job only reports at first.** 78 pairs without a false alarm only show a rate below about 4% per picture, and a push compares more than 560. It may fail a push once the full set, compared with itself on GitHub, has passed five times in a row.
+8. **The job only reports at first.** 78 pairs without a false alarm only show a rate below about 4% per picture, and a push compares more than 560. It may fail a push once the full set, compared with itself on GitHub, has passed five times in a row, and two things have been seen working there: the question whether the approved commit's job was green, and a real, listed change (owner, 2026-12-31, decision 57; 1.14b2).
 9. **Real letter widths everywhere** (`--font-render-hinting=none`): Chrome on Linux rounds each letter to whole pixels, and that hid faults in the calendar and on Insights.
 10. **Photos:** plain stand-ins in CI, in every browser; a job that asks for a real photo fails (owner, decision 55). The contact sheet on the laptop uses the local cache, so the owner reviews real photos. No photo is stored in git or CI: Unsplash asks for its own addresses.
 11. **A Playwright update** gets one full comparison on the laptop, old browser against new. This method draws both versions with the same browser, so it can't see one.
@@ -40,6 +40,24 @@
 ### Movement and other browsers (1.14c)
 12. **A movement check may fail CI only after 300 clean runs:** 20 machines with 15 repeats each. That shows a rate under 1%; five machines with five repeats would only show under 11%. All of them only report until 1.16, because one day doesn't cover changes in GitHub's machines.
 13. **WebKit on macOS and Firefox on Linux run on every push,** over the main pages and the booking flow. They look for errors, sideways scrolling and missing parts, not for equal pictures, and only report until 1.16. Playwright recommends WebKit on a Mac as closest to Safari.
+
+### As built in 1.14b (`e2e/`)
+14. **The kept set's name holds everything that decides a picture:** the approved commit, the browser's version, this machine's fonts, the photos and the drawing files (`src/kept.ts`). A change of any of them starts an empty set. A build is named after the files that were copied, not after the commit it came from.
+15. **What Playwright's still pictures don't settle:**
+    - **An animation that has ended can stay on the screen with its last frame.** Under reduced motion the thinking dots were dim or bright, by chance, and often twice in a row. New styles just before each picture draw everything again.
+    - **Photos below the window aren't asked for yet.** Only those in view have to be there, or those at any height of a whole page.
+    - **A photo that's decoded on the side can miss its frame.** On the landing page one of four photos was an empty box, once. Every photo is decoded with its frame for the picture.
+    - **On touch, a scrollbar floats over the page and fades out,** so it was in some pictures at half strength. It takes no room there, so pictures of phones and tablets leave it out. With a mouse it's really there, and stays.
+    - **A message in the middle of an odd width stands on half a pixel,** and its letters came out on either side of it: 13 and 11 of 24 times. Pictures put it on a whole pixel from the start: 24 of 24 the same.
+    - **A tint or a message can end before the picture is taken.** A moved card's tint lasts 1.6 s. Timers from 1.6 to 10 s don't run out while a picture is made; a page that waits for one never gets ready, so that shows.
+    - **For a whole page the browser makes the window 1 × 1 px for a moment.** The app changed to its phone layout and back, and lost what the state had set up: "scrolled to the end" was the plain board, and the open menu was gone, each time and in both versions, so no comparison could find it. The app now gets its last real answer during that moment, and a page that replaces its parts while its picture is made is reported.
+16. **One browser process per site.** The mock's service worker keeps the process of each closed page alive for up to a minute: 9.5 GB for three workers, and 3.5 GB with `--process-per-site`.
+17. **The same time zone for every picture,** one that isn't the office's, so both times show.
+18. **States that look the same** at every size are listed at the end of a run: one of them may not show what it says. Judged by the same two rules as every picture; comparing bytes missed two or three of the four pairs, by chance.
+19. **On GitHub: four machines for the pictures, a fifth for the pages** (links, notice, showings, larger text). The job has `continue-on-error`, so it doesn't fail the run yet, but a red job stays red and its commit can't become the approved one. **So a run is read job by job:** its own tick is green either way.
+20. **Citations side by side in one sentence** share their room for a finger, as links in a sentence do (WCAG 2.5.8's inline exception).
+21. **Two things that a run must not hide.** A part in which no test ran, or that ended badly without naming one, is a problem; Playwright's report keeps only the first project's result for tests that share a file and a title, so each test is counted by itself. A fault that waits for the owner is named in every run, and its entry fails once it's fixed.
+22. **The approved commit's job is asked for through `gh`,** which has a login on the laptop and a token in CI. Without a login GitHub answers 60 questions an hour, and a used-up hour looked like "not checked".
 
 ## Alternatives considered
 | Option | Why not |
@@ -57,7 +75,7 @@
   - CI draws everything twice.
   - A failed push shows only names. The pictures are made again on the laptop.
   - 11 of 72 planted changes weren't caught. They changed almost nothing in view; one was a tiny chip.
-- **Open:** the noise sits in rounded corners and came only in some rounds. Its cause isn't known.
+- **Open:** the noise sits in rounded corners and the edges of icons, and comes by chance. Its cause isn't known. On the laptop it stays at half of what the second rule allows (verification).
 
 ## One exception to our upload rule
 To learn how GitHub's machines behave, one throwaway branch (`probe/1-14-pictures`) is pushed once, with pictures of sample data and stand-in photos. It breaks two rules in `CLAUDE.md`, "no throwaway branches" and "no uploaded previews", which both stay. The results are downloaded, then the stored pictures and the branch are deleted at once (owner, 2026-12-30, decision 54).
@@ -80,4 +98,11 @@ To learn how GitHub's machines behave, one throwaway branch (`probe/1-14-picture
 - **1.14b's first commit (2026-12-31):**
   - **Builds repeat:** the same commit built in two folders gives the same 105 production files, except `worker/wrangler.json`, which holds the folder's own path. The first commit against `bcc5d6e`: the same, with that one exception.
   - **The mark, on every page and both sizes (569 page loads of `bcc5d6e`, each watched for 2.5 s after its mark):** eight error pages, not five, came while a failed request waited for its second try. It now waits for that, for code that loads late, for a state's own sheet, and for what screen readers hear a second later; and it ignores what a closed `<details>` never draws, which kept it away in Firefox. The same watch on the new build: nothing that a picture shows changes after the mark, also with every script 500 ms late and in Firefox.
-- **To do:** the gates of 1.14b and 1.14c.
+- **1.14b's gate (2026-12-31), the tools on the laptop** (logs: `~/orvix-archive/gates/step-1-14/1.14b/logs/`):
+  - **`bcc5d6e` against the first commit:** 30 of 1,155 pictures changed, all of the eight error pages; the other 2 of their 32 showed the right error in the old version too, by chance.
+  - **The full set against itself, three times in a row, the last with the final code:** 1,155 the same, 0 drawn again, 0 stuck each time.
+  - **Noise:** about one picture in seven isn't the same to the last byte. The worst has 20 px over tolerance 0.01 (40 are allowed), none has any over 0.1.
+  - **Time, three pages at once:** dark 9.4 min, light 8.7, the whole run 22:19. When the approved set has to be drawn first: 16.7, 15.9 and 36:53. So light stays; a gate's first run after the approved commit moves is over the 25 minutes.
+  - **Planted, all caught:** a word, an icon, 1 px, a font, a colour step (only by the second rule), an unlisted change, a listed one that didn't happen, a state that disappeared, a small button, and a package (the icons) changed only in the new version.
+  - **Signed off** by the owner the same day (decision 57). What the pictures and the owner found is put right in 1.14b2.
+- **To do:** the times on GitHub (after the push), the gates of 1.14b2 and 1.14c.

@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Contact sheet</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #14161a;
+        --card: #1d2026;
+        --line: #343943;
+        --text: #eceef2;
+        --quiet: #a9b0bd;
+        --mark: #f2b84b;
+        --go: #7fb4ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--text);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        align-items: center;
+        padding: 12px 24px;
+        background: var(--page);
+        border-bottom: 1px solid var(--line);
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+      }
+      h2 {
+        margin: 32px 0 12px;
+        font-size: 18px;
+      }
+      main {
+        padding: 0 24px 80px;
+      }
+      p {
+        max-width: 75ch;
+      }
+      label {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+      }
+      button,
+      select,
+      input[type="text"],
+      textarea {
+        font: inherit;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 6px 12px;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--go);
+        outline-offset: 2px;
+      }
+      #left {
+        margin-left: auto;
+        color: var(--quiet);
+      }
+      details {
+        margin: 12px 0;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      summary {
+        padding: 12px 16px;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      details > p,
+      details > ul,
+      details > pre {
+        margin: 0;
+        padding: 0 16px 12px;
+      }
+      details > ul {
+        padding-inline-start: 36px;
+      }
+      details > details {
+        margin: 0 16px 16px;
+      }
+      details > pre {
+        white-space: pre-wrap;
+        color: var(--quiet);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 16px;
+        padding: 0 16px 16px;
+      }
+      section > .grid {
+        padding: 0;
+      }
+      article {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      article.eyes {
+        border-color: var(--mark);
+      }
+      article.wide {
+        grid-column: 1 / -1;
+      }
+      article h3 {
+        margin: 0;
+        font-size: 15px;
+      }
+      article small {
+        color: var(--quiet);
+        overflow-wrap: anywhere;
+      }
+      article .why {
+        color: var(--mark);
+      }
+      dialog img {
+        display: block;
+        margin: 16px auto;
+        max-width: none;
+      }
+      .shots {
+        display: flex;
+        gap: 12px;
+      }
+      figure {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+      }
+      figcaption {
+        color: var(--quiet);
+      }
+      .shots button {
+        display: block;
+        width: 100%;
+        height: 240px;
+        padding: 0;
+        overflow: hidden;
+      }
+      .wide .shots button {
+        height: 420px;
+      }
+      .shots img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        object-position: top;
+      }
+      textarea {
+        width: 100%;
+        min-height: 38px;
+        resize: vertical;
+      }
+      dialog {
+        width: 100vw;
+        height: 100vh;
+        max-width: none;
+        max-height: none;
+        padding: 0;
+        border: 0;
+        background: #000d;
+        color: inherit;
+      }
+      dialog nav {
+        position: sticky;
+        top: 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 16px;
+        background: var(--page);
+      }
+      article[hidden],
+      dialog nav [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Contact sheet</h1>
+      <label><input type="checkbox" id="only-eyes" checked /> Only what needs your eyes</label>
+      <label><input type="checkbox" id="only-changed" /> Changed only</label>
+      <label>
+        Size
+        <select id="width"></select>
+      </label>
+      <label>
+        Theme
+        <select id="theme">
+          <option value="">both</option>
+          <option>dark</option>
+          <option>light</option>
+        </select>
+      </label>
+      <button type="button" id="copy">Copy my notes</button>
+      <span id="left" role="status"></span>
+    </header>
+    <main></main>
+    <dialog aria-label="One picture">
+      <nav>
+        <button type="button" data-go="-1">← Previous</button>
+        <button type="button" data-go="1">Next →</button>
+        <button type="button" data-flip>Show the approved one</button>
+        <label><input type="checkbox" data-seen /> Looked at</label>
+        <input type="text" data-note placeholder="A note" aria-label="A note" />
+        <strong></strong>
+        <button type="button" data-close>Close</button>
+      </nav>
+      <img alt="" />
+    </dialog>
+    <script type="module">
+      const data = /* data */ null;
+      const PAGES = {
+        landing: "Landing page",
+        chat: "Assistant",
+        frame: "Workspace frame",
+        pipeline: "Pipeline",
+        catalog: "Properties",
+        knowledge: "Knowledge",
+        calendar: "Calendar",
+        insights: "Insights",
+        "client-site": "A client's own site",
+        errors: "Error pages",
+        design: "Design system",
+      };
+      const key = `sheet:${data.run}`;
+      const kept = JSON.parse(localStorage.getItem(key) ?? "{}");
+      const keep = (id, change) => {
+        kept[id] = { ...kept[id], ...change };
+        localStorage.setItem(key, JSON.stringify(kept));
+        count();
+      };
+      const $ = (selector, from = document) => from.querySelector(selector);
+      const make = (tag, props = {}, ...children) => {
+        const el = Object.assign(document.createElement(tag), props);
+        el.append(...children);
+        return el;
+      };
+      const main = $("main");
+      const cards = new Map();
+
+      function card(picture) {
+        const { id, title, width, theme, file, changed, eyes, address } = picture;
+        const shot = (folder, caption) =>
+          make(
+            "figure",
+            {},
+            make("figcaption", { textContent: caption }),
+            make(
+              "button",
+              { type: "button", ariaLabel: `Open ${id}`, onclick: () => open(picture, folder) },
+              make("img", { loading: "lazy", alt: "", src: `${folder}/${file}` }),
+            ),
+          );
+        const seen = make("input", {
+          type: "checkbox",
+          checked: Boolean(kept[id]?.seen),
+          onchange: () => keep(id, { seen: seen.checked }),
+        });
+        const note = make("textarea", {
+          rows: 1,
+          value: kept[id]?.note ?? "",
+          placeholder: "A note",
+          ariaLabel: `A note on ${id}`,
+          oninput: () => keep(id, { note: note.value }),
+        });
+        const shots = make("div", { className: "shots" });
+        if (file && changed) shots.append(shot("before", "Approved"), shot("now", "Now"));
+        else if (file) shots.append(shot("now", `${width} px, ${theme}`));
+        const el = make(
+          "article",
+          { className: `${eyes ? "eyes" : ""} ${changed ? "wide" : ""}` },
+          make("h3", { textContent: title }),
+          make("small", { textContent: `${id} · ${address.replace(/[?&]bar=off/, "")}` }),
+          shots,
+        );
+        if (eyes) el.append(make("small", { className: "why", textContent: eyes }));
+        el.append(make("label", {}, seen, "Looked at"), note);
+        cards.set(id, { el, seen, note, picture });
+        return el;
+      }
+
+      const list = (items) =>
+        make("ul", {}, ...items.map((item) => make("li", { textContent: item })));
+      const covered = make(
+        "details",
+        { open: true },
+        make("summary", { textContent: "What the checks have covered" }),
+        list(data.covers.yes),
+        make("p", { textContent: "What they can't see:" }),
+        list(data.covers.no),
+        make(
+          "details",
+          {},
+          make("summary", { textContent: "The run's own words" }),
+          make("pre", { textContent: data.summary }),
+        ),
+      );
+      main.append(
+        make("p", {
+          textContent:
+            "A yellow frame marks what needs your eyes: what changed or is new, and the main pages. The rest is as you approved it; look at as much of it as you like. Click a picture for its full size: ← and → go on, B switches between before and now, L ticks “Looked at”.",
+        }),
+        covered,
+      );
+      const groups = [];
+      const group = (title, list, folded) => {
+        if (list.length === 0) return;
+        const grid = make("div", { className: "grid" }, ...list.map(card));
+        const name = make(folded ? "summary" : "h2", { textContent: title });
+        const el = make(folded ? "details" : "section", {}, name, grid);
+        groups.push({ el, name, title, ids: list.map(({ id }) => id) });
+        main.append(el);
+      };
+      group("Main pages", data.pictures.filter((one) => one.main), false);
+      for (const [page, title] of Object.entries(PAGES)) {
+        group(title, data.pictures.filter((one) => one.page === page && !one.main), true);
+      }
+
+      const widths = [...new Set(data.pictures.map(({ width }) => width))].sort((a, b) => a - b);
+      $("#width").append(
+        make("option", { value: "", textContent: "all" }),
+        ...widths.map((width) => make("option", { value: width, textContent: `${width} px` })),
+      );
+      let shown = [];
+      function filter() {
+        const [eyes, changed] = [$("#only-eyes").checked, $("#only-changed").checked];
+        const [width, theme] = [$("#width").value, $("#theme").value];
+        shown = [];
+        for (const { el, picture } of cards.values()) {
+          el.hidden =
+            (eyes && !picture.eyes) ||
+            (changed && !picture.changed) ||
+            (width !== "" && picture.width !== Number(width)) ||
+            (theme !== "" && picture.theme !== theme);
+          if (!el.hidden) shown.push(picture);
+        }
+        const ids = new Set(shown.map(({ id }) => id));
+        for (const { el, name, title, ids: own } of groups) {
+          const here = own.filter((id) => ids.has(id)).length;
+          el.hidden = here === 0;
+          if (el.tagName === "DETAILS") el.open = eyes || changed;
+          name.textContent = `${title} (${here})`;
+        }
+        count();
+      }
+      function count() {
+        const done = shown.filter(({ id }) => kept[id]?.seen).length;
+        $("#left").textContent = `${done} of ${shown.length} looked at`;
+      }
+      for (const id of ["only-eyes", "only-changed", "width", "theme"]) {
+        document.getElementById(id).addEventListener("change", filter);
+      }
+      $("#copy").addEventListener("click", async ({ currentTarget }) => {
+        const notes = data.pictures
+          .filter(({ id }) => kept[id]?.note?.trim())
+          .map(({ id }) => `- ${id}: ${kept[id].note.trim()}`);
+        const done = data.pictures.filter(({ id }) => kept[id]?.seen).length;
+        const text = [`Looked at ${done} of ${data.pictures.length} pictures.`, ...notes].join("\n");
+        await navigator.clipboard.writeText(text);
+        currentTarget.textContent = `Copied (${notes.length} notes)`;
+        setTimeout(() => {
+          currentTarget.textContent = "Copy my notes";
+        }, 2000);
+      });
+
+      const dialog = $("dialog");
+      let current = null;
+      let folder = "now";
+      function open(picture, from) {
+        [current, folder] = [picture, from];
+        const image = $("img", dialog);
+        image.src = `${folder}/${picture.file}`;
+        image.alt = picture.id;
+        $("strong", dialog).textContent = `${picture.title} · ${picture.id}`;
+        $("[data-flip]", dialog).hidden = !picture.changed;
+        $("[data-flip]", dialog).textContent =
+          folder === "now" ? "Show the approved one" : "Show the new one";
+        $("[data-seen]", dialog).checked = Boolean(kept[picture.id]?.seen);
+        $("[data-note]", dialog).value = kept[picture.id]?.note ?? "";
+        if (!dialog.open) dialog.showModal();
+        dialog.scrollTo(0, 0);
+      }
+      const go = (by) => {
+        const next = shown[shown.indexOf(current) + by];
+        if (next?.file) open(next, "now");
+      };
+      const flip = () => current.changed && open(current, folder === "now" ? "before" : "now");
+      for (const button of dialog.querySelectorAll("[data-go]")) {
+        button.addEventListener("click", () => go(Number(button.dataset.go)));
+      }
+      $("[data-flip]", dialog).addEventListener("click", flip);
+      $("[data-close]", dialog).addEventListener("click", () => dialog.close());
+      $("[data-seen]", dialog).addEventListener("change", ({ currentTarget }) => {
+        cards.get(current.id).seen.checked = currentTarget.checked;
+        keep(current.id, { seen: currentTarget.checked });
+      });
+      $("[data-note]", dialog).addEventListener("input", ({ currentTarget }) => {
+        cards.get(current.id).note.value = currentTarget.value;
+        keep(current.id, { note: currentTarget.value });
+      });
+      dialog.addEventListener("keydown", (event) => {
+        if (event.target.matches("[data-note]")) return;
+        if (event.key === "ArrowRight") go(1);
+        if (event.key === "ArrowLeft") go(-1);
+        if (event.key === "b") flip();
+        if (event.key === "l") $("[data-seen]", dialog).click();
+      });
+      filter();
+    </script>
+  </body>
+</html>

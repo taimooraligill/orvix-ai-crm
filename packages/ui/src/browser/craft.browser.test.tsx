@@ -18,6 +18,7 @@ import {
   hexOf,
   html,
   installThemes,
+  loadAppFont,
   nextFrame,
   render,
   resetPage,
@@ -35,6 +36,7 @@ import {
  */
 
 beforeAll(installThemes);
+beforeAll(loadAppFont);
 beforeEach(() => resetPage());
 afterEach(cleanup);
 
